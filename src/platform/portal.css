@@ -942,3 +942,78 @@
   .ipp .evitem{grid-template-columns:1fr} .ipp .evphoto,.ipp .evnophoto{grid-column:1;grid-row:auto}
   .ipp .ihl .n{font-size:var(--fs-fig-s)}
 }
+
+/* ===== Light mode (Inspectd redesign): navy, cobalt, pills, elevated surfaces. Tokens live in tokens.css. ===== */
+.ipp ::selection{background:rgba(29,233,182,.35);color:var(--navy)}
+.ipp [tabindex="-1"]:focus,.ipp [tabindex="-1"]:focus-visible{outline:none}
+.ipp .greet h1,.ipp .sechead h2,.ipp .cr-hero h1{font-weight:var(--fw-title);letter-spacing:var(--track-title);color:var(--ink)}
+.ipp .greet p,.ipp .hero p{color:var(--muted)}
+.ipp .side{background:var(--side);border-right:1px solid var(--hairline)}
+.ipp .brand .bt b{font-weight:700;letter-spacing:-0.02em;color:var(--ink)}
+.ipp .mark{width:28px;height:28px;border-radius:9px;background:var(--navy);border-color:var(--navy);box-shadow:none}
+.ipp .navitem{border-radius:10px;font-weight:600}
+.ipp .navitem:hover{background:var(--wash);color:var(--ink)}
+.ipp .navitem.active{background:var(--accent-wash);color:var(--cobalt);font-weight:700}
+.ipp .navitem.active svg{color:var(--cobalt)}
+.ipp .side .btn.primary.new{width:100%;justify-content:center;margin:4px 0 12px}
+.ipp .btn{border-radius:var(--radius-pill);font-weight:600;letter-spacing:-0.01em;border-color:var(--hairline);background:var(--surface);color:var(--ink);
+  box-shadow:var(--shadow-sm);padding:8px 16px;transition:background .2s ease,color .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease}
+.ipp .btn:hover{background:var(--surface);border-color:rgba(11,99,246,.45);color:var(--cobalt)}
+.ipp .btn:active{transform:none}
+.ipp .btn.sm{border-radius:var(--radius-pill);padding:5px 12px}
+.ipp .btn.icon{border-radius:var(--radius-pill);padding:7px}
+.ipp .btn.primary,.ipp .btn.accent{background:var(--navy);border-color:var(--navy);color:#fff;box-shadow:var(--shadow-sm)}
+.ipp .btn.primary:hover,.ipp .btn.accent:hover{background:var(--cobalt);border-color:var(--cobalt);color:#fff;transform:translateY(-1px)}
+.ipp .btn.primary:active,.ipp .btn.accent:active{transform:none}
+.ipp .btn.danger:hover{color:var(--red);border-color:rgba(185,28,28,.35);background:var(--red-wash)}
+.ipp .btn:disabled,.ipp .btn:disabled:hover{color:var(--faint);background:var(--well);border-color:var(--hairline);box-shadow:none;transform:none;cursor:default}
+.ipp .btn.primary:disabled,.ipp .btn.primary:disabled:hover{color:#fff;background:var(--faint);border-color:var(--faint)}
+.ipp input,.ipp select,.ipp textarea,.ipp .csel,.ipp .search,.ipp .cr-search,.ipp .askbar{border-radius:var(--radius-control);border-color:var(--hairline)}
+.ipp input:focus,.ipp select:focus,.ipp textarea:focus,.ipp .askbar:focus-within,.ipp .cr-search:focus-within{border-color:var(--cobalt);box-shadow:0 0 0 3px rgba(11,99,246,.16)}
+.ipp .askbar{border-radius:var(--radius-pill);box-shadow:var(--shadow-sm);padding-left:16px}
+.ipp .card{border-radius:var(--radius-card);background:var(--surface);border:1px solid var(--hairline);border-top:3px solid var(--cobalt);box-shadow:var(--shadow-card)}
+.ipp .card .n,.ipp .fig .n,.ipp .ihl .n{font-weight:700;letter-spacing:var(--track-display);color:var(--ink)}
+.ipp .card.on,.ipp .jobpage .card.on{background:var(--accent-wash);border-color:var(--cobalt)}
+.ipp .jobpage .card.later{background:transparent;border-color:transparent;box-shadow:none}
+.ipp .figs{background:var(--surface);border:1px solid var(--hairline);border-radius:var(--radius-card);box-shadow:var(--shadow-card);overflow:hidden}
+.ipp .figs .fig:first-child{padding-left:24px}
+.ipp .fig.on .n,.ipp .fig.on .t{color:var(--cobalt)}
+.ipp .fbtn{border-radius:var(--radius-pill);font-weight:600;background:var(--surface);border-color:var(--hairline);box-shadow:var(--shadow-sm);height:34px}
+.ipp .fbtn:hover{border-color:rgba(11,99,246,.4);color:var(--cobalt);background:var(--accent-wash)}
+.ipp .fbtn.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.ipp .fbtn.on:hover{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
+.ipp .flagchips .fbtn.on{background:var(--accent-wash);border-color:var(--cobalt);color:var(--cobalt)}
+.ipp .seg{border-radius:var(--radius-pill);padding:3px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.ipp .seg button{border-radius:var(--radius-pill);font-weight:600}
+.ipp .seg button + button{border-left:0}
+.ipp .seg button.on{background:var(--navy);color:#fff}
+.ipp th,.ipp .rtable th{font-weight:700;letter-spacing:.04em;color:var(--muted);font-size:11px}
+.ipp .pill{border-radius:var(--radius-pill);font-weight:600;padding:2px 8px}
+.ipp .placeholder,.ipp .hero{border-radius:20px;border:1px solid var(--hairline);background:var(--surface);box-shadow:var(--shadow-card);padding:64px 28px}
+.ipp .placeholder b,.ipp .hero b{font-weight:700;letter-spacing:-0.02em;font-size:20px;color:var(--ink)}
+.ipp .placeholder.inset{margin:28px var(--pad-r) 40px var(--pad-l)}
+.ipp .notice{border-radius:16px;box-shadow:var(--shadow-over)}
+.ipp .wsmenu{border-radius:16px;box-shadow:var(--shadow-over);border-color:var(--hairline);padding:8px}
+.ipp .wsitem{border-radius:10px}
+.ipp .wsitem.on{background:var(--accent-wash)}
+.ipp .reqform .fs{border-radius:var(--radius-card);box-shadow:var(--shadow-sm);border-color:var(--hairline)}
+.ipp .usertile .ut b{font-weight:700;color:var(--ink)}
+.ipp .rtable .av,.ipp .usertile .av{border-radius:8px;background:var(--accent-wash);color:var(--cobalt)}
+.ipp .repbtn{border-radius:10px;color:var(--cobalt)}
+.ipp .repbtn:hover{background:var(--accent-wash);border-color:var(--cobalt)}
+.ipp .backlink:hover{color:var(--cobalt)}
+.ipp .linkbtn{color:var(--cobalt);font-weight:600}
+/* Clairvo lockup: navy word, teal "ai", round dot. Dark tone is for a navy pill. */
+.ipp .clairvo-logo{display:inline-flex;align-items:center;gap:9px;min-width:0;color:var(--navy);line-height:1}
+.ipp .clairvo-logo .clairvo-mark{width:32px;height:32px;display:block;flex:none}
+.ipp .clairvo-logo.mark-only{gap:0}
+.ipp .clairvo-logo.mark-only .clairvo-mark{width:22px;height:22px}
+.ipp .clairvo-word{display:inline-flex;align-items:baseline;font-family:var(--sans);font-weight:800;font-size:22px;letter-spacing:-0.045em;line-height:1}
+.ipp .clairvo-word .nv{color:#0B2A5B}
+.ipp .clairvo-word .tl{color:#00B5A8}
+.ipp .clairvo-logo.on-dark .nv{color:#FFFFFF}
+.ipp .clairvo-logo.on-dark .tl{color:#00D1C1}
+.ipp .clairvo-word .idot{position:relative;display:inline-block}
+.ipp .clairvo-word .idot .dot{position:absolute;left:50%;top:0.02em;width:0.22em;height:0.22em;margin-left:-0.11em;border-radius:50%;background:currentColor}
+.ipp .wsitem .clairvo-logo{flex:none}
+@media (prefers-reduced-motion:reduce){.ipp .btn.primary:hover,.ipp .btn.accent:hover{transform:none}}

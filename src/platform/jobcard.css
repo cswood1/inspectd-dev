@@ -5,7 +5,7 @@
    job's reference, the VIN and the customer's reference. A phone page, so its sizes run larger than the portal's:
    16px fields keep iOS from zooming, and buttons are sized for a thumb. */
 
-.ipp .jc-card{background:var(--surface);border:1px solid var(--hairline);border-radius:10px;padding:22px 20px 24px}
+.ipp .jc-card{background:var(--surface);border:1px solid var(--hairline);border-radius:var(--radius-card);padding:22px 20px 24px;box-shadow:var(--shadow-card)}
 .ipp .jc-card h2{font-size:var(--fs-label);font-weight:500;color:var(--muted);margin-bottom:8px;display:flex;align-items:center;gap:8px}
 
 /* the payout, first and large */
@@ -15,7 +15,7 @@
 
 /* the vehicle and what it is */
 .ipp .jc-veh{margin-top:18px}
-.ipp .jc-veh h1{font-size:22px;font-weight:600;letter-spacing:var(--track-title);line-height:1.25;color:var(--ink)}
+.ipp .jc-veh h1{font-size:22px;font-weight:700;letter-spacing:var(--track-title);line-height:1.25;color:var(--ink)}
 .ipp .jc-veh p{color:var(--muted);font-size:var(--fs-body);margin-top:4px}
 .ipp .jc-veh .jc-ref{font-family:var(--mono);font-size:var(--fs-small);color:var(--faint);margin-top:6px}
 .ipp .jc-tag{display:inline-block;margin-left:8px;font-size:var(--fs-label);font-weight:500;color:var(--muted);border:1px solid var(--hairline);border-radius:4px;padding:1px 6px;vertical-align:4px}
@@ -32,12 +32,12 @@
 .ipp .jc-list li::before{content:"";position:absolute;left:3px;top:.6em;width:5px;height:5px;border-radius:50%;background:var(--faint)}
 
 /* buttons sized for a thumb: secondary on white with a hairline, primary in ink; flat */
-.ipp .jc-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--hairline);background:var(--surface);
-  font:inherit;font-size:15px;font-weight:500;color:var(--ink);text-decoration:none;cursor:pointer}
-.ipp .jc-btn:hover{background:var(--page);text-decoration:none}
+.ipp .jc-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:var(--radius-pill);border:1px solid var(--hairline);background:var(--surface);
+  font:inherit;font-size:15px;font-weight:600;color:var(--ink);text-decoration:none;cursor:pointer;box-shadow:var(--shadow-sm)}
+.ipp .jc-btn:hover{background:var(--surface);border-color:rgba(11,99,246,.45);color:var(--cobalt);text-decoration:none}
 .ipp .jc-btn.big{min-height:52px;font-size:16px}
-.ipp .jc-btn.primary{background:var(--ink);border-color:var(--ink);color:var(--white)}
-.ipp .jc-btn.primary:hover{background:var(--body);border-color:var(--body)}
+.ipp .jc-btn.primary{background:var(--navy);border-color:var(--navy);color:var(--white)}
+.ipp .jc-btn.primary:hover{background:var(--cobalt);border-color:var(--cobalt);color:var(--white)}
 .ipp .jc-btn.danger{color:var(--red)}
 .ipp .jc-btn:disabled{color:var(--faint);background:var(--page);border-color:var(--hairline);cursor:default}
 .ipp .jc-btn.primary:disabled{color:var(--white);background:var(--faint);border-color:var(--faint)}
@@ -99,6 +99,6 @@
 .ipp .iwrap.jc{max-width:560px;padding:28px 20px 60px}
 @media (max-width:599px){
   .ipp .iwrap.jc{padding:12px 10px 24px}
-  .ipp .jc-card{border-radius:8px;padding:18px 16px 22px}
+  .ipp .jc-card{border-radius:var(--radius-card);padding:18px 16px 22px}
   .ipp .jc-actions{margin:24px -16px -22px}
 }

@@ -222,7 +222,7 @@ export function lookupFor(row, attempt = 0, added = []){
 
 /* ---- people ------------------------------------------------------- */
 
-export const SEED_VERSION = 14;   // bump when the seed changes shape: a stored older seed is replaced
+export const SEED_VERSION = 15;   // bump when the seed changes shape: a stored older seed is replaced
 export const PORTAL = "https://portal.inspectd.com";
 // The links the demo hands out (an inspector's job link) are built on the page's own origin, so a copied link opens
 // inside the demo, on localhost, a preview or staging alike. Invitation links stay on PORTAL: the demo has no invite page.
@@ -241,6 +241,8 @@ const ORGS = [
   ["meridian", "Meridian Fleet Services", "meridianfleet.com", "fleet", "Dallas, TX"],
   ["crestview", "Crestview Denver", DEALER.url, "dealer", `${DEALER.city}, ${DEALER.state}`],   // one store of the Crestview Auto Group
   ["rebuilt", "ReBuilt Autos", "rebuiltautos.example", "marketplace", "Salt Lake City, UT"],
+  // Clairvo is a client workspace for the demo. No jobs are seeded for it: the portal shows an empty state until real examples are added.
+  ["clairvo", "Clairvo", "clairvo.com", "fleet", ""],
 ];
 // the people at a business who file its requests
 const USERS = {
@@ -512,6 +514,8 @@ const TEAM = {
   crestview: [["mark", "Mark Delaney", "mdelaney", "OWNER", "both", 140], ["tom", null, null, "ADMIN", "password", 138], ["jen", "Jen Ortiz", "jortiz", "USER", "", 9]],
   rebuilt: [["whitney", "Whitney Sorensen", "whitney", "OWNER", "google", 120], ["caleb", "Caleb Durant", "caleb", "ADMIN", "password", 96],
             ["ivy", "Ivy Tran", "ivy", "USER", "google", 22]],
+  // Cam already belongs to Inspectd, so this only adds the membership. No invitations and no jobs.
+  clairvo: [["cam", null, null, "OWNER", "google", 360]],
 };
 // [workspace, email, role, inviter key, sent days ago, team invitation]
 const INVITES = [
