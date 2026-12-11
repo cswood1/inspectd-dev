@@ -46,17 +46,66 @@ const KNOWN = {
   "1C6SRFBT": ["Ram", "1500"], "3TMCZ5AN": ["Toyota", "Tacoma"], "1FMCU0G6": ["Ford", "Escape"], "JM3KFBCM": ["Mazda", "CX-5"], "5N1AT3AA": ["Nissan", "Rogue"],
   "1FMCU9G6": ["Ford", "Escape"], "1G1FY6S0": ["Chevrolet", "Bolt EV"], "1FA6P8TH": ["Ford", "Mustang"], "5NPEG4JA": ["Hyundai", "Sonata"], "3N1AB8CV": ["Nissan", "Sentra"],
   "4T1G11AK": ["Toyota", "Camry"], "1C4PJMDX": ["Jeep", "Cherokee"], "KNDJ23AU": ["Kia", "Soul"], "5TDGZRBH": ["Toyota", "Highlander"],
+  "1HGCV2F3": ["Honda", "Accord"],
 };
 
-/** /api/vin/{vin}: {vin, valid, reason} plus whatever is known of year, make and model. */
+const EXOTIC_MAKES = new Set(["lamborghini", "ferrari", "porsche", "mclaren", "bentley", "rolls-royce", "rolls royce", "aston martin", "maserati", "bugatti", "lotus", "pagani"]);
+const EV_MAKES = new Set(["tesla", "rivian", "lucid", "polestar"]);
+
+function titleCase(s){
+  return String(s || "").trim().toLowerCase().replace(/\b([a-z])/g, c => c.toUpperCase());
+}
+
+/** standard, ev, or exotic from a make, model, and NHTSA fuel fields. */
+export function classFromVehicle({ make = "", model = "", fuel = "", electrification = "" } = {}){
+  const m = String(make).trim().toLowerCase();
+  const modelL = String(model).trim().toLowerCase();
+  const fuelL = String(fuel).trim().toLowerCase();
+  const elec = String(electrification).trim().toLowerCase();
+  const electric = EV_MAKES.has(m) || /electric/.test(fuelL) || /\bbev\b|battery electric/.test(elec)
+    || /\bev\b|bolt|ioniq|mach-e|\bleaf\b|model [3syx]|cybertruck|r1t|r1s/.test(modelL);
+  if (electric) return "ev";
+  if (EXOTIC_MAKES.has(m)) return "exotic";
+  return "standard";
+}
+
+/** /api/vin/{vin}: {vin, valid, reason} plus whatever is known of year, make, model, and class. */
 export function vinLookup(raw){
   const {ok, vin, reason} = vinCheck(raw);
-  const out = {vin, valid: ok, reason};
+  const out = {vin, valid: ok, reason, vehicle_class: ""};
   if (!ok) return out;
   const known = KNOWN[vin.slice(0, 8)], make = known?.[0] || WMI[vin.slice(0, 3)];
   const year = modelYear(vin);
   if (year) out.year = year;
   if (make) out.make = make;
   if (known) out.model = known[1];
+  if (make || known) out.vehicle_class = classFromVehicle({make, model: known?.[1] || ""});
   return out;
+}
+
+/**
+ * Year, make, model, and class for a valid VIN. NHTSA vPIC is asked first; anything it does not
+ * return is filled from the local decoder so a demo VIN still completes when the network is down.
+ */
+export async function decodeVin(raw){
+  const local = vinLookup(raw);
+  if (!local.valid) return local;
+  let remote = null;
+  try {
+    const res = await fetch(`https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/${encodeURIComponent(local.vin)}?format=json`);
+    if (res.ok) {
+      const row = (await res.json())?.Results?.[0] || {};
+      remote = {
+        year: row.ModelYear || "",
+        make: titleCase(row.Make),
+        model: titleCase(row.Model),
+        vehicle_class: classFromVehicle({make: row.Make, model: row.Model, fuel: row.FuelTypePrimary, electrification: row.ElectrificationLevel}),
+      };
+    }
+  } catch { /* local decoder covers the demo when vPIC is unreachable */ }
+  const year = remote?.year || local.year || "";
+  const make = remote?.make || local.make || "";
+  const model = remote?.model || local.model || "";
+  const vehicle_class = (remote?.make || remote?.model) ? remote.vehicle_class : (local.vehicle_class || classFromVehicle({make, model}));
+  return {...local, year, make, model, vehicle_class};
 }

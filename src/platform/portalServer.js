@@ -29,7 +29,7 @@ const ROLE_LABEL = {OWNER: "Owner", ADMIN: "Admin", USER: "User", SUPER: "Inspec
 const TYPE_KEYS = INSPECTION_TYPES.map(([k]) => k), CLASS_KEYS = VEHICLE_CLASSES.map(([k]) => k);
 
 const FIELDS = ["name", "email", "phone", "year", "make", "model", "vin", "vehicle_class", "inspection_type", "inspection_subtype", "address", "city", "state", "zip", "notes", "customer_ref"];
-const REQUIRED = ["name", "email", "address", "city", "state", "zip", "inspection_type"];
+const REQUIRED = ["name", "address", "city", "state", "zip", "inspection_type"];
 const ZIP = /^\d{5}(-\d{4})?$/;
 // store.validate_form: the form as it is kept, or the fields that are missing or invalid
 function validateForm(form){
@@ -47,12 +47,14 @@ function validateForm(form){
   return c;
 }
 // jobs_service._intake_problem: the location and the on-site contact, all in one message
-function intakeProblem(row, defaults = null){
+function intakeProblem(row, defaults = null, { emailOptional = false } = {}){
   for (const k of ["name", "email", "phone"]) if (!String(row[k] ?? "").trim() && defaults && String(defaults[k] ?? "").trim()) row[k] = String(defaults[k]).trim();
   const missing = ["address", "city", "state", "zip"].filter(k => !String(row[k] ?? "").trim());
   if (!missing.includes("zip") && !ZIP.test(String(row.zip).trim())) missing.push("zip");
-  const contact = ["name", "email", "phone"].filter(k => !String(row[k] ?? "").trim());
-  if (!contact.includes("email") && !String(row.email).includes("@")) contact.push("email");
+  const contactKeys = emailOptional ? ["name", "phone"] : ["name", "email", "phone"];
+  const contact = contactKeys.filter(k => !String(row[k] ?? "").trim());
+  const email = String(row.email ?? "").trim();
+  if (email && !email.includes("@")) contact.push("email");
   if (!contact.includes("phone") && !/\d{7,}/.test(String(row.phone).replace(/\D/g, ""))) contact.push("phone");
   const all = [...missing, ...contact];
   return all.length ? "Missing or invalid: " + all.join(", ") : null;
@@ -333,10 +335,10 @@ export function createPortal(state){
       const org = ws();
       body = {...body};
       if (String(body.vin || "").trim()) { const v = vinCheck(body.vin); if (!v.ok) throw fail(422, `Invalid VIN: ${v.reason}`); body.vin = v.vin; }
-      const problem = intakeProblem(body) || classify(body, org?.type);
+      const problem = intakeProblem(body, null, {emailOptional: true}) || classify(body, org?.type);
       if (problem) throw fail(422, problem);
       const form = Object.fromEntries(FIELDS.map(k => [k, body[k]]));
-      form.name = form.name || me.name; form.email = form.email || me.email;   // the requester is the signed-in person unless they say otherwise
+      form.name = form.name || me.name;   // name falls back to the signed-in person; email stays blank when they leave it off
       let clean;
       try { clean = validateForm(form); } catch (e) { throw fail(422, e.message); }
       const ts = nowIso(), row = newRow(clean, org, ts, {}, taken());
