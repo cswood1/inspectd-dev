@@ -4,7 +4,8 @@ import "./portal.css";
 import { usePlatform } from "./PlatformStore.jsx";
 import { PaneCtx } from "./ui.jsx";
 import { Svg, I, SECTIONS, Sk, NoticeProvider } from "./portalUi.jsx";
-import { ROUTES, resolve, isBusiness } from "./portalRoutes.js";
+import { ROUTES, resolve, showsIntelligence } from "./portalRoutes.js";
+import { ClairvoLogo } from "./ClairvoLogo.jsx";
 import { Intelligence } from "./PortalIntelligence.jsx";
 import { Jobs, NewJob, BulkJobs, Job } from "./PortalJobs.jsx";
 import { Reports } from "./PortalReports.jsx";
@@ -52,20 +53,23 @@ function Sidebar({ active, me, ctx, onSwitch, onSignOut }){
       <div className="wswrap">
         <button className={`brand wsbtn${me && !many ? " static" : ""}`} id="wsBtn" aria-haspopup="menu" aria-expanded={open ? "true" : "false"}
           onClick={e => { if (!me) return; if (!many) { ctx.navigate("/"); return; } e.stopPropagation(); setOpen(o => !o); }}>
-          <span className="bt"><b id="brandName">{me && cur ? cur.name : <Sk w={140} h={14} />}</b></span>
+          {me && cur?.slug === "clairvo"
+            ? <ClairvoLogo />
+            : <span className="bt"><b id="brandName">{me && cur ? cur.name : <Sk w={140} h={14} />}</b></span>}
           <span className="chev" id="wsChev">{me && many ? <Svg src={I.chev} /> : null}</span>
         </button>
         <div className={`wsmenu${open ? "" : " hide"}`} id="wsMenu" role="menu">{me && many ? (<>
           <div className="wshead">Switch workspace</div>
           {ws.map(w => (
-            <button key={w.id} className={`wsitem ${w.current ? "on" : ""}`} role="menuitem" data-id={w.id} onClick={e => { e.stopPropagation(); if (w.current) { setOpen(false); return; } onSwitch(w.id); }}>
+            <button key={w.id} className={`wsitem ${w.current ? "on" : ""}`} role="menuitem" data-id={w.id} data-slug={w.slug} onClick={e => { e.stopPropagation(); if (w.current) { setOpen(false); return; } onSwitch(w.id); }}>
+              {w.slug === "clairvo" ? <ClairvoLogo variant="mark" /> : null}
               <span className="wt"><b>{w.name}</b></span><span className="wrole">{w.role_label || w.role}</span>
             </button>))}
         </>) : null}</div>
       </div>
       <button className="btn primary new" id="newReq" onClick={() => ctx.navigate("/jobs/new")}><Svg src={I.plus} />New inspection</button>
       <nav id="sidenav" aria-label="Sections">
-        {SECTIONS.filter(([, , , , business]) => !business || isBusiness(me?.account?.type)).map(([k, name, href, icon]) => (
+        {SECTIONS.filter(([, , , , business]) => !business || showsIntelligence(me?.account)).map(([k, name, href, icon]) => (
           <a key={k} className={`navitem row ${active === k ? "active" : ""}`} href={href} aria-current={active === k ? "page" : "false"} onClick={e => go(e, href)}>
             <Svg src={icon} /><span className="nl">{name}</span>
           </a>))}
@@ -84,9 +88,10 @@ function Shell({ onExit, onReload }){
   const { portal, rows } = usePlatform();
   const [path0, setPath] = useState(lastPath);
   const [meReady, setMeReady] = useState(booted);
-  const type = portal.me().account?.type;
+  const account = portal.me().account;
+  const type = account?.type;
   // "/" and the folded pages land where they now live; an old job link by internal id goes on to the job's reference
-  const path = resolve(path0, type, id => { try { return portal.getJob(id).ref; } catch { return ""; } });
+  const path = resolve(path0, type, id => { try { return portal.getJob(id).ref; } catch { return ""; } }, account);
   lastPath = path;
   const pane = useRef(null), scroller = useRef(null), first = useRef(true);
   const navigate = to => { if (to === path0) return; lastPath = to; setPath(to); };   // the #hash is kept, as location.hash is in nav.js
@@ -110,8 +115,11 @@ function Shell({ onExit, onReload }){
   const me = meReady ? portal.me() : null;
   void rows;   // the pages re-read the store whenever it changes
   const switchTo = orgId => {
-    try { portal.chooseWorkspace(orgId); booted = false; onReload(); }   // Kavin's switcher reloads the page
-    catch (e) { /* only an unknown workspace is refused; the menu offers none */ }
+    try {
+      const out = portal.chooseWorkspace(orgId);   // Kavin's switcher reloads the page
+      if (out?.org?.slug === "clairvo") lastPath = "/jobs";   // empty workspace: the request-ready jobs page, not another client's report
+      booted = false; onReload();
+    } catch (e) { /* only an unknown workspace is refused; the menu offers none */ }
   };
   const body = page === "jobs" ? <Jobs key={bare} ctx={ctx} />
     : page === "new" ? <NewJob key={bare} ctx={ctx} />

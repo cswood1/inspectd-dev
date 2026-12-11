@@ -24,7 +24,7 @@ import { ZOOM, URGENCY, METROS, ABBR, positionOf, fitOf, clusterStep, cluster, t
 export const PULSE = true;
 const PULSE_MS = 3200;
 const LABEL = {new: "Received", dispatching: "Dispatching", claimed: "Claimed"};
-const FONT = (px, w = 500) => `${w} ${px}px "Geist Variable", -apple-system, BlinkMacSystemFont, sans-serif`;
+const FONT = (px, w = 500) => `${w} ${px}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
 
 // the states, once: the lines between states, each state's label point, and the land as a hex field
 const path = geoPath();
@@ -104,7 +104,7 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     if (k >= ZOOM.pins) { const seen = new Set(); for (const m of marks) { if (m.type !== "pin") continue; const c = m.job.city.replace(/, [A-Z]{2}$/, ""); if (seen.has(c + m.ax)) continue; seen.add(c + m.ax);
       const off = m.fanned ? 15 + 2 * Math.min(m.group, 10) + 12 : 12; cands.push({text: c, x: m.ax + off, y: m.ay - 8, align: "left", size: 12, weight: 500, color: C.label, kind: "job"}); } }
     if (k >= ZOOM.metrosFrom && k < ZOOM.pins) for (const m of METROS) { const [x, y] = toScreen(m.x, m.y); cands.push({text: m.name, x, y: y + 30, align: "center", size: 12, weight: 600, color: C.label, kind: "metro"}); }
-    if (k < ZOOM.states) for (const st of BASE.states) { if (st.area * s * s < 1400) continue; const [x, y] = toScreen(st.c[0], st.c[1]); cands.push({text: st.ab, x, y, align: "center", size: 11, weight: 500, color: C.stateLabel, kind: "state"}); }
+    if (k < ZOOM.states) for (const st of BASE.states) { if (st.area * s * s < 1400) continue; const [x, y] = toScreen(st.c[0], st.c[1]); cands.push({text: st.ab, x, y, align: "center", size: 11, weight: 600, color: C.stateLabel, kind: "state"}); }
     if (L && k >= ZOOM.cities) { const shown = new Set(cands.map(c => c.text)); for (const [name, , x, y] of L.cities) { if (shown.has(name)) continue; const [sx, sy] = toScreen(x, y);
       if (sx < 0 || sx > W || sy < 0 || sy > H) continue; cands.push({text: name, x: sx, y: sy, align: "center", size: 11, weight: 400, color: C.city, kind: "city", dot: true}); } }
     g.lineJoin = "round";
@@ -161,8 +161,8 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
   useEffect(() => {
     const cs = getComputedStyle(wrap.current), v = n => cs.getPropertyValue(n).trim();
     const ramp = HEX_RAMP_HEX.map((fallback, i) => parseHexColor(v(`--map-hex-${i}`)) || parseHexColor(fallback));
-    colors.current = {canvas: v("--map-canvas") || "#F4F8FC", state: v("--map-state"), county: v("--map-county"), road: v("--map-road"),
-      city: v("--map-city"), label: v("--map-label") || "#102A4C", stateLabel: v("--map-state-label") || "rgba(11,42,91,.58)",
+    colors.current = {canvas: v("--map-canvas") || "#EEF3F9", state: v("--map-state"), county: v("--map-county"), road: v("--map-road"),
+      city: v("--map-city"), label: v("--map-label") || "#0B2A5B", stateLabel: v("--map-state-label") || "rgba(11,42,91,.58)",
       ink: v("--ink"), white: "#ffffff", leader: v("--map-leader"), leaderDot: v("--map-leader-dot"), ramp,
       mark: {new: v("--map-received"), dispatching: v("--map-dispatching"), claimed: v("--map-claimed")},
       glow: {new: v("--map-received-glow"), dispatching: v("--map-dispatching-glow"), claimed: v("--map-claimed-glow")}};
@@ -395,6 +395,15 @@ function blitHex(g, tr, field, sizeRef){
   else g.drawImage(field.board, dx, dy, W * scale, H * scale);
 }
 
+// Solid at country zoom, then a smooth falloff so city zoom is a faint wash on the ice canvas (about 0.15 by pin zoom).
+function hexAlpha(k){
+  const lo = 1.6, hi = 9;
+  if (k <= lo) return 1;
+  const t = Math.min(1, (Math.log(k) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)));
+  const s = t * t * (3 - 2 * t);
+  return 1 - s * 0.85;
+}
+
 // Country view is a bitmap (one fill of the whole field would miss 60fps while the pulse runs). A gesture
 // transforms that bitmap; when it ends, the field is redrawn crisp. Zoomed in, the few visible tiles are filled live.
 function drawHexLayer(g, dpr, tr, field, sizeRef){
@@ -403,8 +412,11 @@ function drawHexLayer(g, dpr, tr, field, sizeRef){
   const snap = field.snap;
   const same = snap && snap.key === field.key && snap.W === sizeRef.current.W && snap.H === sizeRef.current.H && snap.dpr === dpr;
   const crisp = same && snap.k === tr.k && snap.x === tr.x && snap.y === tr.y;
-  if (!many) { paintTiles(g, dpr, tr, field, sizeRef); return; }
-  if (same && (crisp || field.interacting)) { blitHex(g, tr, field, sizeRef); return; }
+  g.save();
+  g.globalAlpha = hexAlpha(tr.k);
+  if (!many) { paintTiles(g, dpr, tr, field, sizeRef); g.restore(); return; }
+  if (same && (crisp || field.interacting)) { blitHex(g, tr, field, sizeRef); g.restore(); return; }
   rasterHex(dpr, tr, field, sizeRef);
   blitHex(g, tr, field, sizeRef);
+  g.restore();
 }

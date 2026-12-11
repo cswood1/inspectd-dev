@@ -78,7 +78,7 @@ export function createServer(state){
     },
     // POST /api/requests/{id}/link: the job's one link, open to every provider it is shared with. A Received job goes to Dispatching.
     createLink(r){
-      if (r.status !== "new") throw new ApiError(`A job link can be created while the job is ${STATUS_LABELS.console.new}`);
+      if (r.status !== "new") throw new ApiError(`An inspection link can be created while the inspection is ${STATUS_LABELS.console.new}`);
       if (r.meta?.link && !r.meta.link.off_at) throw new ApiError("This inspection already has a live link");
       const link = {token: b64url(24), created_at: nowIso(), created_by: who, off_at: null, views: [], declines: [], claim: null};
       return update(r, {status: "dispatching", meta: {link}});

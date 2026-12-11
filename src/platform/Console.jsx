@@ -49,7 +49,7 @@ function Sidebar({ active, onNav, me, onSignOut }){
   const go = (e, k) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); onNav(k); };
   return (
     <aside className="side">
-      <a className="brand" href="/dashboard" onClick={e => go(e, "jobs")}><img className="brandmark" src={symbol} alt="" /><span className="bt"><b>Inspectd</b><span>Operations</span></span></a>
+      <a className="brand" href="/dashboard" onClick={e => go(e, "jobs")}><img className="brandmark" src={symbol} alt="" /><span className="bt"><b>Inspectd</b><span>OPERATIONS</span></span></a>
       <nav aria-label="Sections">
         {NAV.map(([k, name, href, ic]) => (
           <a key={k} className={`navitem ${active === k ? "active" : ""}`} data-k={k} href={href} aria-current={active === k ? "page" : "false"} onClick={e => go(e, k)}>
