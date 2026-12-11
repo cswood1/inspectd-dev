@@ -1,6 +1,35 @@
-/* Inter for platform UI and headings. Scoped to this file so only Operations and the Client Portal
-   (they import tokens.css) opt into it. Legacy tabs keep their own faces. Pier Sans is not bundled here. */
+/* Inter for platform UI. Pier Sans for headings. Both are scoped to this file, which only Operations
+   and the Client Portal import, so legacy tabs keep their own faces. */
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+
+@font-face {
+  font-family: "Pier Sans";
+  src: url("./assets/fonts/PierSansLight.otf") format("opentype");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pier Sans";
+  src: url("./assets/fonts/PierSans-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pier Sans";
+  src: url("./assets/fonts/PierSansMedium.otf") format("opentype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pier Sans";
+  src: url("./assets/fonts/PierSans-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 
 /*
  * Inspectd light mode, shared by the client portal (.ipp) and the Operations console (.ip).
@@ -47,6 +76,7 @@
   --key:var(--navy); --key-b:var(--navy); --key-hi:rgba(255,255,255,.14);
   --mono:ui-monospace,SFMono-Regular,"SF Mono",Consolas,"Liberation Mono",Menlo,monospace;
   --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --display:"Pier Sans",Inter,-apple-system,BlinkMacSystemFont,sans-serif;
   --pad-l:36px; --pad-r:28px;
   --shadow-sm:0 1px 2px rgba(4,22,53,.06);
   --shadow-card:0 1px 2px rgba(4,22,53,.05), 0 8px 24px rgba(4,22,53,.04);

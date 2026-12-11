@@ -633,7 +633,7 @@
 .ip [tabindex="-1"]:focus,.ip [tabindex="-1"]:focus-visible{outline:none}
 .ip .greet h1,.ip .ohead h2,.ip .sechead h2,.ip .dlg h3{font-weight:var(--fw-title);letter-spacing:var(--track-title);color:var(--ink)}
 .ip .greet p{color:var(--muted);max-width:62ch}
-.ip .brand .bt b{font-size:18px;font-weight:800;letter-spacing:-0.03em;color:var(--ink)}
+.ip .brand .bt b{font-size:18px;font-weight:700;letter-spacing:-0.03em;color:var(--ink);font-family:var(--display)}
 .ip .brand .bt span{letter-spacing:.04em;text-transform:uppercase;font-size:10px;font-weight:700;color:var(--teal-ink)}
 .ip .mark{width:28px;height:28px;border-radius:9px;background:var(--navy);border-color:var(--navy);box-shadow:none}
 .ip .side{background:var(--side);border-right:1px solid var(--hairline)}
@@ -686,4 +686,5 @@
 .ip .cmenu,.ip .dockin{border-radius:14px;box-shadow:var(--shadow-over)}
 .ip .usertile .ut b{font-weight:700;color:var(--ink)}
 .ip .av{border-radius:8px;background:var(--accent-wash);color:var(--cobalt)}
+.ip h1,.ip h2,.ip .greet h1,.ip .sechead h2,.ip .ohead h2,.ip .dlg h3{font-family:var(--display)}
 @media (prefers-reduced-motion:reduce){.ip .btn.primary:hover{transform:none}}

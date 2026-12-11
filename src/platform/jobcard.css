@@ -15,7 +15,7 @@
 
 /* the vehicle and what it is */
 .ipp .jc-veh{margin-top:18px}
-.ipp .jc-veh h1{font-size:22px;font-weight:700;letter-spacing:var(--track-title);line-height:1.25;color:var(--ink)}
+.ipp .jc-veh h1{font-family:var(--display);font-size:22px;font-weight:700;letter-spacing:var(--track-title);line-height:1.25;color:var(--ink)}
 .ipp .jc-veh p{color:var(--muted);font-size:var(--fs-body);margin-top:4px}
 .ipp .jc-veh .jc-ref{font-family:var(--mono);font-size:var(--fs-small);color:var(--faint);margin-top:6px}
 .ipp .jc-tag{display:inline-block;margin-left:8px;font-size:var(--fs-label);font-weight:500;color:var(--muted);border:1px solid var(--hairline);border-radius:4px;padding:1px 6px;vertical-align:4px}
