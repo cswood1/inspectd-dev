@@ -9,8 +9,8 @@ import { placeOf } from "./seed.js";
 
 export const PROJ = geoAlbersUsa().scale(1300).translate([487.5, 305]);
 export const PLANE = [975, 610];
-/** Zoom levels (1 is the whole country): pins from 8, the lazy layers from 4, counties and major cities from 6. */
-export const ZOOM = {min: 1, max: 32, pins: 8, layers: 4, roads: 4, counties: 6, cities: 6, states: 3, metrosFrom: 2.5};
+/** Zoom levels (1 is the whole country). Below `region` the map is hexes only. From `region` to `pins` jobs are clusters. From `pins` each job is a pin. `mid` is where a clicked market lands. */
+export const ZOOM = {min: 1, max: 32, region: 2.4, mid: 4.8, pins: 8, layers: 4, roads: 4, counties: 6, cities: 6, states: 3, metrosFrom: 2.5};
 export const URGENCY = ["new", "dispatching", "claimed"];   // a cluster takes its most urgent status's color
 export const CLUSTER_PX = 36, FAN_PX = 14, MAX_FAN = 16;
 export const METROS = [["Denver", 39.7392, -104.9903], ["Dallas", 32.7767, -96.797], ["Atlanta", 33.749, -84.388], ["Nashville", 36.1627, -86.7816], ["Salt Lake City", 40.7608, -111.891]]
@@ -116,7 +116,7 @@ export const HEX_DRAW = HEX_SIZE * 0.8;
 export const HEX_TILE = 150;
 /** Distance bands on the plane, inner to outer: cobalt, royal, cerulean. Beyond the last band the cell stays seafoam. */
 export const HEX_BANDS = [8, 14, 21];
-export const HEX_BUCKETS = 4;
+export const HEX_BUCKETS = 6;
 export const HEX_RAMP_AT = [0, 0.16, 0.33, 0.5, 0.66, 0.82, 1];
 export const HEX_RAMP_HEX = ["#68C3B2", "#58B8A8", "#3A9BBE", "#2E7CC6", "#0B63F6", "#1B56B5", "#0B2A5B"];
 const HEX_COS = [0, 1, 2, 3, 4, 5].map(i => Math.cos(-Math.PI / 2 + (Math.PI / 3) * i));
@@ -194,28 +194,111 @@ export function appendHex(path, x, y, r){
 }
 
 /**
- * Discrete step at each hex, 0..3. 0 is seafoam. 3, 2, 1 are cobalt, royal, and cerulean, from the nearest
- * open inspection outward. The step is a hard distance band, so neighboring cells do not blend.
+ * Discrete step at each hex, 0..3. 0 is seafoam. 1, 2, 3 are cerulean, royal, and cobalt.
+ * A single inspection stays on the quieter step. A busy market (several inspections close together)
+ * steps up to cobalt. The boundary is a hard distance, so cells do not blend into a glow.
  */
 export function hexTones(xy, pts){
   const n = xy.length >> 1, out = new Float32Array(n);
   const [core, mid, edge] = HEX_BANDS;
-  const edge2 = edge * edge;
+  const edge2 = edge * edge, mid2 = mid * mid, core2 = core * core;
   for (let i = 0; i < n; i++) {
     const x = xy[i * 2], y = xy[i * 2 + 1];
-    let best = edge2 + 1;
+    let best = edge2 + 1, count = 0;
     for (let p = 0; p < pts.length; p++) {
       const dx = x - pts[p].x, dy = y - pts[p].y, d2 = dx * dx + dy * dy;
+      if (d2 <= edge2) count++;
       if (d2 < best) best = d2;
     }
     if (best > edge2) continue;
-    const d = Math.sqrt(best);
-    out[i] = d <= core ? 3 : d <= mid ? 2 : 1;
+    let step = best <= core2 ? 3 : best <= mid2 ? 2 : 1;
+    if (count <= 1) step = 1;
+    else if (count < 4) step = Math.min(step, 2);
+    else if (best <= mid2) step = 3;
+    out[i] = step;
   }
   return out;
 }
 
 export function hexBucket(t){ return t | 0; }
+
+const REGION_NAME = {Dallas: "Dallas–Fort Worth"};
+
+/** Markets on the national map: jobs within `reach` plane units share one clickable zone. */
+export function marketZones(pts, reach = 42){
+  const groups = [];
+  for (const p of pts) {
+    const g = groups.find(g => g.members.some(m => Math.hypot(m.x - p.x, m.y - p.y) < reach));
+    if (g) g.members.push(p); else groups.push({members: [p]});
+  }
+  return groups.map(g => {
+    const x = g.members.reduce((a, m) => a + m.x, 0) / g.members.length;
+    const y = g.members.reduce((a, m) => a + m.y, 0) / g.members.length;
+    const spread = g.members.reduce((a, m) => Math.max(a, Math.hypot(m.x - x, m.y - y)), 0);
+    let metro = null, best = 55;
+    for (const m of METROS) { const d = Math.hypot(m.x - x, m.y - y); if (d < best) { best = d; metro = m.name; } }
+    let name = metro ? (REGION_NAME[metro] || metro) : "";
+    if (!name) {
+      const freq = new Map();
+      for (const m of g.members) { const c = String(m.job?.city || "").replace(/, [A-Z]{2}$/, "") || "Open inspections"; freq.set(c, (freq.get(c) || 0) + 1); }
+      name = [...freq.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+    }
+    const n = g.members.length;
+    return {key: `${name}|${n}|${Math.round(x)}|${Math.round(y)}`, name, x, y, n, hit: Math.max(16, spread + 12), jobs: g.members.map(m => m.job)};
+  });
+}
+
+/**
+ * Recolor a minority of active hexes to Dispatching amber (4) or Claimed navy (5), spread evenly
+ * through each market in proportion to that market's statuses. The rest stay on the cobalt ramp,
+ * so the zone stays mostly cobalt. Order is by position, so it does not flicker.
+ */
+export function statusBuckets(xy, tones, zones){
+  const n = tones.length, bucket = new Uint8Array(n);
+  for (let i = 0; i < n; i++) bucket[i] = tones[i];
+  const owned = new Map();
+  for (let i = 0; i < n; i++) {
+    if (tones[i] <= 0) continue;
+    const x = xy[i * 2], y = xy[i * 2 + 1];
+    let best = null, bd = Infinity;
+    for (const z of zones) {
+      const d = Math.hypot(z.x - x, z.y - y);
+      if (d <= Math.max(z.hit, 26) && d < bd) { bd = d; best = z; }
+    }
+    if (!best) continue;
+    const list = owned.get(best.key);
+    if (list) list.push(i); else owned.set(best.key, [i]);
+  }
+  for (const z of zones) {
+    const ids = owned.get(z.key);
+    if (!ids || ids.length < 4) continue;
+    ids.sort((a, b) => xy[a * 2] - xy[b * 2] || xy[a * 2 + 1] - xy[b * 2 + 1]);
+    let amberN = 0, navyN = 0;
+    for (const j of z.jobs) { if (j.status === "dispatching") amberN++; else if (j.status === "claimed") navyN++; }
+    let amber = Math.round(ids.length * amberN / z.n);
+    let navy = Math.round(ids.length * navyN / z.n);
+    const cap = Math.floor(ids.length * 0.42);
+    if (amber + navy > cap) {
+      const s = cap / Math.max(1, amber + navy);
+      amber = Math.floor(amber * s);
+      navy = Math.min(cap - amber, Math.floor(navy * s));
+    }
+    const marks = amber + navy;
+    if (!marks) continue;
+    const used = new Set();
+    let acc = 0;
+    for (let k = 0; k < marks; k++) {
+      acc += navy;
+      const color = navy && acc >= marks ? 5 : 4;
+      if (acc >= marks) acc -= marks;
+      let at = Math.min(ids.length - 1, Math.floor((k + 0.5) * ids.length / marks));
+      while (used.has(at) && at + 1 < ids.length) at++;
+      used.add(at);
+      bucket[ids[at]] = color;
+    }
+  }
+  return bucket;
+}
 
 function toLin(c){ const x = c / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }
 function fromLin(c){

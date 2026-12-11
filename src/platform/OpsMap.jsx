@@ -6,7 +6,7 @@ import { quadtree } from "d3-quadtree";
 import { feature, mesh } from "topojson-client";
 import { geoPath } from "d3-geo";
 import states from "us-atlas/states-albers-10m.json";
-import { ZOOM, URGENCY, METROS, ABBR, positionOf, fitOf, clusterStep, cluster, topStatus, nodeRadius, fanOut, placeLabels, decodeLines, HEX_DRAW, HEX_TILE, HEX_BUCKETS, buildLandHexes, appendHex, hexTones, hexBucket } from "./opsMap.js";
+import { ZOOM, URGENCY, METROS, ABBR, positionOf, fitOf, clusterStep, cluster, topStatus, nodeRadius, fanOut, placeLabels, decodeLines, HEX_DRAW, HEX_TILE, HEX_BUCKETS, buildLandHexes, appendHex, hexTones, marketZones, statusBuckets } from "./opsMap.js";
 
 /*
  * Open jobs as a map (Board.jsx's "List | Map"): the same jobs, filtered by the same chips and search, drawn on one
@@ -52,6 +52,7 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
   const frame = useRef(0), marksRef = useRef([]), treeRef = useRef(null), clusterMemo = useRef({key: "", out: []});
   const layerData = useRef(null), colors = useRef(null), hoverRef = useRef(null);
   const hexRef = useRef({key: "", tiles: null, fills: null, snap: null, board: null, interacting: false});
+  const zonesRef = useRef([]);
   const [hover, setHover] = useState(null), [list, setList] = useState([]), [height, setHeight] = useState(560);
   const reduced = useMemo(() => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches, []);
 
@@ -73,9 +74,35 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.shadowBlur = 0;
     g.fillStyle = C.canvas; g.fillRect(0, 0, W, H);
-    // hex land, then the lazy layers, then a hairline between states. The hex silhouette is the coast.
-    syncHex(live.current.drawn, C.palette, hexRef.current);
-    drawHexLayer(g, dpr, tr, hexRef.current, size);
+    const national = k < ZOOM.region;
+    const { drawn, openId, hover } = live.current;
+    if (national) {
+      const zones = marketZones(drawn.map(p => ({job: p.job, x: p.pos.x, y: p.pos.y})));
+      zonesRef.current = zones;
+      g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+      for (const z of zones) {
+        const [sx, sy] = toScreen(z.x, z.y); z.sx = sx; z.sy = sy;
+        const rad = 9 + Math.min(14, z.n * 1.4);
+        const a = z.n >= 4 ? 0.20 : 0.09;
+        const gr = g.createRadialGradient(z.x, z.y, rad * 0.15, z.x, z.y, rad);
+        gr.addColorStop(0, `rgba(11,99,246,${a})`);
+        gr.addColorStop(1, "rgba(11,99,246,0)");
+        g.fillStyle = gr; g.beginPath(); g.arc(z.x, z.y, rad, 0, 7); g.fill();
+      }
+    }
+    // hex land only on the national view; then the lazy layers and a hairline between states
+    syncHex(drawn, C.palette, hexRef.current);
+    if (national) drawHexLayer(g, dpr, tr, hexRef.current, size);
+    const pulsing = PULSE && !reduced && document.visibilityState === "visible";
+    const phaseNow = (now % PULSE_MS) / PULSE_MS;
+    if (national && pulsing) {
+      g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+      for (const z of zonesRef.current) {
+        let seed = 0;
+        for (let i = 0; i < z.key.length; i++) seed = (seed + z.key.charCodeAt(i) * (i + 1)) % 997;
+        zonePing(g, z.x, z.y, (phaseNow + seed / 997) % 1);
+      }
+    }
     g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
     const L = layerData.current;
     if (L && k >= ZOOM.counties) { g.globalAlpha = Math.min(1, 0.35 + (k - ZOOM.counties) / 6); g.strokeStyle = C.county; g.lineWidth = 0.6 / s; g.stroke(L.counties); g.globalAlpha = 1; }
@@ -83,18 +110,18 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     g.strokeStyle = C.state; g.lineWidth = 0.7 / s; g.stroke(BASE.borders);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // the marks: nodes below the pin zoom (clustered once per step), pins from it
-    const { drawn, openId, hover } = live.current;
-    let marks;
-    if (k < ZOOM.pins) {
-      const step = clusterStep(k), key = `${step}|${W}x${H}|${drawn.map(p => p.job.id + p.job.status).join()}`;
-      if (clusterMemo.current.key !== key) clusterMemo.current = {key, out: cluster(drawn.map(p => ({job: p.job, x: p.pos.x, y: p.pos.y, approx: p.pos.approx})), f, step)};
-      marks = clusterMemo.current.out.map(c => { const [x, y] = toScreen(c.x, c.y); return {type: "node", x, y, jobs: c.jobs, approx: c.approx, px: c.x, py: c.y}; });
-    } else {
-      marks = fanOut(drawn.map(p => { const [sx, sy] = toScreen(p.pos.x, p.pos.y); return {job: p.job, sx, sy, approx: p.pos.approx}; }));
+    // Level 1 is hexes only. Level 2 (from the regional zoom) is clusters. Level 3 (from the pin zoom) is one pin per job.
+    let marks = [];
+    if (!national) {
+      if (k < ZOOM.pins) {
+        const step = clusterStep(k), key = `${step}|${W}x${H}|${drawn.map(p => p.job.id + p.job.status).join()}`;
+        if (clusterMemo.current.key !== key) clusterMemo.current = {key, out: cluster(drawn.map(p => ({job: p.job, x: p.pos.x, y: p.pos.y, approx: p.pos.approx})), f, step)};
+        marks = clusterMemo.current.out.map(c => { const [x, y] = toScreen(c.x, c.y); return {type: "node", x, y, jobs: c.jobs, approx: c.approx, px: c.x, py: c.y}; });
+      } else {
+        marks = fanOut(drawn.map(p => { const [sx, sy] = toScreen(p.pos.x, p.pos.y); return {job: p.job, sx, sy, approx: p.pos.approx}; }));
+      }
+      marks = marks.filter(m => m.x > -40 && m.x < W + 40 && m.y > -40 && m.y < H + 40);
     }
-    const onScreen = m => m.x > -40 && m.x < W + 40 && m.y > -40 && m.y < H + 40;
-    marks = marks.filter(onScreen);
 
     // labels, under the marks: job cities, metro names, state abbreviations, then major cities; nothing overlaps
     const measure = (text, px, w) => { g.font = FONT(px, w); return g.measureText(text).width; };
@@ -115,9 +142,8 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     }
 
     // glows, then marks; the selected job's pin has an ink ring
-    const pulsing = PULSE && !reduced && document.visibilityState === "visible";
-    const phase = (now % PULSE_MS) / PULSE_MS;
-    let anyPulse = false;
+    const phase = phaseNow;
+    let anyPulse = national && pulsing && zonesRef.current.length > 0;
     for (const m of marks.filter(m => m.type === "pin" && m.fanned)) { g.beginPath(); g.moveTo(m.ax, m.ay); g.lineTo(m.x, m.y); g.strokeStyle = C.leader; g.lineWidth = 1; g.stroke(); }
     for (const m of marks.filter(m => m.type === "pin" && m.fanned)) { g.beginPath(); g.arc(m.ax, m.ay, 2, 0, 7); g.fillStyle = C.leaderDot; g.fill(); }
     for (const m of marks) {
@@ -161,6 +187,7 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
   useEffect(() => {
     const cs = getComputedStyle(wrap.current), v = n => cs.getPropertyValue(n).trim();
     const palette = ["#68C3B2", "#2E7CC6", "#1B6AC9", "#0B63F6"].map((fallback, i) => v(`--map-hex-${i}`) || fallback);
+    palette.push(v("--map-dispatching") || "#D97706", v("--map-claimed") || "#0B2A5B");
     colors.current = {canvas: v("--map-canvas") || "#F7FAFD", state: v("--map-state"), county: v("--map-county"), road: v("--map-road"),
       city: v("--map-city"), label: v("--map-label") || "#0B2A5B", stateLabel: v("--map-state-label") || "rgba(11,42,91,.58)",
       ink: v("--ink"), white: "#ffffff", leader: v("--map-leader"), leaderDot: v("--map-leader-dot"), palette,
@@ -189,17 +216,44 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
   // the accessible list of what's drawn (and where), refreshed when a zoom or pan ends
   function syncList(){
     request();
-    requestAnimationFrame(() => setList(marksRef.current.map(m => m.type === "pin"
-      ? {kind: "pin", id: m.job.id, ref: m.job.ref, text: `${m.job.vehicle}, ${m.job.ref}, ${m.job.label}, ${m.job.city}`, x: Math.round(m.x), y: Math.round(m.y - 13)}
-      : {kind: "node", key: nodeKey(m), text: `${m.jobs.length} ${m.jobs.length === 1 ? "inspection" : "inspections"}: ${URGENCY.filter(s => m.jobs.some(j => j.status === s)).map(s => `${m.jobs.filter(j => j.status === s).length} ${LABEL[s]}`).join(", ")}`, x: Math.round(m.x), y: Math.round(m.y), n: m.jobs.length})));
+    requestAnimationFrame(() => {
+      const tr = t.current, { W, H } = size.current;
+      if (!W) { setList([]); return; }
+      if (tr.k < ZOOM.region) {
+        const { f, bx, by } = fitOf(W, H), s = f * tr.k, ox = tr.x + tr.k * bx, oy = tr.y + tr.k * by;
+        setList(zonesRef.current.map(z => ({kind: "zone", key: z.key, text: `${z.name} · ${z.n} open ${z.n === 1 ? "inspection" : "inspections"}`, n: z.n, x: Math.round(ox + s * z.x), y: Math.round(oy + s * z.y)})));
+        return;
+      }
+      setList(marksRef.current.map(m => m.type === "pin"
+        ? {kind: "pin", id: m.job.id, ref: m.job.ref, text: `${m.job.vehicle}, ${m.job.ref}, ${m.job.label}, ${m.job.city}`, x: Math.round(m.x), y: Math.round(m.y - 13)}
+        : {kind: "node", key: nodeKey(m), text: `${m.jobs.length} ${m.jobs.length === 1 ? "inspection" : "inspections"}: ${URGENCY.filter(s => m.jobs.some(j => j.status === s)).map(s => `${m.jobs.filter(j => j.status === s).length} ${LABEL[s]}`).join(", ")}`, x: Math.round(m.x), y: Math.round(m.y), n: m.jobs.length}));
+    });
   }
 
   /* ---- pointer, click, keys ---- */
   const hitAt = (x, y) => { const m = treeRef.current?.find(x, y, 34); if (!m) return null;
     const cy = m.type === "pin" ? m.y - 13 : m.y, r = m.type === "pin" ? 11 : nodeRadius(m.jobs.length) + 4; return Math.hypot(m.x - x, cy - y) <= r ? m : null; };
   const local = e => { const r = canvas.current.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const zoneAt = (x, y) => {
+    if (t.current.k >= ZOOM.region) return null;
+    let best = null, bd = Infinity;
+    for (const z of zonesRef.current) {
+      const d = Math.hypot(z.sx - x, z.sy - y);
+      const r = Math.max(18, z.hit * (fitOf(size.current.W, size.current.H).f * t.current.k) * 0.85);
+      if (d <= r && d < bd) { bd = d; best = z; }
+    }
+    return best;
+  };
   const onMove = e => {
-    const [x, y] = local(e), m = hitAt(x, y);
+    const [x, y] = local(e);
+    if (t.current.k < ZOOM.region) {
+      const z = zoneAt(x, y);
+      canvas.current.style.cursor = z ? "pointer" : "";
+      const h = z ? {kind: "zone", key: z.key, name: z.name, n: z.n, jobs: z.jobs, x: z.sx, y: z.sy - 14} : null;
+      if ((h?.key || null) !== (hoverRef.current?.key || null)) { hoverRef.current = h; setHover(h); request(); }
+      return;
+    }
+    const m = hitAt(x, y);
     canvas.current.style.cursor = m ? "pointer" : "";
     const h = !m ? null : m.type === "pin" ? {kind: "pin", id: m.job.id, job: m.job, approx: m.approx, x: m.x, y: m.y - 26}
       : {kind: "node", key: nodeKey(m), jobs: m.jobs, x: m.x, y: m.y - nodeRadius(m.jobs.length) - 6, here: m.here};
@@ -211,7 +265,7 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     const pts = m.jobs.map(j => positionOf(j.form)).filter(Boolean), xs = pts.map(p => p.x), ys = pts.map(p => p.y);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     const span = Math.max((x1 - x0) * f / (W * 0.6), (y1 - y0) * f / (H * 0.6), 1e-6);
-    const k = Math.min(ZOOM.max, Math.max(t.current.k * 2, Math.min(1 / span, ZOOM.max), m.jobs.length > 1 && x1 - x0 < 0.5 && y1 - y0 < 0.5 ? ZOOM.pins * 1.5 : 0));
+    const k = Math.min(ZOOM.max, Math.max(ZOOM.pins, Math.min(1 / span, ZOOM.max)));
     const cx = bx + f * (x0 + x1) / 2, cy = by + f * (y0 + y1) / 2;
     sel.transition().duration(450).call(z.transform, zoomIdentity.translate(W / 2 - k * cx, H / 2 - k * cy).scale(k));
   };
@@ -222,13 +276,26 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     const target = r.left + Math.max(60, (window.innerWidth - panelW - r.left) / 2);
     select(canvas.current).transition().duration(350).call(zoomRef.current.translateBy, (target - (r.left + sx)) / t.current.k, 0);
   };
+  const zoomToPlane = (px, py, k) => {
+    const { W, H } = size.current, { f, bx, by } = fitOf(W, H);
+    const cx = bx + f * px, cy = by + f * py;
+    select(canvas.current).transition().duration(450).call(zoomRef.current.transform, zoomIdentity.translate(W / 2 - k * cx, H / 2 - k * cy).scale(k));
+  };
   const onClick = e => {
-    const [x, y] = local(e), m = hitAt(x, y);
+    const [x, y] = local(e);
+    if (t.current.k < ZOOM.region) {
+      const z = zoneAt(x, y);
+      if (!z) { onEmptyClick(); return; }
+      zoomToPlane(z.x, z.y, ZOOM.mid);
+      return;
+    }
+    const m = hitAt(x, y);
     if (!m) { onEmptyClick(); return; }
     if (m.type === "node") { zoomTo(m); return; }
     onOpen(m.job.id); keepClear(m.x);
   };
   const openFromList = item => {
+    if (item.kind === "zone") { const z = zonesRef.current.find(z => z.key === item.key); if (z) zoomToPlane(z.x, z.y, ZOOM.mid); return; }
     if (item.kind === "pin") { onOpen(item.id); keepClear(item.x); return; }
     const m = marksRef.current.find(x => x.type === "node" && nodeKey(x) === item.key); if (m) zoomTo(m);
   };
@@ -242,7 +309,12 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     else if (e.key === "0") { e.preventDefault(); select(canvas.current).transition().duration(450).call(zoomRef.current.transform, zoomIdentity); }
   };
 
-  const card = hover && (hover.kind === "pin" ? (
+  const card = hover && (hover.kind === "zone" ? (
+    <div className="mapcard" style={{left: hover.x, top: hover.y}} role="tooltip" id="mapCard">
+      <b>{`${hover.name} · ${hover.n} open ${hover.n === 1 ? "inspection" : "inspections"}`}</b>
+      {URGENCY.filter(s => hover.jobs.some(j => j.status === s)).map(s => <span key={s} className="ln"><i className={`md md-${s}`}></i>{`${hover.jobs.filter(j => j.status === s).length} ${LABEL[s]}`}</span>)}
+      <span className="ln sub">Click to zoom in</span>
+    </div>) : hover.kind === "pin" ? (
     <div className="mapcard" style={{left: hover.x, top: hover.y}} role="tooltip" id="mapCard">
       <b>{hover.job.vehicle}</b>
       <span className="ln"><i className={`md md-${hover.job.status}`}></i><span className="mono">{hover.job.ref}</span> · {hover.job.label}</span>
@@ -278,6 +350,14 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
 }
 
 const nodeKey = m => m.jobs.map(j => j.id).sort().join(",");
+function zonePing(g, x, y, phase){
+  const e = 1 - (1 - phase) ** 2, rad = 7 + 16 * e, fade = 1 - phase;
+  g.beginPath(); g.arc(x, y, rad, 0, 7);
+  g.lineWidth = 1.15; g.strokeStyle = "#ffffff"; g.globalAlpha = 0.55 * fade; g.stroke();
+  g.beginPath(); g.arc(x, y, rad, 0, 7);
+  g.lineWidth = 0.85; g.strokeStyle = "#0B63F6"; g.globalAlpha = 0.42 * fade; g.stroke();
+  g.globalAlpha = 1;
+}
 function glow(g, x, y, r, color){
   const gr = g.createRadialGradient(x, y, r * 0.45, x, y, r * 2.4); gr.addColorStop(0, color); gr.addColorStop(1, "rgba(244,248,252,0)");
   g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 2.4, 0, 7); g.fill();
@@ -319,9 +399,11 @@ function pin(g, x, y, col, hollow, selected, hovered){
 function syncHex(drawn, palette, field){
   field.fills = palette;
   let key = String(drawn.length);
-  for (let i = 0; i < drawn.length; i++) key += ";" + drawn[i].pos.x.toFixed(2) + "," + drawn[i].pos.y.toFixed(2);
+  for (let i = 0; i < drawn.length; i++) key += ";" + drawn[i].job.status + "@" + drawn[i].pos.x.toFixed(2) + "," + drawn[i].pos.y.toFixed(2);
   if (field.key === key && field.tiles) return;
-  const tones = hexTones(HEX_XY, drawn.map(p => p.pos));
+  const pts = drawn.map(p => ({job: p.job, x: p.pos.x, y: p.pos.y}));
+  const tones = hexTones(HEX_XY, pts);
+  const buckets = statusBuckets(HEX_XY, tones, marketZones(pts));
   const tiles = new Map();
   for (let i = 0, n = HEX_XY.length >> 1; i < n; i++) {
     const x = HEX_XY[i * 2], y = HEX_XY[i * 2 + 1];
@@ -331,10 +413,11 @@ function syncHex(drawn, palette, field){
       tile = {x0: tx * HEX_TILE - HEX_DRAW, y0: ty * HEX_TILE - HEX_DRAW, x1: (tx + 1) * HEX_TILE + HEX_DRAW, y1: (ty + 1) * HEX_TILE + HEX_DRAW, paths: new Array(HEX_BUCKETS), used: []};
       tiles.set(id, tile);
     }
-    const b = hexBucket(tones[i]);
+    const b = buckets[i];
+    const radius = b >= 3 ? HEX_DRAW * 1.08 : b === 2 ? HEX_DRAW : b === 1 ? HEX_DRAW * 0.94 : HEX_DRAW;
     let path = tile.paths[b];
     if (!path) { path = tile.paths[b] = new Path2D(); tile.used.push(b); }
-    appendHex(path, x, y, HEX_DRAW);
+    appendHex(path, x, y, radius);
   }
   field.key = key; field.tiles = [...tiles.values()]; field.snap = null;
 }
@@ -395,11 +478,9 @@ function blitHex(g, tr, field, sizeRef){
   else g.drawImage(field.board, dx, dy, W * scale, H * scale);
 }
 
-// Full at the country view, then gone before the regional zoom so a city shows only the light land, roads, and pins.
+// Hexes belong to the national view only. Regional and city zooms are the light land, roads, and marks.
 function hexAlpha(k){
-  if (k <= 2.4) return 1;
-  if (k >= 4) return 0;
-  return 1 - (k - 2.4) / 1.6;
+  return k < ZOOM.region ? 1 : 0;
 }
 
 // Country view is a bitmap (one fill of the whole field would miss 60fps while the pulse runs). A gesture
