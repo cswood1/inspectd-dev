@@ -81,13 +81,17 @@ function TabPill({ label, active, onClick }) {
   );
 }
 
-function AreaSwitcher({ area, onSelect }) {
+function AreaSwitcher({ area, onSelect, onOpenChange }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  const setShown = (next) => {
+    setOpen(next);
+    onOpenChange?.(next);
+  };
   useEffect(() => {
     if (!open) return;
     const onDown = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target)) setShown(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
@@ -96,7 +100,7 @@ function AreaSwitcher({ area, onSelect }) {
   return (
     <div ref={ref} className="relative">
       <button
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setShown(!open)}
         className="flex items-center gap-1.5 rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800"
       >
         {current?.label ?? "Select"}
@@ -108,7 +112,7 @@ function AreaSwitcher({ area, onSelect }) {
             <button
               key={a.key}
               onClick={() => {
-                setOpen(false);
+                setShown(false);
                 onSelect(a);
               }}
               className={
@@ -162,7 +166,25 @@ export default function App({ initialView = "platform-ops" } = {}) {
   const [vehicle, setVehicle] = useState(INVENTORY[0]);
   const [dnVehicle, setDnVehicle] = useState(DN_INVENTORY[0]);
   const [tab, setTab] = useState(null); // null | { context, step, orderId? }
+  const [chromeOn, setChromeOn] = useState(false);
+  const chromeRef = useRef(null);
+  const hideChrome = useRef(0);
+  const menuOpen = useRef(false);
   const { addOrder } = useOrderStore();
+  const showChrome = () => {
+    clearTimeout(hideChrome.current);
+    setChromeOn(true);
+  };
+  const scheduleHideChrome = () => {
+    clearTimeout(hideChrome.current);
+    hideChrome.current = setTimeout(() => {
+      const bar = chromeRef.current;
+      if (menuOpen.current) return;
+      if (bar && bar.contains(document.activeElement)) return;
+      setChromeOn(false);
+    }, 200);
+  };
+  useEffect(() => () => clearTimeout(hideChrome.current), []);
 
   const go = (nextView) => {
     setView(nextView);
@@ -189,9 +211,24 @@ export default function App({ initialView = "platform-ops" } = {}) {
     tab && `inspectd.com/${tab.context.dealer.key}/inspect/${tab.context.vehicle.vin.slice(-6)}`;
 
   return (
-    <div className="flex h-screen flex-col bg-slate-300">
-      {/* app shell — single row, contextual */}
-      <div className="flex h-11 items-center gap-3 border-b border-slate-900 bg-slate-950 px-4 text-white">
+    <div className="h-screen overflow-hidden bg-slate-300">
+      {/* hidden until the pointer hits the top edge; an overlay, so the app stays full-bleed */}
+      <div
+        ref={chromeRef}
+        className="fixed inset-x-0 top-0 z-[80]"
+        onMouseEnter={showChrome}
+        onMouseLeave={scheduleHideChrome}
+        onFocusCapture={showChrome}
+        onBlurCapture={(e) => { if (!chromeRef.current?.contains(e.relatedTarget)) scheduleHideChrome(); }}
+      >
+        <div className="h-2.5 w-full" aria-hidden="true" />
+        <div
+          id="devChrome"
+          className={
+            "absolute inset-x-0 top-0 flex h-11 items-center gap-3 border-b border-slate-900 bg-slate-950 px-4 text-white transition-transform duration-200 ease-out motion-reduce:transition-none " +
+            (chromeOn ? "translate-y-0 shadow-[0_10px_28px_rgba(0,0,0,.35)]" : "-translate-y-[105%]")
+          }
+        >
         <button
           onClick={() => go("home")}
           className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-200 hover:text-white"
@@ -205,7 +242,7 @@ export default function App({ initialView = "platform-ops" } = {}) {
             <Sep />
             <Crumb>External Surfaces</Crumb>
             <Sep />
-            <AreaSwitcher area={area} onSelect={(a) => go(a.defaultView)} />
+            <AreaSwitcher area={area} onOpenChange={(open) => { menuOpen.current = open; if (open) showChrome(); else scheduleHideChrome(); }} onSelect={(a) => go(a.defaultView)} />
             <div className="ml-auto flex gap-1">
               {area === "dealer" &&
                 DEALER_SURFACES.map((t) => (
@@ -236,9 +273,10 @@ export default function App({ initialView = "platform-ops" } = {}) {
             </div>
           </>
         )}
+        </div>
       </div>
 
-      <div className="relative flex-1 overflow-hidden">
+      <div className="relative h-full overflow-hidden">
         <div className="h-full overflow-auto">
           {view === "home" && <Homepage onGo={go} />}
           {view === "platform-ops" && <Console onOpenPortal={(path, opts) => { if (path) portalAt(path, opts); go("platform-portal"); }} onExit={() => go("home")} />}
