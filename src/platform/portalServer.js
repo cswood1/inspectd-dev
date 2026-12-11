@@ -334,13 +334,19 @@ export function createPortal(state){
     createJob(body){
       const org = ws();
       body = {...body};
-      if (String(body.vin || "").trim()) { const v = vinCheck(body.vin); if (!v.ok) throw fail(422, `Invalid VIN: ${v.reason}`); body.vin = v.vin; }
+      const vinRaw = String(body.vin || "").trim();
+      if (!vinRaw) throw fail(422, "Missing or invalid: vin");
+      const v = vinCheck(vinRaw);
+      if (!v.ok) throw fail(422, `Invalid VIN: ${v.reason}`);
+      body.vin = v.vin;
+      const specific = String(body.specific_requests || "").trim().slice(0, 400);
       const problem = intakeProblem(body, null, {emailOptional: true}) || classify(body, org?.type);
       if (problem) throw fail(422, problem);
       const form = Object.fromEntries(FIELDS.map(k => [k, body[k]]));
       form.name = form.name || me.name;   // name falls back to the signed-in person; email stays blank when they leave it off
       let clean;
       try { clean = validateForm(form); } catch (e) { throw fail(422, e.message); }
+      if (specific) clean.specific_requests = specific;
       const ts = nowIso(), row = newRow(clean, org, ts, {}, taken());
       row.meta = {emails: [{to: clean.email, subject: mailSubject("new", vehicleName(clean) || "your vehicle", row.ref), at: ts, sent: true, id: mailId(), kind: "submitted"}],
                   history: [{stage: "new", at: ts}], source: "portal"};

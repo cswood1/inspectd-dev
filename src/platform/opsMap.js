@@ -239,6 +239,12 @@ function marketName(members, x, y){
   if (has(/Berkeley|Oakland/)) return "Berkeley";
   if (has(/Bronx|Manhattan|Brooklyn|Queens/)) return "Bronx";
   if (has(/Athens/)) return "Athens";
+  if (has(/Miami|Coral Gables|Fort Lauderdale/)) return "Miami";
+  if (has(/Tampa|St\. Petersburg/)) return "Tampa";
+  if (has(/Raleigh|Durham/)) return "Raleigh";
+  if (has(/Phoenix|Scottsdale|Tempe|Glendale/)) return "Phoenix";
+  if (has(/Los Angeles|Pasadena|Santa Monica|Hollywood|Culver/)) return "Los Angeles";
+  if (has(/Seattle|Bellevue/)) return "Seattle";
   let metro = null, best = 55;
   for (const m of METROS) { const d = Math.hypot(m.x - x, m.y - y); if (d < best) { best = d; metro = m.name; } }
   if (metro) return REGION_NAME[metro] || metro;
@@ -299,6 +305,9 @@ function corridorOf(name, members){
   if (name === "Bronx") return {mode: "corridor", stretch: 1.72, ux: ne[0], uy: ne[1], east: axes.east};
   if (name === "Athens") return {mode: "tight", stretch: 1, ux: axes.north[0], uy: axes.north[1], east: axes.east};
   if (name === "Atlanta") return {mode: "sprawl", stretch: 1.05, ux: axes.north[0], uy: axes.north[1], east: axes.east};
+  if (name === "Miami" || name === "Seattle") return {mode: "ns", stretch: name === "Miami" ? 2.05 : 1.58, ux: axes.north[0], uy: axes.north[1], east: axes.east};
+  if (name === "Tampa" || name === "Raleigh" || name === "Phoenix") return {mode: "ew", stretch: name === "Phoenix" ? 1.55 : 1.5, ux: axes.east[0], uy: axes.east[1], east: axes.east};
+  if (name === "Los Angeles") return {mode: "ew", stretch: 1.72, ux: axes.east[0], uy: axes.east[1], east: axes.east};
   return {mode: "sprawl", stretch: members.length >= 3 ? 1.28 : 1.04, ux: axes.north[0], uy: axes.north[1], east: axes.east};
 }
 

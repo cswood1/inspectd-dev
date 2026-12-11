@@ -4,6 +4,7 @@ import { CSelect, ClassTag, PageDock } from "./ui.jsx";
 import { Svg, I, STAGE, vehicleOf, whereOf, fmtWhen, openByVin, jobHref, Sk, SkelRows, useNotices, useLoaded } from "./portalUi.jsx";
 import { refHay } from "./jobRef.js";
 import { vinCheck, decodeVin } from "./vin.js";
+import { matchAddresses, remoteAddresses } from "./addressSuggest.js";
 import { readTable, writeTable } from "./xlsx.js";
 import { VEHICLE_CLASSES, classifyInspection, classifyClass, typesFor, consumerTypeAllowed, CONSUMER_TYPE_RULE } from "./jobModel.js";
 
@@ -73,43 +74,83 @@ export function NewJob({ ctx }){
   const { portal } = usePlatform();
   const { notify, progressToast, ask } = useNotices();
   const me = portal.me(), open = openByVin(portal.listJobs().requests);   // to notice a second request for the same car
-  const form = useRef(null), vinEl = useRef(null), lastLookup = useRef(""), decodeGen = useRef(0);
+  const form = useRef(null), vinEl = useRef(null), addrBox = useRef(null), lastLookup = useRef(""), decodeGen = useRef(0), addrTimer = useRef(0), addrAbort = useRef(null);
   const orderedBy = me.account?.type || "consumer";
   const [vclass, setVclass] = useState("standard");
-  const [bad, setBad] = useState(new Set()), [vinState, setVinState] = useState({cls: "", hint: "", hintCls: "hint"});
+  const [bad, setBad] = useState(new Set()), [vinState, setVinState] = useState({cls: "", hint: "", hintCls: "hint", pill: "idle"});
   const [err, setErr] = useState(""), [sending, setSending] = useState(false), [ready, setReady] = useState(false);
+  const [addr, setAddr] = useState({open: false, items: [], hi: 0});
   const field = id => form.current?.querySelector("#" + id);
   useEffect(() => { field("vin")?.focus(); }, []);
+  useEffect(() => {
+    const onDoc = e => { if (!addrBox.current?.contains(e.target)) setAddr(a => a.open ? {...a, open: false} : a); };
+    document.addEventListener("pointerdown", onDoc);
+    return () => { document.removeEventListener("pointerdown", onDoc); clearTimeout(addrTimer.current); addrAbort.current?.abort(); };
+  }, []);
   const refreshReady = () => {
     const need = ["address", "city", "state", "zip", "name", "phone"];
-    setReady(need.every(id => (field(id)?.value || "").trim()) && (field("phone")?.value || "").replace(/\D/g, "").length >= 7 && /^\d{5}(-\d{4})?$/.test((field("zip")?.value || "").trim()));
+    const vinOk = vinCheck(field("vin")?.value || "").ok;
+    setReady(vinOk && need.every(id => (field(id)?.value || "").trim()) && (field("phone")?.value || "").replace(/\D/g, "").length >= 7 && /^\d{5}(-\d{4})?$/.test((field("zip")?.value || "").trim()));
   };
   const dupNote = vin => { const d = open[vin]; if (!d) return false;
     setVinState(s => ({...s, hint: <>{"Already requested as "}<a href={jobHref(d)} onClick={e => stay(e, ctx, jobHref(d))}>{d.ref}</a>{` · ${STAGE.of(d.stage).label}`}</>, hintCls: "hint warn"})); return true; };
   const applyDecode = (d) => {
-    if (!d?.valid) return;
+    if (!d?.valid) return false;
     for (const k of ["year", "make", "model"]) if (d[k]) field(k).value = d[k];
     if (d.vehicle_class) setVclass(d.vehicle_class);
-    const named = [d.year, d.make, d.model].filter(Boolean).join(" ");
-    setVinState(s => ({...s, cls: "mono good", hint: named ? `Valid VIN · ${named}` : "Valid VIN", hintCls: "hint ok"}));
+    const complete = ["year", "make", "model"].every(k => (field(k)?.value || "").trim()) && d.vehicle_class;
+    setVinState(s => ({...s, cls: complete ? "mono good" : "mono", hint: "", hintCls: "hint", pill: complete ? "ok" : "idle"}));
+    return complete;
   };
   const decodeNow = async (raw) => {
     const res = vinCheck(raw);
-    if (!res.ok) { setVinState({cls: "mono bad", hint: res.reason, hintCls: "hint warn"}); return; }
+    if (!res.ok) { setVinState({cls: "mono bad", hint: res.reason, hintCls: "hint warn", pill: "idle"}); return; }
     if (res.vin === lastLookup.current) return;
     const gen = ++decodeGen.current;
     lastLookup.current = res.vin;
     if (vinEl.current) vinEl.current.value = res.vin;
-    setVinState({cls: "mono", hint: "Looking up this VIN…", hintCls: "hint"});
+    setVinState({cls: "mono", hint: "", hintCls: "hint", pill: "busy"});
     const d = await decodeVin(res.vin);
     if (gen !== decodeGen.current) return;
     applyDecode(d);
     dupNote(res.vin);
+    refreshReady();
   };
   const onVinInput = () => {
     const v = vinEl.current.value.trim();
-    if (v.replace(/[\s-]/g, "").length < 17) { lastLookup.current = ""; setVinState({cls: "mono", hint: "", hintCls: "hint"}); return; }
+    if (v.replace(/[\s-]/g, "").length < 17) { lastLookup.current = ""; setVinState({cls: "mono", hint: "", hintCls: "hint", pill: "idle"}); return; }
     decodeNow(v);
+  };
+  const pickAddress = (s) => {
+    field("address").value = s.address;
+    field("city").value = s.city;
+    field("state").value = s.state;
+    if (s.zip) field("zip").value = s.zip;
+    setAddr({open: false, items: [], hi: 0});
+    refreshReady();
+  };
+  const onAddress = (e) => {
+    const q = e.target.value;
+    clearTimeout(addrTimer.current);
+    addrAbort.current?.abort();
+    if (q.trim().length < 3) { setAddr({open: false, items: [], hi: 0}); return; }
+    addrTimer.current = setTimeout(async () => {
+      const local = matchAddresses(q);
+      if (local.length) setAddr({open: true, items: local, hi: 0});
+      const ctrl = new AbortController();
+      addrAbort.current = ctrl;
+      const remote = await remoteAddresses(q, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      if (remote.length) setAddr({open: true, items: remote, hi: 0});
+      else if (!local.length) setAddr({open: false, items: [], hi: 0});
+    }, 250);
+  };
+  const onAddressKey = (e) => {
+    if (e.key === "Escape") { setAddr(a => ({...a, open: false})); return; }
+    if (!addr.open || !addr.items.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setAddr(a => ({...a, hi: (a.hi + 1) % a.items.length})); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setAddr(a => ({...a, hi: (a.hi - 1 + a.items.length) % a.items.length})); }
+    else if (e.key === "Enter") { e.preventDefault(); pickAddress(addr.items[addr.hi]); }
   };
   const submit = async e => {
     e.preventDefault();
@@ -125,11 +166,16 @@ export function NewJob({ ctx }){
     }
     data.vehicle_class = vclass;
     data.state = (data.state || "").toUpperCase();
+    const specific = (data.specific_requests || "").trim();
+    if (specific) data.notes = [`Specific requests: ${specific}`, (data.notes || "").trim()].filter(Boolean).join("\n");
     const missing = ["address", "city", "state", "zip", "name", "phone"].filter(k => !(data[k] || "").trim() || (k === "zip" && !/^\d{5}(-\d{4})?$/.test(data.zip.trim())) || (k === "phone" && data.phone.replace(/\D/g, "").length < 7));
     if ((data.email || "").trim() && !data.email.includes("@")) missing.push("email");
+    const vinRes = vinCheck(data.vin);
+    if (!vinRes.ok) missing.unshift("vin");
     setBad(new Set(missing));
+    if (!vinRes.ok) { setVinState({cls: "mono bad", hint: vinRes.reason, hintCls: "hint warn", pill: "idle"}); setErr(vinRes.vin ? "Fix the VIN before sending." : "Enter the VIN before sending."); vinEl.current.focus(); return; }
+    data.vin = vinRes.vin;
     if (missing.length) { setErr("Please fill in the highlighted fields."); field(missing[0]).focus(); return; }
-    if ((data.vin || "").trim()) { const res = vinCheck(data.vin); if (!res.ok) { setVinState({cls: "mono bad", hint: res.reason, hintCls: "hint warn"}); setErr("Fix the VIN before sending."); vinEl.current.focus(); return; } data.vin = res.vin; }
     const dup = data.vin ? open[data.vin] : null;
     if (dup && !await ask({title: "This car already has an open request", text: `${vehicleOf(dup.form)} · ${dup.ref} is ${STAGE.of(dup.stage).label}. Create another request for the same VIN anyway?`, ok: "Create anyway", cancel: "Go back"})) { dupNote(data.vin); vinEl.current.focus(); return; }
     setErr(""); setSending(true);
@@ -147,19 +193,22 @@ export function NewJob({ ctx }){
       <div className="actions"><a className="btn" href="/jobs/bulk" onClick={e => stay(e, ctx, "/jobs/bulk")}>Bulk request? Upload a list</a><button className="btn" id="cancelJob" onClick={() => ctx.navigate("/jobs")}>Cancel</button></div></div>
       <form className="reqform" id="jobForm" noValidate ref={form} onSubmit={submit} onInput={refreshReady}><div className="fsgrid">
         <section className="fs span2"><div className="fsh"><div><h2>Vehicle</h2></div></div><div className="grid6">
-          <div className="f c6"><label htmlFor="vin">VIN <i>optional</i></label><input id="vin" name="vin" ref={vinEl} className={vinState.cls || "mono"} maxLength="20" placeholder="17 characters" autoComplete="off" spellCheck="false"
+          <div className="f c6"><label htmlFor="vin">VIN <span className={`vinpill ${vinState.pill === "ok" ? "ok" : vinState.pill === "busy" ? "busy" : ""}`} id="vinDecode">{vinState.pill === "ok" ? "✓ VIN decoded" : vinState.pill === "busy" ? <><i className="spin" aria-hidden="true"></i> Decoding…</> : "VIN decode"}</span></label><input id="vin" name="vin" ref={vinEl} className={cls("vin", vinState.cls || "mono")} maxLength="20" placeholder="17 characters" autoComplete="off" spellCheck="false" required aria-required="true"
             onInput={onVinInput} /><small className={vinState.hintCls} id="vinHint">{vinState.hint}</small></div>
           <div className="f c1"><label htmlFor="year">Year</label><input id="year" name="year" inputMode="numeric" placeholder="2019" /></div>
           <div className="f c2"><label htmlFor="make">Make</label><input id="make" name="make" placeholder="Honda" /></div>
           <div className="f c3"><label htmlFor="model">Model</label><input id="model" name="model" placeholder="Civic" /></div>
-          <div className="f c3"><label htmlFor="vehicle_class">Vehicle class <i>affects who we send and the price</i></label><CSelect value={vclass} onChange={setVclass} options={VEHICLE_CLASSES.map(([value, label]) => ({value, label}))} /></div>
+          <div className="f c3"><label htmlFor="vehicle_class">Vehicle class <i>affects inspector selection and the price</i></label><CSelect value={vclass} onChange={setVclass} options={VEHICLE_CLASSES.map(([value, label]) => ({value, label}))} /></div>
         </div></section>
         <section className="fs span2"><div className="fsh"><div><h2>Inspection details</h2></div></div><div className="grid6">
           <div className="f c6"><label htmlFor="inspection_phrase">Inspection type <i>optional</i></label><input id="inspection_phrase" name="inspection_phrase" placeholder="Standard pre-purchase inspection" autoComplete="off" /></div>
+          <div className="f c6"><label htmlFor="specific_requests">Specific requests <i>optional</i></label><textarea id="specific_requests" name="specific_requests" className="short" rows={2} placeholder="e.g., Check transmission shifting, smoke smell, brake wear, or undercarriage rust"></textarea></div>
           <div className="f c6"><label htmlFor="customer_ref">Your reference <i>optional</i></label><input id="customer_ref" name="customer_ref" maxLength="40" placeholder="Unit number, stock number, etc." autoComplete="off" /></div>
         </div></section>
         <section className="fs span2"><div className="fsh"><div><h2>Location</h2><p>Address of vehicle location</p></div></div><div className="grid6">
-          <div className="f c6"><label htmlFor="address">Street address</label><input id="address" name="address" className={cls("address")} autoComplete="off" placeholder="1200 Congress Ave" required /></div>
+          <div className="f c6 addr" ref={addrBox}><label htmlFor="address">Street address</label><input id="address" name="address" className={cls("address")} autoComplete="off" placeholder="1200 Congress Ave" required role="combobox" aria-autocomplete="list" aria-expanded={addr.open} aria-controls="addrSuggest"
+            onInput={onAddress} onKeyDown={onAddressKey} />
+            {addr.open && addr.items.length ? <ul className="addrsug" id="addrSuggest" role="listbox">{addr.items.map((s, i) => <li key={`${s.address}|${s.zip}|${i}`}><button type="button" role="option" aria-selected={i === addr.hi} className={i === addr.hi ? "on" : ""} onMouseDown={e => { e.preventDefault(); pickAddress(s); }}><b>{s.address}</b><span>{`${s.city}, ${s.state}${s.zip ? ` ${s.zip}` : ""}`}</span></button></li>)}</ul> : null}</div>
           <div className="f c3"><label htmlFor="city">City</label><input id="city" name="city" className={cls("city")} required /></div>
           <div className="f c1"><label htmlFor="state">State</label><input id="state" name="state" className={cls("state")} maxLength="2" placeholder="TX" required /></div>
           <div className="f c2"><label htmlFor="zip">ZIP</label><input id="zip" name="zip" className={cls("zip")} inputMode="numeric" maxLength="10" placeholder="78701" required /></div>

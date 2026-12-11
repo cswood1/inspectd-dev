@@ -46,7 +46,7 @@ const KNOWN = {
   "1C6SRFBT": ["Ram", "1500"], "3TMCZ5AN": ["Toyota", "Tacoma"], "1FMCU0G6": ["Ford", "Escape"], "JM3KFBCM": ["Mazda", "CX-5"], "5N1AT3AA": ["Nissan", "Rogue"],
   "1FMCU9G6": ["Ford", "Escape"], "1G1FY6S0": ["Chevrolet", "Bolt EV"], "1FA6P8TH": ["Ford", "Mustang"], "5NPEG4JA": ["Hyundai", "Sonata"], "3N1AB8CV": ["Nissan", "Sentra"],
   "4T1G11AK": ["Toyota", "Camry"], "1C4PJMDX": ["Jeep", "Cherokee"], "KNDJ23AU": ["Kia", "Soul"], "5TDGZRBH": ["Toyota", "Highlander"],
-  "1HGCV2F3": ["Honda", "Accord"],
+  "1HGCV2F3": ["Honda", "Accord"], "1HGCM826": ["Honda", "Accord"],
 };
 
 const EXOTIC_MAKES = new Set(["lamborghini", "ferrari", "porsche", "mclaren", "bentley", "rolls-royce", "rolls royce", "aston martin", "maserati", "bugatti", "lotus", "pagani"]);
@@ -92,7 +92,11 @@ export async function decodeVin(raw){
   if (!local.valid) return local;
   let remote = null;
   try {
-    const res = await fetch(`https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/${encodeURIComponent(local.vin)}?format=json`);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    let res;
+    try { res = await fetch(`https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/${encodeURIComponent(local.vin)}?format=json`, {signal: ctrl.signal}); }
+    finally { clearTimeout(timer); }
     if (res.ok) {
       const row = (await res.json())?.Results?.[0] || {};
       remote = {
