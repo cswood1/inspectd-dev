@@ -109,7 +109,7 @@ export function Providers({ loaded }){
   const blocks = [...PROVIDER_METROS, "Other"].map(metro => [metro, matched.filter(p => metroOf(p) === metro)]).filter(([, list]) => list.length);
   let body;
   if (!loaded) body = <div className="tablewrap"><SkelRows n={7} heads={P_HEADS} extraCls="ptable" /></div>;
-  else if (!all.length) body = <div className="empty"><b>No providers yet</b>Find providers for a job, or add one, and they appear here.</div>;
+  else if (!all.length) body = <div className="empty"><b>No providers yet</b>Find providers for an inspection, or add one, and they appear here.</div>;
   else if (!matched.length) body = <div className="empty"><b>Nothing matches</b></div>;
   else body = blocks.map(([metro, list]) => (
     <section key={metro} className="metroblock" data-metro={metro}>
@@ -182,7 +182,7 @@ export function Customers({ loaded, onNavigate }){
 /* ---- Reports: jobs that have a report, newest change first (a claimed job joins once its report lands) ---- */
 
 // no Status column: every job here has its report, so every one would read Complete
-const R_HEADS = ["Job", "Customer", "Vehicle", "Location", "Provider", "Updated"];
+const R_HEADS = ["Inspection", "Customer", "Vehicle", "Location", "Provider", "Updated"];
 
 export function Reports({ loaded, onNavigate, onOpenPortal }){
   const { rows } = usePlatform();
@@ -192,7 +192,7 @@ export function Reports({ loaded, onNavigate, onOpenPortal }){
   const pg = paged(list, page);
   let body;
   if (!loaded) body = <SkelRows n={5} heads={R_HEADS} />;
-  else if (!list.length) body = <div className="empty"><b>No reports yet</b>When a provider submits a job's report, the job shows up here.</div>;
+  else if (!list.length) body = <div className="empty"><b>No reports yet</b>When a provider submits an inspection's report, the inspection shows up here.</div>;
   else body = (
     <table><thead><tr>{R_HEADS.map(h => <th key={h}>{h}</th>)}</tr></thead><tbody>{pg.slice.map(r => {
       const claim = r.meta?.link?.claim;

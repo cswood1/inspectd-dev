@@ -232,7 +232,7 @@ export function ReportView({ id, row: getRow, ctx, isPublic = false, tab = "" })
     if (i.location) facts.push(["Location", <span>{i.location}</span>]);
     if (i.date) facts.push(["Inspected", <span>{fmtDate(i.date)}</span>]);
     // the job's reference (a report has no ID of its own), with the customer's own beside it; the share page shows ours only
-    if (r.job_ref) facts.push(["Job", isPublic ? <span className="mono" id="jobRefFact">{r.job_ref}</span>
+    if (r.job_ref) facts.push(["Inspection", isPublic ? <span className="mono" id="jobRefFact">{r.job_ref}</span>
       : <a href={`/jobs/${r.job_ref}`} className="mono" id="jobRefFact" onClick={e => { stay(e); ctx.navigate(`/jobs/${r.job_ref}`); }}>{r.job_ref}</a>]);
     if (r.customer_ref && !isPublic) facts.push(["Your reference", <span className="mono" id="custRefFact">{r.customer_ref}</span>]);
   }

@@ -11,7 +11,7 @@ import { refHay } from "./jobRef.js";
  * Open jobs or Closed jobs. A row, or its one button in Actions, opens the job panel (JobPanel.jsx).
  */
 
-const COLS = [["ref", "Job"], ["name", "Customer"], ["vehicle", "Vehicle"], ["where", "Location"], ["ordered", "Ordered by"], ["payout", "Payout"], ["status", "Status"], ["created_at", "Requested"]];
+const COLS = [["ref", "Inspection"], ["name", "Customer"], ["vehicle", "Vehicle"], ["where", "Location"], ["ordered", "Ordered by"], ["payout", "Payout"], ["status", "Status"], ["created_at", "Requested"]];
 const STATUS_ORDER = STATUSES.map(([k]) => k), ORDERED_ORDER = ORDERED_BY.map(([k]) => k);
 const place = f => [f.city, (f.state || "").toUpperCase()].filter(Boolean).join(", ");
 const colVal = (r, k, vehicle) => ({ref: r.ref || "", name: requester(r).name.toLowerCase(), vehicle: vehicle(r).toLowerCase(), where: place(r.form).toLowerCase(), ordered: ORDERED_ORDER.indexOf(orderedByOf(r)),
@@ -22,7 +22,7 @@ const OPEN_CARDS = [["all", "All"], ["new", L.new], ["dispatching", L.dispatchin
 const CLOSED_CARDS = [["all", "All"], ["complete", L.complete], ["canceled", L.canceled]];
 // the one button per row: Dispatch ▸ (ink) on a Received job, Reopen on a canceled one, Open → on any other
 const ACTION = {new: {icon: "play", primary: true}, canceled: {icon: "refresh"}};
-const VIEW = {open: "Open jobs", closed: "Closed jobs"};
+const VIEW = {open: "Open inspections", closed: "Closed inspections"};
 // Open jobs as a map: its own chunk, loaded the first time Map is chosen (OpsMap.jsx)
 const OpsMap = lazy(() => import("./OpsMap.jsx"));
 const VIEW_KEY = "inspectd_ops_view";   // List or Map, remembered for the session
@@ -127,12 +127,12 @@ export function Board({ mode, loaded, onOpenPortal, initialQ = "", initialOpen =
         <Suspense fallback={<div className="opsmap loading" aria-busy="true" />}>
           <OpsMap jobs={list.map(r => ({id: r.id, ref: r.ref, vehicle: vehicle(r), status: r.status, label: (STATUS[r.status] || [])[1] || r.status, city: place(r.form), form: r.form}))}
             openId={openId} panelOpen={!!openId} viewRef={mapView} onOpen={openOver} onEmptyClick={closeOver} onShowList={() => pickView("list")}
-            emptyText={pool.length ? "Nothing matches" : "No open jobs"} onClearFilters={pool.length && anyFilter ? clearAll : null} />
+            emptyText={pool.length ? "Nothing matches" : "No open inspections"} onClearFilters={pool.length && anyFilter ? clearAll : null} />
         </Suspense>) : <div className="opsmap loading" aria-busy="true" />) : (
       <div className="tablewrap">
         {!loaded ? <SkelRows n={6} heads={COLS.map(([, t]) => t).concat(["Actions"])} />
           : !list.length ? (
-            <div className="empty"><b>{pool.length ? "Nothing matches" : (closed ? "No closed jobs yet" : "No open jobs")}</b>{pool.length ? "" : (closed ? "Complete and canceled jobs land here." : "Requests arrive from the client portal.")}</div>
+            <div className="empty"><b>{pool.length ? "Nothing matches" : (closed ? "No closed inspections yet" : "No open inspections")}</b>{pool.length ? "" : (closed ? "Complete and canceled inspections land here." : "Requests arrive from the client portal.")}</div>
           ) : (
             <table className="board">
               <thead><tr>
@@ -150,7 +150,7 @@ export function Board({ mode, loaded, onOpenPortal, initialQ = "", initialOpen =
                     <tr key={r.id} className={`row st-${r.status} ${r.id === openId ? "on" : ""}`} data-id={r.id} onClick={() => openOver(r.id)}>
                       <td className="jobcell"><span className="mono">{r.ref}</span>{f.customer_ref ? <span className="cref mono">{f.customer_ref}</span> : null}</td>
                       <td><Who name={w.name} email={w.sub} extra={dup} /></td>
-                      <td className="vehcell">{vehicle(r)}<ClassTag c={f.vehicle_class} /></td>
+                      <td className="vehcell"><span className="tx"><b>{vehicle(r)}<ClassTag c={f.vehicle_class} /></b><span className="mono">{f.vin}</span></span></td>
                       <td className="sub nowrap">{place(f)}</td>
                       <td className="sub nowrap">{orderedByLabel(orderedByOf(r))}</td>
                       <td className="nowrap">{r.payout_cents != null ? dollars(r.payout_cents) : ""}</td>

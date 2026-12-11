@@ -95,6 +95,7 @@
   .ipp .rtable td{padding:10px 12px;font-size:var(--fs-body);vertical-align:middle} .ipp .rtable tr.row{cursor:pointer} .ipp .rtable tr.row:hover td{background:var(--well)}
   .ipp .rtable .who{display:flex;align-items:center;gap:12px} .ipp .rtable .av{width:30px;height:30px;border-radius:4px;display:grid;place-items:center;font-weight:600;font-size:var(--fs-small);color:var(--body);flex:none}
   .ipp .rtable .tx{display:flex;flex-direction:column;min-width:0} .ipp .rtable .tx b{font-weight:600} .ipp .rtable .tx span{font-size:var(--fs-label);color:var(--sub)}
+.ipp .vtag{margin-left:6px;font-size:var(--fs-label);font-weight:600;color:var(--muted);white-space:nowrap}
   .ipp .rtable td.sub{color:var(--sub)}
   .ipp .jobtag{vertical-align:middle;margin-left:8px;font-size:var(--fs-label);position:relative;top:-3px}
   .ipp .rtable td.jobref{width:1%;white-space:nowrap;font-weight:600;}
@@ -232,9 +233,20 @@
   .ipp .reqform .fs.span2{grid-column:span 2}
   @media (max-width:1100px){.ipp .reqform .fsgrid{grid-template-columns:1fr} .ipp .reqform .fs.span2{grid-column:auto}}
   .ipp .reqform .fsh{display:flex;align-items:center;gap:12px;margin-bottom:16px}
-  .ipp .reqform .fsh h2{margin:0;font-size:var(--fs-body);font-weight:600;letter-spacing:-.01em;color:var(--ink)}
+  .ipp .reqform .fsh h2{margin:0;font-size:var(--fs-body);font-weight:600;letter-spacing:-.01em;color:#0B63F6}
   .ipp .reqform .fsh p{margin:1px 0 0;font-size:var(--fs-small);color:var(--sub)}
   .ipp .reqform label i{font-style:normal;color:var(--deco);font-weight:500;margin-left:4px}
+  .ipp .reqform .vinpill{display:inline-flex;align-items:center;gap:5px;margin-left:8px;padding:1px 8px 2px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.01em;color:var(--deco);background:var(--wash);vertical-align:1px}
+  .ipp .reqform .vinpill.busy{color:var(--accent);background:var(--blue-t)}
+  .ipp .reqform .vinpill.ok{color:var(--green);background:var(--green-wash)}
+  .ipp .reqform .vinpill .spin{width:9px;height:9px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:pp-spin .8s linear infinite}
+  @media (prefers-reduced-motion:reduce){.ipp .reqform .vinpill .spin{animation:none;border-right-color:currentColor}}
+  .ipp .reqform textarea.short{min-height:58px}
+  .ipp .reqform .addr{position:relative}
+  .ipp .reqform .addrsug{position:absolute;left:0;right:0;top:100%;z-index:8;margin:4px 0 0;padding:4px;list-style:none;background:var(--white);border:1px solid var(--hairline);border-radius:8px;box-shadow:var(--shadow-over)}
+  .ipp .reqform .addrsug button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:left;padding:7px 10px;border:0;border-radius:6px;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+  .ipp .reqform .addrsug button.on,.ipp .reqform .addrsug button:hover{background:var(--wash)}
+  .ipp .reqform .addrsug button span{color:var(--sub);font-size:var(--fs-label)}
   .ipp .grid6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
   .ipp .grid6 .f{display:flex;flex-direction:column;gap:5px;grid-column:span 3;min-width:0} .ipp .grid6 .f input,.ipp .grid6 .f select{width:100%}
   .ipp .grid6 .f.c1{grid-column:span 1} .ipp .grid6 .f.c2{grid-column:span 2} .ipp .grid6 .f.c4{grid-column:span 4} .ipp .grid6 .f.c6{grid-column:span 6}

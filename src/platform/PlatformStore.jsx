@@ -78,15 +78,15 @@ export function createServer(state){
     },
     // POST /api/requests/{id}/link: the job's one link, open to every provider it is shared with. A Received job goes to Dispatching.
     createLink(r){
-      if (r.status !== "new") throw new ApiError(`A job link can be created while the job is ${STATUS_LABELS.console.new}`);
-      if (r.meta?.link && !r.meta.link.off_at) throw new ApiError("This job already has a live link");
+      if (r.status !== "new") throw new ApiError(`An inspection link can be created while the inspection is ${STATUS_LABELS.console.new}`);
+      if (r.meta?.link && !r.meta.link.off_at) throw new ApiError("This inspection already has a live link");
       const link = {token: b64url(24), created_at: nowIso(), created_by: who, off_at: null, views: [], declines: [], claim: null};
       return update(r, {status: "dispatching", meta: {link}});
     },
     // POST /api/requests/{id}/cancel: stopped, with a reason. A paid job is refunded and the customer told, as before.
     cancel(r, body = {}){
-      if (r.status === "canceled") throw new ApiError("This job is already canceled");
-      if (r.status === "complete") throw new ApiError("A complete job can't be canceled");
+      if (r.status === "canceled") throw new ApiError("This inspection is already canceled");
+      if (r.status === "complete") throw new ApiError("A complete inspection can't be canceled");
       const order = r.meta?.order || {};
       if (order.payment_intent && order.amount_cents && !r.meta?.refund) return this.refund(r, body);
       const was = r.status;
@@ -95,7 +95,7 @@ export function createServer(state){
     // POST /api/requests/{id}/reset: Reopen. A canceled job goes back to Received (status "new"). Its link is turned off (the page says the job is
     // no longer available) and kept with the job; the provider results stay, so it can be dispatched again.
     reset(r){
-      if (r.status !== "canceled") throw new ApiError("Only a canceled job can be reopened");
+      if (r.status !== "canceled") throw new ApiError("Only a canceled inspection can be reopened");
       const at = nowIso(), link = r.meta?.link;
       const meta = {link: null, resets: [...(r.meta?.resets || []), {at, by: who, by_id: me.id, canceled: r.meta?.canceled || null}], canceled: null,
                     past_links: link ? [...(r.meta?.past_links || []), {...link, off_at: at}] : (r.meta?.past_links || [])};
@@ -104,8 +104,8 @@ export function createServer(state){
     // POST /api/requests/{id}/refund: the job's own share refunded, the job canceled, the customer told
     refund(r, body){
       const order = r.meta?.order || {};
-      if (r.meta?.refund) throw new ApiError("This job was already refunded");
-      if (!order.payment_intent || !order.amount_cents) throw new ApiError("Nothing was paid for this job, so there is nothing to refund");
+      if (r.meta?.refund) throw new ApiError("This inspection was already refunded");
+      if (!order.payment_intent || !order.amount_cents) throw new ApiError("Nothing was paid for this inspection, so there is nothing to refund");
       const at = nowIso();
       const change = {refund: {id: "re_" + alnum(24), status: "succeeded", amount_cents: +order.amount_cents, at, by: who, by_id: me.id}};
       if (r.status !== "canceled") Object.assign(change, cancelChange(body.reason));

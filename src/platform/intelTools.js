@@ -46,7 +46,7 @@ const S = (type, description, extra = {}) => ({type, description, ...extra});
 const FLAG_KEYS = FLAGS.map(([k]) => k);
 export const TOOL_DEFS = [
   {name: "find_reports",
-   description: "Find this workspace's inspection reports matching every filter given, as a worklist: each row has the report's job reference, the customer's reference, the vehicle, VIN, date, city, a link to the report, and matched_on (why the report matched: the flag evidence or the matching item and the inspector's note). It takes several filters at once (for example any_flags, metro and latest_per_vehicle together), and one call usually answers the question. Set group_by for a breakdown: groups with counts and references. Returns the count of reports, the number of distinct vehicles and every matching reference. Omit a filter to not filter on it. Use get_report only when the question is about one specific report, and get_evidence for one finding.",
+   description: "Find this workspace's inspection reports matching every filter given, as a worklist: each row has the report's inspection reference, the customer's reference, the vehicle, VIN, date, city, a link to the report, and matched_on (why the report matched: the flag evidence or the matching item and the inspector's note). It takes several filters at once (for example any_flags, metro and latest_per_vehicle together), and one call usually answers the question. Set group_by for a breakdown: groups with counts and references. Returns the count of reports, the number of distinct vehicles and every matching reference. Omit a filter to not filter on it. Use get_report only when the question is about one specific report, and get_evidence for one finding.",
    inputSchema: {type: "object", additionalProperties: false, properties: {
      flags: S("array", "Condition flags the report must all have", {items: {type: "string", enum: FLAG_KEYS}}),
      any_flags: S("array", "Condition flags the report must have at least one of", {items: {type: "string", enum: FLAG_KEYS}}),
@@ -66,15 +66,15 @@ export const TOOL_DEFS = [
      limit: S("integer", `How many rows to return in full, newest first (default ${DETAIL_LIMIT}); refs always lists every match`),
    }}},
   {name: "get_evidence",
-   description: "The evidence for one finding on one report: the finding's status, section and item, the inspector's note, its photo when the report kept it, and the report link. Name the item (matched in part, e.g. 'leak' or 'Engine Oil Leaks') or a condition flag. Takes a job reference (J-XXXXXX) or the customer's reference.",
+   description: "The evidence for one finding on one report: the finding's status, section and item, the inspector's note, its photo when the report kept it, and the report link. Name the item (matched in part, e.g. 'leak' or 'Engine Oil Leaks') or a condition flag. Takes an inspection reference (INS-10xx) or the customer's reference.",
    inputSchema: {type: "object", additionalProperties: false, required: ["ref"], properties: {
-     ref: S("string", "A job reference (J-XXXXXX) or the customer's reference (e.g. 'Stock 24-8197')"),
+     ref: S("string", "An inspection reference (INS-1001) or the customer's reference (e.g. 'Stock 24-8197')"),
      item: S("string", "The inspection item, matched in part"),
      flag: S("string", "A condition flag, for the findings behind it", {enum: FLAG_KEYS}),
    }}},
   {name: "get_report",
-   description: "One report in full: the summary, every key issue with the inspector's note, the condition flags with their evidence, and the counts. Takes a job reference (J-XXXXXX) or the customer's reference.",
-   inputSchema: {type: "object", additionalProperties: false, required: ["ref"], properties: {ref: S("string", "A job reference (J-XXXXXX) or the customer's reference (e.g. 'Unit 4468')")}}},
+   description: "One report in full: the summary, every key issue with the inspector's note, the condition flags with their evidence, and the counts. Takes an inspection reference (INS-10xx) or the customer's reference.",
+   inputSchema: {type: "object", additionalProperties: false, required: ["ref"], properties: {ref: S("string", "An inspection reference (INS-1001) or the customer's reference (e.g. 'Unit 4468')")}}},
   {name: "workspace_figures",
    description: "The workspace's overview: today's date, vehicles, reports, reports in the last 30 days, flagged vehicles, vehicles with a failure (with the references behind each smaller count), each flag's count, surface rust, issues by area, inspections by location, the ten most common issues, and the vehicles inspected more than once.",
    inputSchema: {type: "object", additionalProperties: false, properties: {}}},

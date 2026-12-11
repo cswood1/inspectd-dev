@@ -11,7 +11,7 @@
 import { DEALER } from "../dealer.js";
 import { REPORT_INDEX } from "./reportIndex.js";
 import { payoutFor, STATUS_LABELS } from "./jobModel.js";
-import { newRef } from "./jobRef.js";
+import { newRef, stampSequentialRefs } from "./jobRef.js";
 import { demoDay } from "./demoDay.js";
 import { vehicleName } from "./vehicleName.js";
 import { REPORT_ZIPS, REPORT_PEOPLE, MORE_REPORT_JOBS } from "./reportJobs.js";
@@ -72,6 +72,25 @@ export const ZIPS = {
   "48009": {city: "Birmingham", state: "MI", lat: 42.544048, lon: -83.217653, tier: 1},
   "91746": {city: "La Puente", state: "CA", lat: 34.043304, lon: -117.986859, tier: 1},
   "10467": {city: "Bronx", state: "NY", lat: 40.875262, lon: -73.872027, tier: 1},
+  // six more open metros, centroids from us-zips. Tiers are estimates (1 urban, 2 the rest).
+  "33131": {city: "Miami", state: "FL", lat: 25.765524, lon: -80.184349, tier: 1},
+  "33134": {city: "Coral Gables", state: "FL", lat: 25.753332, lon: -80.270379, tier: 1},
+  "33301": {city: "Fort Lauderdale", state: "FL", lat: 26.121323, lon: -80.127909, tier: 1},
+  "33602": {city: "Tampa", state: "FL", lat: 27.953704, lon: -82.45631, tier: 1},
+  "33701": {city: "St. Petersburg", state: "FL", lat: 27.770793, lon: -82.632806, tier: 1},
+  "27601": {city: "Raleigh", state: "NC", lat: 35.773661, lon: -78.634563, tier: 1},
+  "85004": {city: "Phoenix", state: "AZ", lat: 33.451609, lon: -112.06988, tier: 1},
+  "85251": {city: "Scottsdale", state: "AZ", lat: 33.494489, lon: -111.920714, tier: 1},
+  "85281": {city: "Tempe", state: "AZ", lat: 33.42744, lon: -111.934004, tier: 2},
+  "85301": {city: "Glendale", state: "AZ", lat: 33.533729, lon: -112.17854, tier: 2},
+  "90012": {city: "Los Angeles", state: "CA", lat: 34.065975, lon: -118.238642, tier: 1},
+  "91101": {city: "Pasadena", state: "CA", lat: 34.146771, lon: -118.138922, tier: 1},
+  "90401": {city: "Santa Monica", state: "CA", lat: 34.016099, lon: -118.492454, tier: 1},
+  "90028": {city: "Los Angeles", state: "CA", lat: 34.099811, lon: -118.326837, tier: 1},
+  "90232": {city: "Culver City", state: "CA", lat: 34.019323, lon: -118.391902, tier: 1},
+  "98101": {city: "Seattle", state: "WA", lat: 47.610902, lon: -122.336422, tier: 1},
+  "98004": {city: "Bellevue", state: "WA", lat: 47.618337, lon: -122.205341, tier: 1},
+  "98103": {city: "Seattle", state: "WA", lat: 47.673874, lon: -122.33471, tier: 1},
   "21157": {city: "Westminster", state: "MD", lat: 39.548569, lon: -76.983558, tier: 3},
   // where the AI demo's 89 further reports were inspected (reportJobs.js; their tiers are estimates)
   ...REPORT_ZIPS,
@@ -222,7 +241,7 @@ export function lookupFor(row, attempt = 0, added = []){
 
 /* ---- people ------------------------------------------------------- */
 
-export const SEED_VERSION = 16;   // bump when the seed changes shape: a stored older seed is replaced
+export const SEED_VERSION = 18;   // bump when the seed changes shape: a stored older seed is replaced
 export const PORTAL = "https://portal.inspectd.com";
 // The links the demo hands out (an inspector's job link) are built on the page's own origin, so a copied link opens
 // inside the demo, on localhost, a preview or staging alike. Invitation links stay on PORTAL: the demo has no invite page.
@@ -286,7 +305,7 @@ export const PARTNERS = {
 // only: no phone, email or address of theirs is invented here.
 export const LEMON_SQUAD = {name: "Lemon Squad", address: "", phone: "", website: "https://www.lemonsquad.com", email: "", hours: "",
   services: "Pre-purchase, lease return, condition reports", rating: "", distance: "Mobile, nationwide network",
-  notes: "Inspector dispatched to the vehicle; the report comes back through the job link.", mobile: true, sources: ["https://www.lemonsquad.com"]};
+  notes: "Inspector dispatched to the vehicle; the report comes back through the inspection link.", mobile: true, sources: ["https://www.lemonsquad.com"]};
 
 // [report id (tools/report-conversion/manifest.json), who, street, [type, subtype], class, created days ago, inspected days ago, form notes]
 // Each job takes its report's car, VIN and city, so the job and its report always agree. A business never orders
@@ -359,6 +378,26 @@ const J = [
   ["derek", "30009", "3000 Old Alabama Rd", [2022, "Jeep", "Wrangler", "1C4HJXEG", "W"], PRE, "standard", "claimed", "done", 8.2, {}],
   ["jared", "84119", "3500 S Redwood Rd", [2020, "Hyundai", "Tucson", "KM8J3CA4", "U"], PRE, "standard", "claimed", "done", 3.6, {partner: REBUILT,
     listing: {id: "RB-50392", mileage: 52630, lot: ["Redwood Road Auto", "Tanya Sorensen", "(385) 555-0111"], damage: [{date: "2022-11-20", type: "hail", areas: ["roof", "hood"], severity: "minor", airbags_deployed: false, odometer_at_damage: 39880, notes: "Paintless dent repair on the roof and hood."}]}}],
+  // newer than every earlier row (days ago under 0.12), so these take the next INS numbers after the previous newest
+  ["dana", "33131", "200 S Biscayne Blvd", [2022, "Honda", "Accord", "1HGCV1F3", "A"], FLEET, "standard", "new", null, 0.004, {notes: "Fleet unit downtown. Keys are with the garage attendant."}],
+  ["elena", "33134", "220 Miracle Mile", [2021, "Toyota", "Camry", "4T1C11AK", "U"], PRE, "standard", "dispatching", "done", 0.005, {notes: "Private sale in Coral Gables. Seller is free after 4pm."}],
+  ["luis", "33301", "100 E Las Olas Blvd", [2023, "Ford", "Explorer", "1FMSK8DH", "G"], LEASE, "standard", "claimed", "done", 0.006, {notes: "Lease return. Hotel garage, level 2."}],
+  ["tasha", "33602", "400 N Ashley Dr", [2022, "Nissan", "Rogue", "5N1BT3BB", "C"], FLEET, "standard", "new", null, 0.003, {notes: "Tampa pool car. Please look at a scrape on the rear bumper."}],
+  ["marcus", "33701", "200 Central Ave", [2020, "Hyundai", "Elantra", "KMHLM4AG", "U"], PRE, "standard", "dispatching", "done", 0.007, {notes: "Buying from a coworker. The car is in the building garage."}],
+  ["nicole", "27601", "1 E Edenton St", [2021, "Honda", "CR-V", "7FARW2H5", "E"], PRE, "standard", "dispatching", "done", 0.008, {notes: "Downtown Raleigh. Seller can meet on weekdays."}],
+  ["tom", "85004", "1 N Central Ave", [2023, "Chevrolet", "Tahoe", "1GNSKNKD", "R"], GENERAL, "standard", "new", null, 0.002, {notes: "Dealer trade. Lot row B, keys at the tower desk."}],
+  ["aisha", "85251", "4300 N Scottsdale Rd", [2022, "Tesla", "Model 3", "5YJ3E1EA", "F"], PRE, "ev", "dispatching", "done", 0.009, {notes: "I'd like a battery health number before I pay."}],
+  ["dana", "85281", "1 E University Dr", [2024, "Kia", "Forte", "3KPF24AD", "E"], FLEET, "standard", "claimed", "done", 0.01, {}],
+  ["hannah", "85301", "5800 W Glenn Dr", [2021, "Subaru", "Outback", "4S4BTACC", "3"], PRE, "standard", "new", null, 0.011, {notes: "Glendale. The check engine light came on last week."}],
+  ["tasha", "90012", "200 N Spring St", [2023, "Toyota", "Camry", "4T1G11AK", "U"], FLEET, "standard", "new", null, 0.001, {notes: "Downtown fleet car. Garage entrance is on Spring."}],
+  ["luis", "91101", "100 N Garfield Ave", [2022, "BMW", "X5", "5UXCR6C0", "9"], LEASE, "standard", "dispatching", "done", 0.012, {notes: "Lease return. Please photograph all four wheels."}],
+  ["kevin", "90401", "401 Wilshire Blvd", [2019, "Porsche", "911 Carrera", "WP0AB091", "S"], PRE, "exotic", "claimed", "done", 0.013, {notes: "Seller claims original paint. A paint meter reading on every panel, please."}],
+  ["jasmine", "90028", "6801 Hollywood Blvd", [2020, "Honda", "Civic", "2HGFC2F6", "H"], PRE, "standard", "new", null, 0.014, {}],
+  ["derek", "90232", "9300 Culver Blvd", [2023, "Tesla", "Model Y", "7SAYGDEE", "F"], PRE, "ev", "dispatching", "done", 0.015, {notes: "Culver City. I'd like the charge port and the glass roof checked."}],
+  ["tom", "98101", "400 Pine St", [2021, "Ford", "F-150", "1FTFW1E5", "F"], GENERAL, "standard", "new", null, 0.016, {notes: "Downtown Seattle. Keys are at the front desk."}],
+  ["hannah", "98004", "500 Bellevue Way NE", [2022, "Subaru", "Outback", "4S4BTACC", "3"], PRE, "standard", "dispatching", "done", 0.017, {notes: "Bellevue garage, level P2."}],
+  ["jared", "98103", "3501 Fremont Ave N", [2019, "Toyota", "Tacoma", "3TMCZ5AN", "M"], PRE, "standard", "claimed", "done", 0.018, {partner: REBUILT, notes: "Rebuilt title. I'd like to know the frame is straight before I put money down.",
+    listing: {id: "RB-55210", mileage: 41220, lot: ["Puget Sound Motors", "Chris Lang", "(206) 555-0144"], damage: [{date: "2024-06-11", type: "collision", areas: ["front_end"], severity: "moderate", airbags_deployed: false, odometer_at_damage: 36800, notes: "Front clip repaired; state rebuilt inspection passed."}]}}],
   // complete: one job per real report, the car and the place as the report has them (REPORT_JOBS)
   ...REPORT_JOBS.map(reportJob),
   // canceled
@@ -481,6 +520,7 @@ export function buildSeed(now = Date.now()){
     return row;
   });
 
+  stampSequentialRefs(rows);   // INS-1001 is the oldest; the newest record holds the highest number
   rows.sort((a, b) => b.created_at.localeCompare(a.created_at));   // the list comes newest first
   // the customer's own reference on some business jobs: a fleet's unit number on most of Meridian's open jobs and a
   // handful of its finished ones, a dealer's stock number on some of Crestview's (form.customer_ref, "Your reference")
