@@ -223,9 +223,32 @@ export function hexTones(xy, pts){
 export function hexBucket(t){ return t | 0; }
 
 const REGION_NAME = {Dallas: "Dallas–Fort Worth"};
+const HEX_STEP = Math.sqrt(3) * HEX_SIZE;
+const HEX_NEIGHBOR = HEX_STEP * 1.16;
 
-/** Markets on the national map: jobs within `reach` plane units share one clickable zone. */
-export function marketZones(pts, reach = 42){
+function cityOf(job){ return String(job?.city || "").replace(/, [A-Z]{2}$/, ""); }
+
+function marketName(members, x, y){
+  const cities = members.map(m => cityOf(m.job));
+  const has = re => cities.some(c => re.test(c));
+  if (has(/Dallas|Fort Worth|Plano|Frisco|Irving|Arlington/)) return "Dallas–Fort Worth";
+  if (has(/Denver|Aurora|Lakewood|Littleton/)) return "Denver";
+  if (has(/Salt Lake|Sandy|West Valley/)) return "Salt Lake City";
+  if (has(/Nashville|Brentwood|Murfreesboro|Franklin/)) return "Nashville–Murfreesboro";
+  if (has(/Atlanta|Decatur|Alpharetta|Marietta/)) return "Atlanta";
+  if (has(/Berkeley|Oakland/)) return "Berkeley";
+  if (has(/Bronx|Manhattan|Brooklyn|Queens/)) return "Bronx";
+  if (has(/Athens/)) return "Athens";
+  let metro = null, best = 55;
+  for (const m of METROS) { const d = Math.hypot(m.x - x, m.y - y); if (d < best) { best = d; metro = m.name; } }
+  if (metro) return REGION_NAME[metro] || metro;
+  const freq = new Map();
+  for (const c of cities) freq.set(c || "Open inspections", (freq.get(c || "Open inspections") || 0) + 1);
+  return [...freq.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+}
+
+/** Markets on the national map. Jobs within `reach` plane units share one zone. 12 keeps a metro together and leaves Athens on its own. */
+export function marketZones(pts, reach = 12){
   const groups = [];
   for (const p of pts) {
     const g = groups.find(g => g.members.some(m => Math.hypot(m.x - p.x, m.y - p.y) < reach));
@@ -234,70 +257,226 @@ export function marketZones(pts, reach = 42){
   return groups.map(g => {
     const x = g.members.reduce((a, m) => a + m.x, 0) / g.members.length;
     const y = g.members.reduce((a, m) => a + m.y, 0) / g.members.length;
-    const spread = g.members.reduce((a, m) => Math.max(a, Math.hypot(m.x - x, m.y - y)), 0);
-    let metro = null, best = 55;
-    for (const m of METROS) { const d = Math.hypot(m.x - x, m.y - y); if (d < best) { best = d; metro = m.name; } }
-    let name = metro ? (REGION_NAME[metro] || metro) : "";
-    if (!name) {
-      const freq = new Map();
-      for (const m of g.members) { const c = String(m.job?.city || "").replace(/, [A-Z]{2}$/, "") || "Open inspections"; freq.set(c, (freq.get(c) || 0) + 1); }
-      name = [...freq.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
-    }
+    const name = marketName(g.members, x, y);
     const n = g.members.length;
-    return {key: `${name}|${n}|${Math.round(x)}|${Math.round(y)}`, name, x, y, n, hit: Math.max(16, spread + 12), jobs: g.members.map(m => m.job)};
+    return {key: `${name}|${n}|${Math.round(x)}|${Math.round(y)}`, name, x, y, n, members: g.members, jobs: g.members.map(m => m.job)};
   });
 }
 
-/**
- * Recolor a minority of active hexes to Dispatching amber (4) or Claimed navy (5), spread evenly
- * through each market in proportion to that market's statuses. The rest stay on the cobalt ramp,
- * so the zone stays mostly cobalt. Order is by position, so it does not flicker.
- */
-export function statusBuckets(xy, tones, zones){
-  const n = tones.length, bucket = new Uint8Array(n);
-  for (let i = 0; i < n; i++) bucket[i] = tones[i];
-  const owned = new Map();
-  for (let i = 0; i < n; i++) {
-    if (tones[i] <= 0) continue;
+function planeAxes(members){
+  let lon = -97, lat = 38, found = false;
+  for (const m of members) {
+    const p = placeOf(m.job?.form?.zip, m.job?.form?.state);
+    if (p && p.from !== "default") { lon = p.lon; lat = p.lat; found = true; break; }
+  }
+  if (!found) return {north: [0, -1], east: [1, 0]};
+  const o = PROJ([lon, lat]), n = PROJ([lon, lat + 0.25]), e = PROJ([lon + 0.25, lat]);
+  const nn = Math.hypot(n[0] - o[0], n[1] - o[1]) || 1, ee = Math.hypot(e[0] - o[0], e[1] - o[1]) || 1;
+  return {north: [(n[0] - o[0]) / nn, (n[1] - o[1]) / nn], east: [(e[0] - o[0]) / ee, (e[1] - o[1]) / ee]};
+}
+
+function unit(x, y){ const l = Math.hypot(x, y) || 1; return [x / l, y / l]; }
+
+/** How many cobalt-field hexes a market of `n` open inspections should occupy. */
+export function hexTarget(n, mode){
+  if (n <= 1) return mode === "tight" ? 5 : 7;
+  if (n === 2) return 12;
+  if (n === 3) return 18;
+  if (n === 4) return 26;
+  if (n === 5) return 34;
+  if (n === 6) return 44;
+  return 52;
+}
+
+function corridorOf(name, members){
+  const axes = planeAxes(members);
+  const nw = unit(axes.north[0] - axes.east[0], axes.north[1] - axes.east[1]);
+  const ne = unit(axes.north[0] + axes.east[0], axes.north[1] + axes.east[1]);
+  if (name === "Denver" || name === "Salt Lake City") return {mode: "ns", stretch: name === "Salt Lake City" ? 1.64 : 1.58, ux: axes.north[0], uy: axes.north[1], east: axes.east};
+  if (name === "Dallas–Fort Worth") return {mode: "ew", stretch: 1.62, ux: axes.east[0], uy: axes.east[1], east: axes.east};
+  if (name === "Nashville–Murfreesboro") return {mode: "nwse", stretch: 1.6, ux: nw[0], uy: nw[1], east: axes.east};
+  if (name === "Berkeley") return {mode: "coast", stretch: 1.34, ux: nw[0], uy: nw[1], east: axes.east, biasWest: true};
+  if (name === "Bronx") return {mode: "corridor", stretch: 1.72, ux: ne[0], uy: ne[1], east: axes.east};
+  if (name === "Athens") return {mode: "tight", stretch: 1, ux: axes.north[0], uy: axes.north[1], east: axes.east};
+  if (name === "Atlanta") return {mode: "sprawl", stretch: 1.05, ux: axes.north[0], uy: axes.north[1], east: axes.east};
+  return {mode: "sprawl", stretch: members.length >= 3 ? 1.28 : 1.04, ux: axes.north[0], uy: axes.north[1], east: axes.east};
+}
+
+function hexScore(hx, hy, zone){
+  const {ux, uy, stretch, mode, east, biasWest} = zone.axis;
+  const phase = ((Math.round(zone.x) * 13 + Math.round(zone.y)) % 628) / 100;
+  let minA = Infinity, maxA = -Infinity, best = Infinity;
+  for (const p of zone.members) {
+    const dx = p.x - zone.x, dy = p.y - zone.y, a = dx * ux + dy * uy;
+    if (a < minA) minA = a; if (a > maxA) maxA = a;
+    let along = (hx - p.x) * ux + (hy - p.y) * uy;
+    let across = -(hx - p.x) * uy + (hy - p.y) * ux;
+    if (biasWest) {
+      const inland = (hx - p.x) * east[0] + (hy - p.y) * east[1];
+      if (inland > 0) across += inland * 1.15;
+    }
+    const d = Math.hypot(along / stretch, across * stretch);
+    if (d < best) best = d;
+  }
+  const dx = hx - zone.x, dy = hy - zone.y;
+  const along = dx * ux + dy * uy, across = -dx * uy + dy * ux;
+  let raw = best;
+  if (mode !== "tight" && mode !== "sprawl" && mode !== "coast" && mode !== "corridor") {
+    const pad = HEX_SIZE * 0.85;
+    const clamped = Math.min(maxA + pad, Math.max(minA - pad, along));
+    const spine = Math.hypot((along - clamped) / stretch, across * stretch * 0.82);
+    raw = Math.min(best, spine);
+  }
+  const ang = Math.atan2(across, along || 1e-6);
+  const mod = mode === "sprawl"
+    ? 1 + 0.22 * Math.sin(3 * ang + phase) + 0.07 * Math.sin(5 * ang)
+    : mode === "tight" ? 1
+    : 1 + 0.08 * Math.sin(2 * ang + phase) + 0.05 * Math.sin(5 * ang + 0.6);
+  return raw / Math.max(0.7, mod);
+}
+
+function growFootprint(xy, zone){
+  const target = hexTarget(zone.n, zone.axis.mode);
+  const reach = 8 + target * 0.55;
+  const x0 = zone.x - reach, x1 = zone.x + reach, y0 = zone.y - reach, y1 = zone.y + reach;
+  const cands = [];
+  for (let i = 0, n = xy.length >> 1; i < n; i++) {
     const x = xy[i * 2], y = xy[i * 2 + 1];
-    let best = null, bd = Infinity;
-    for (const z of zones) {
-      const d = Math.hypot(z.x - x, z.y - y);
-      if (d <= Math.max(z.hit, 26) && d < bd) { bd = d; best = z; }
-    }
-    if (!best) continue;
-    const list = owned.get(best.key);
-    if (list) list.push(i); else owned.set(best.key, [i]);
+    if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+    cands.push({i, x, y, score: hexScore(x, y, zone)});
   }
-  for (const z of zones) {
-    const ids = owned.get(z.key);
-    if (!ids || ids.length < 4) continue;
-    ids.sort((a, b) => xy[a * 2] - xy[b * 2] || xy[a * 2 + 1] - xy[b * 2 + 1]);
-    let amberN = 0, navyN = 0;
-    for (const j of z.jobs) { if (j.status === "dispatching") amberN++; else if (j.status === "claimed") navyN++; }
-    let amber = Math.round(ids.length * amberN / z.n);
-    let navy = Math.round(ids.length * navyN / z.n);
-    const cap = Math.floor(ids.length * 0.42);
-    if (amber + navy > cap) {
-      const s = cap / Math.max(1, amber + navy);
-      amber = Math.floor(amber * s);
-      navy = Math.min(cap - amber, Math.floor(navy * s));
+  cands.sort((a, b) => a.score - b.score || a.x - b.x || a.y - b.y);
+  const pool = cands.slice(0, Math.max(target * 4, target + 8));
+  const chosen = [], taken = new Set();
+  if (!pool.length) return chosen;
+  chosen.push(pool[0]); taken.add(pool[0].i);
+  while (chosen.length < target) {
+    let best = null;
+    for (let k = 0; k < pool.length; k++) {
+      const c = pool[k];
+      if (taken.has(c.i)) continue;
+      let touch = false;
+      for (let j = 0; j < chosen.length && !touch; j++) if (Math.hypot(c.x - chosen[j].x, c.y - chosen[j].y) <= HEX_NEIGHBOR) touch = true;
+      if (!touch) continue;
+      if (!best || c.score < best.score) best = c;
     }
-    const marks = amber + navy;
-    if (!marks) continue;
-    const used = new Set();
-    let acc = 0;
-    for (let k = 0; k < marks; k++) {
-      acc += navy;
-      const color = navy && acc >= marks ? 5 : 4;
-      if (acc >= marks) acc -= marks;
-      let at = Math.min(ids.length - 1, Math.floor((k + 0.5) * ids.length / marks));
-      while (used.has(at) && at + 1 < ids.length) at++;
-      used.add(at);
-      bucket[ids[at]] = color;
+    if (!best) break;
+    chosen.push(best); taken.add(best.i);
+  }
+  return chosen;
+}
+
+function footprintNeighbors(chosen){
+  const neigh = new Map();
+  for (const c of chosen) neigh.set(c.i, []);
+  for (let a = 0; a < chosen.length; a++) for (let b = a + 1; b < chosen.length; b++) {
+    if (Math.hypot(chosen[a].x - chosen[b].x, chosen[a].y - chosen[b].y) <= HEX_NEIGHBOR) {
+      neigh.get(chosen[a].i).push(chosen[b].i);
+      neigh.get(chosen[b].i).push(chosen[a].i);
     }
   }
-  return bucket;
+  return neigh;
+}
+
+function nearestCell(chosen, x, y){
+  let best = chosen[0], bd = Infinity;
+  for (const c of chosen) { const d = Math.hypot(c.x - x, c.y - y); if (d < bd) { bd = d; best = c; } }
+  return best;
+}
+
+function flankCell(chosen, zone, sign, across){
+  const {ux, uy} = zone.axis;
+  let best = chosen[0], bv = -Infinity;
+  for (const c of chosen) {
+    const dx = c.x - zone.x, dy = c.y - zone.y;
+    const along = dx * ux + dy * uy, side = -dx * uy + dy * ux;
+    const v = across ? sign * side : sign * along;
+    if (v > bv || (v === bv && c.i < best.i)) { bv = v; best = c; }
+  }
+  return best;
+}
+
+function growPocket(seed, count, free, neigh){
+  const got = [];
+  if (!seed || count <= 0 || !free.has(seed.i)) return got;
+  const seen = new Set([seed.i]);
+  const q = [seed.i];
+  while (q.length && got.length < count) {
+    const i = q.shift();
+    if (!free.has(i)) continue;
+    free.delete(i);
+    got.push(i);
+    const ns = neigh.get(i) || [];
+    for (let k = 0; k < ns.length; k++) if (!seen.has(ns[k]) && free.has(ns[k])) { seen.add(ns[k]); q.push(ns[k]); }
+  }
+  return got;
+}
+
+function accentPlan(nHex, jobs){
+  let amberJobs = 0, navyJobs = 0;
+  for (const j of jobs) { if (j.status === "dispatching") amberJobs++; else if (j.status === "claimed") navyJobs++; }
+  if (!amberJobs && !navyJobs) return {amber: 0, navy: 0};
+  if (jobs.length <= 1) return {amber: amberJobs ? 1 : 0, navy: navyJobs ? 1 : 0};
+  const cap = Math.max(1, Math.round(nHex * 0.22));
+  let total = Math.min(cap, Math.max(Math.ceil(nHex * 0.16), (amberJobs ? 2 : 0) + (navyJobs ? 2 : 0)));
+  let amber = 0, navy = 0;
+  if (amberJobs && navyJobs) {
+    amber = Math.max(1, Math.round(total * amberJobs / (amberJobs + navyJobs)));
+    navy = Math.max(1, total - amber);
+    while (amber + navy > cap) { if (amber >= navy && amber > 1) amber--; else if (navy > 1) navy--; else break; }
+  } else if (amberJobs) amber = total;
+  else navy = total;
+  return {amber, navy};
+}
+
+/**
+ * National hex coloring. Each market grows a contiguous footprint along its metro corridor,
+ * sized by open-inspection count. The field is cobalt. Dispatching and Claimed, when present,
+ * each take one tight pocket (about 16–22% of the cells together).
+ * Buckets: 0 seafoam, 3 cobalt, 4 amber, 5 navy.
+ */
+export function colorMarkets(xy, pts){
+  const zones = marketZones(pts);
+  const buckets = new Uint8Array(xy.length >> 1);
+  for (const zone of zones) {
+    zone.axis = corridorOf(zone.name, zone.members);
+    const chosen = growFootprint(xy, zone);
+    const neigh = footprintNeighbors(chosen);
+    const cells = new Float32Array(chosen.length * 2);
+    let maxA = 0, maxC = 0;
+    const {ux, uy} = zone.axis;
+    for (let k = 0; k < chosen.length; k++) {
+      cells[k * 2] = chosen[k].x; cells[k * 2 + 1] = chosen[k].y;
+      buckets[chosen[k].i] = 3;
+      const dx = chosen[k].x - zone.x, dy = chosen[k].y - zone.y;
+      maxA = Math.max(maxA, Math.abs(dx * ux + dy * uy));
+      maxC = Math.max(maxC, Math.abs(-dx * uy + dy * ux));
+    }
+    zone.cells = cells;
+    zone.halfL = maxA + HEX_SIZE * 1.45;
+    zone.halfW = Math.max(HEX_SIZE * 1.7, maxC + HEX_SIZE * 1.25);
+    const plan = accentPlan(chosen.length, zone.jobs);
+    const free = new Set(chosen.map(c => c.i));
+    const paint = (status, count, color) => {
+      if (!count) return;
+      const pts = zone.members.filter(m => m.job.status === status);
+      const sx = pts.reduce((a, m) => a + m.x, 0) / pts.length;
+      const sy = pts.reduce((a, m) => a + m.y, 0) / pts.length;
+      const offset = Math.hypot(sx - zone.x, sy - zone.y);
+      const open = chosen.filter(c => free.has(c.i));
+      if (!open.length) return;
+      const seed = offset >= HEX_SIZE * 1.15
+        ? nearestCell(open, sx, sy)
+        : flankCell(open, zone, color === 4 ? 1 : -1, plan.amber && plan.navy);
+      for (const i of growPocket(seed, count, free, neigh)) buckets[i] = color;
+    };
+    if (plan.amber >= plan.navy) { paint("dispatching", plan.amber, 4); paint("claimed", plan.navy, 5); }
+    else { paint("claimed", plan.navy, 5); paint("dispatching", plan.amber, 4); }
+    let spread = 0;
+    for (let k = 0; k < cells.length; k += 2) spread = Math.max(spread, Math.hypot(cells[k] - zone.x, cells[k + 1] - zone.y));
+    zone.hit = spread + HEX_SIZE;
+  }
+  return {zones, buckets};
 }
 
 function toLin(c){ const x = c / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }

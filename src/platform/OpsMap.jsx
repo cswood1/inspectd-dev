@@ -6,7 +6,7 @@ import { quadtree } from "d3-quadtree";
 import { feature, mesh } from "topojson-client";
 import { geoPath } from "d3-geo";
 import states from "us-atlas/states-albers-10m.json";
-import { ZOOM, URGENCY, METROS, ABBR, positionOf, fitOf, clusterStep, cluster, topStatus, nodeRadius, fanOut, placeLabels, decodeLines, HEX_DRAW, HEX_TILE, HEX_BUCKETS, buildLandHexes, appendHex, hexTones, marketZones, statusBuckets } from "./opsMap.js";
+import { ZOOM, URGENCY, METROS, ABBR, positionOf, fitOf, clusterStep, cluster, topStatus, nodeRadius, fanOut, placeLabels, decodeLines, HEX_DRAW, HEX_SIZE, HEX_TILE, HEX_BUCKETS, buildLandHexes, appendHex, colorMarkets } from "./opsMap.js";
 
 /*
  * Open jobs as a map (Board.jsx's "List | Map"): the same jobs, filtered by the same chips and search, drawn on one
@@ -76,31 +76,26 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     g.fillStyle = C.canvas; g.fillRect(0, 0, W, H);
     const national = k < ZOOM.region;
     const { drawn, openId, hover } = live.current;
+    // hex land only on the national view; then the lazy layers and a hairline between states
+    syncHex(drawn, C.palette, hexRef.current);
+    const pulsing = PULSE && !reduced && document.visibilityState === "visible";
+    const phaseNow = (now % PULSE_MS) / PULSE_MS;
     if (national) {
-      const zones = marketZones(drawn.map(p => ({job: p.job, x: p.pos.x, y: p.pos.y})));
+      const zones = hexRef.current.zones || [];
       zonesRef.current = zones;
       g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
       for (const z of zones) {
         const [sx, sy] = toScreen(z.x, z.y); z.sx = sx; z.sy = sy;
-        const rad = 9 + Math.min(14, z.n * 1.4);
-        const a = z.n >= 4 ? 0.20 : 0.09;
-        const gr = g.createRadialGradient(z.x, z.y, rad * 0.15, z.x, z.y, rad);
-        gr.addColorStop(0, `rgba(11,99,246,${a})`);
-        gr.addColorStop(1, "rgba(11,99,246,0)");
-        g.fillStyle = gr; g.beginPath(); g.arc(z.x, z.y, rad, 0, 7); g.fill();
+        zoneGlow(g, z);
       }
-    }
-    // hex land only on the national view; then the lazy layers and a hairline between states
-    syncHex(drawn, C.palette, hexRef.current);
-    if (national) drawHexLayer(g, dpr, tr, hexRef.current, size);
-    const pulsing = PULSE && !reduced && document.visibilityState === "visible";
-    const phaseNow = (now % PULSE_MS) / PULSE_MS;
-    if (national && pulsing) {
-      g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
-      for (const z of zonesRef.current) {
-        let seed = 0;
-        for (let i = 0; i < z.key.length; i++) seed = (seed + z.key.charCodeAt(i) * (i + 1)) % 997;
-        zonePing(g, z.x, z.y, (phaseNow + seed / 997) % 1);
+      drawHexLayer(g, dpr, tr, hexRef.current, size);
+      if (pulsing) {
+        g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+        for (const z of zones) {
+          let seed = 0;
+          for (let i = 0; i < z.key.length; i++) seed = (seed + z.key.charCodeAt(i) * (i + 1)) % 997;
+          zonePing(g, z, (phaseNow + seed / 997) % 1);
+        }
       }
     }
     g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
@@ -236,11 +231,17 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
   const local = e => { const r = canvas.current.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const zoneAt = (x, y) => {
     if (t.current.k >= ZOOM.region) return null;
-    let best = null, bd = Infinity;
+    const { W, H } = size.current, tr = t.current, { f, bx, by } = fitOf(W, H), s = f * tr.k;
+    const px = (x - (tr.x + tr.k * bx)) / s, py = (y - (tr.y + tr.k * by)) / s;
+    const limit2 = (HEX_SIZE * 1.35) ** 2;
+    let best = null, bd = limit2;
     for (const z of zonesRef.current) {
-      const d = Math.hypot(z.sx - x, z.sy - y);
-      const r = Math.max(18, z.hit * (fitOf(size.current.W, size.current.H).f * t.current.k) * 0.85);
-      if (d <= r && d < bd) { bd = d; best = z; }
+      const cells = z.cells;
+      if (!cells) continue;
+      for (let i = 0; i < cells.length; i += 2) {
+        const dx = cells[i] - px, dy = cells[i + 1] - py, d2 = dx * dx + dy * dy;
+        if (d2 < bd) { bd = d2; best = z; }
+      }
     }
     return best;
   };
@@ -350,12 +351,37 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
 }
 
 const nodeKey = m => m.jobs.map(j => j.id).sort().join(",");
-function zonePing(g, x, y, phase){
-  const e = 1 - (1 - phase) ** 2, rad = 7 + 16 * e, fade = 1 - phase;
-  g.beginPath(); g.arc(x, y, rad, 0, 7);
-  g.lineWidth = 1.15; g.strokeStyle = "#ffffff"; g.globalAlpha = 0.55 * fade; g.stroke();
-  g.beginPath(); g.arc(x, y, rad, 0, 7);
-  g.lineWidth = 0.85; g.strokeStyle = "#0B63F6"; g.globalAlpha = 0.42 * fade; g.stroke();
+function traceEllipse(g, z, scale){
+  const {ux, uy} = z.axis;
+  g.beginPath();
+  const steps = 36;
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const lx = Math.cos(t) * z.halfL * scale, ly = Math.sin(t) * z.halfW * scale;
+    const x = z.x + ux * lx - uy * ly, y = z.y + uy * lx + ux * ly;
+    if (i) g.lineTo(x, y); else g.moveTo(x, y);
+  }
+  g.closePath();
+}
+function zoneGlow(g, z){
+  if (!z.axis) return;
+  const a = z.n >= 5 ? 0.16 : 0.10;
+  g.save();
+  g.translate(z.x, z.y);
+  g.transform(z.axis.ux * z.halfL, z.axis.uy * z.halfL, -z.axis.uy * z.halfW, z.axis.ux * z.halfW, 0, 0);
+  const gr = g.createRadialGradient(0, 0, 0.2, 0, 0, 1);
+  gr.addColorStop(0, `rgba(11,99,246,${a})`);
+  gr.addColorStop(1, "rgba(11,99,246,0)");
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill();
+  g.restore();
+}
+function zonePing(g, z, phase){
+  if (!z.axis) return;
+  const e = 1 - (1 - phase) ** 2, scale = 0.72 + 0.48 * e, fade = 1 - phase;
+  traceEllipse(g, z, scale);
+  g.lineWidth = 0.72; g.strokeStyle = "#ffffff"; g.globalAlpha = 0.5 * fade; g.stroke();
+  traceEllipse(g, z, scale);
+  g.lineWidth = 0.42; g.strokeStyle = "#0B63F6"; g.globalAlpha = 0.38 * fade; g.stroke();
   g.globalAlpha = 1;
 }
 function glow(g, x, y, r, color){
@@ -402,8 +428,9 @@ function syncHex(drawn, palette, field){
   for (let i = 0; i < drawn.length; i++) key += ";" + drawn[i].job.status + "@" + drawn[i].pos.x.toFixed(2) + "," + drawn[i].pos.y.toFixed(2);
   if (field.key === key && field.tiles) return;
   const pts = drawn.map(p => ({job: p.job, x: p.pos.x, y: p.pos.y}));
-  const tones = hexTones(HEX_XY, pts);
-  const buckets = statusBuckets(HEX_XY, tones, marketZones(pts));
+  const colored = colorMarkets(HEX_XY, pts);
+  field.zones = colored.zones;
+  const buckets = colored.buckets;
   const tiles = new Map();
   for (let i = 0, n = HEX_XY.length >> 1; i < n; i++) {
     const x = HEX_XY[i * 2], y = HEX_XY[i * 2 + 1];
@@ -414,7 +441,7 @@ function syncHex(drawn, palette, field){
       tiles.set(id, tile);
     }
     const b = buckets[i];
-    const radius = b >= 3 ? HEX_DRAW * 1.08 : b === 2 ? HEX_DRAW : b === 1 ? HEX_DRAW * 0.94 : HEX_DRAW;
+    const radius = HEX_DRAW;
     let path = tile.paths[b];
     if (!path) { path = tile.paths[b] = new Path2D(); tile.used.push(b); }
     appendHex(path, x, y, radius);
