@@ -298,17 +298,23 @@ function corridorOf(name, members){
   const axes = planeAxes(members);
   const nw = unit(axes.north[0] - axes.east[0], axes.north[1] - axes.east[1]);
   const ne = unit(axes.north[0] + axes.east[0], axes.north[1] + axes.east[1]);
-  if (name === "Denver" || name === "Salt Lake City") return {mode: "ns", stretch: name === "Salt Lake City" ? 1.64 : 1.58, ux: axes.north[0], uy: axes.north[1], east: axes.east};
-  if (name === "Dallas–Fort Worth") return {mode: "ew", stretch: 1.62, ux: axes.east[0], uy: axes.east[1], east: axes.east};
-  if (name === "Nashville–Murfreesboro") return {mode: "nwse", stretch: 1.6, ux: nw[0], uy: nw[1], east: axes.east};
+  // One- and two-inspection markets keep the corridors they already have.
   if (name === "Berkeley") return {mode: "coast", stretch: 1.34, ux: nw[0], uy: nw[1], east: axes.east, biasWest: true};
   if (name === "Bronx") return {mode: "corridor", stretch: 1.72, ux: ne[0], uy: ne[1], east: axes.east};
   if (name === "Athens") return {mode: "tight", stretch: 1, ux: axes.north[0], uy: axes.north[1], east: axes.east};
-  if (name === "Atlanta") return {mode: "sprawl", stretch: 1.05, ux: axes.north[0], uy: axes.north[1], east: axes.east};
-  if (name === "Miami" || name === "Seattle") return {mode: "ns", stretch: name === "Miami" ? 2.05 : 1.58, ux: axes.north[0], uy: axes.north[1], east: axes.east};
-  if (name === "Tampa" || name === "Raleigh" || name === "Phoenix") return {mode: "ew", stretch: name === "Phoenix" ? 1.55 : 1.5, ux: axes.east[0], uy: axes.east[1], east: axes.east};
-  if (name === "Los Angeles") return {mode: "ew", stretch: 1.72, ux: axes.east[0], uy: axes.east[1], east: axes.east};
-  return {mode: "sprawl", stretch: members.length >= 3 ? 1.28 : 1.04, ux: axes.north[0], uy: axes.north[1], east: axes.east};
+  if (name === "Tampa" || name === "Raleigh") return {mode: "ew", stretch: 1.5, ux: axes.east[0], uy: axes.east[1], east: axes.east};
+  if (members.length <= 2) return {mode: "sprawl", stretch: 1.04, ux: axes.north[0], uy: axes.north[1], east: axes.east};
+  // Three or more: a short lean along the metro, with a lobed edge instead of a pill.
+  let ux = axes.north[0], uy = axes.north[1], stretch = 1.16;
+  if (name === "Dallas–Fort Worth" || name === "Phoenix") { ux = axes.east[0]; uy = axes.east[1]; stretch = 1.12; }
+  else if (name === "Los Angeles") { ux = axes.east[0]; uy = axes.east[1]; stretch = 0.86; }
+  else if (name === "Nashville–Murfreesboro") { ux = nw[0]; uy = nw[1]; stretch = 1.08; }
+  else if (name === "Denver") stretch = 1.12;
+  else if (name === "Salt Lake City") stretch = 1.1;
+  else if (name === "Seattle") stretch = 1.12;
+  else if (name === "Miami") stretch = 0.78;
+  else if (name === "Atlanta") stretch = 1.08;
+  return {mode: "metro", stretch, ux, uy, east: axes.east};
 }
 
 function hexScore(hx, hy, zone){
@@ -329,8 +335,9 @@ function hexScore(hx, hy, zone){
   }
   const dx = hx - zone.x, dy = hy - zone.y;
   const along = dx * ux + dy * uy, across = -dx * uy + dy * ux;
-  let raw = best;
-  if (mode !== "tight" && mode !== "sprawl" && mode !== "coast" && mode !== "corridor") {
+  const center = Math.hypot(along / stretch, across * stretch);
+  let raw = mode === "metro" ? center : best;
+  if (mode !== "tight" && mode !== "sprawl" && mode !== "coast" && mode !== "corridor" && mode !== "metro") {
     const pad = HEX_SIZE * 0.85;
     const clamped = Math.min(maxA + pad, Math.max(minA - pad, along));
     const spine = Math.hypot((along - clamped) / stretch, across * stretch * 0.82);
@@ -339,9 +346,10 @@ function hexScore(hx, hy, zone){
   const ang = Math.atan2(across, along || 1e-6);
   const mod = mode === "sprawl"
     ? 1 + 0.22 * Math.sin(3 * ang + phase) + 0.07 * Math.sin(5 * ang)
-    : mode === "tight" ? 1
+    : mode === "tight" || mode === "metro" ? 1
     : 1 + 0.08 * Math.sin(2 * ang + phase) + 0.05 * Math.sin(5 * ang + 0.6);
-  return raw / Math.max(0.7, mod);
+  const wobble = mode === "metro" ? 0.7 * Math.sin(3 * ang + phase) + 0.35 * Math.sin(5 * ang + 1.1) : 0;
+  return raw / Math.max(0.7, mod) - wobble;
 }
 
 function growFootprint(xy, zone){
