@@ -1004,8 +1004,8 @@
 .ipp .backlink:hover{color:var(--cobalt)}
 .ipp .linkbtn{color:var(--cobalt);font-weight:600}
 /* Clairvo lockup: navy word, teal "ai", round dot. Dark tone is for a navy pill. */
-.ipp .clairvo-logo{display:inline-flex;align-items:center;gap:9px;min-width:0;color:var(--navy);line-height:1}
-.ipp .clairvo-logo .clairvo-mark{width:32px;height:32px;display:block;flex:none}
+.ipp .clairvo-logo{display:inline-flex;align-items:center;gap:9px;flex:none;flex-shrink:0;min-width:max-content;overflow:visible;color:var(--navy);line-height:1}
+.ipp .clairvo-logo .clairvo-mark{width:28px;height:28px;max-width:none;display:block;flex:none;flex-shrink:0;overflow:visible}
 .ipp .clairvo-logo.mark-only{gap:0}
 .ipp .clairvo-logo.mark-only .clairvo-mark{width:22px;height:22px}
 .ipp .clairvo-word{display:inline-flex;align-items:baseline;font-family:var(--sans);font-weight:800;font-size:22px;letter-spacing:-0.045em;line-height:1}
