@@ -6,7 +6,7 @@ import { quadtree } from "d3-quadtree";
 import { feature, mesh } from "topojson-client";
 import { geoPath } from "d3-geo";
 import states from "us-atlas/states-albers-10m.json";
-import { ZOOM, URGENCY, METROS, ABBR, positionOf, fitOf, clusterStep, cluster, topStatus, nodeRadius, fanOut, placeLabels, decodeLines, HEX_DRAW, HEX_TILE, HEX_BUCKETS, HEX_RAMP_HEX, buildLandHexes, appendHex, hexTones, hexBucket, hexRampColors, parseHexColor } from "./opsMap.js";
+import { ZOOM, URGENCY, METROS, ABBR, positionOf, fitOf, clusterStep, cluster, topStatus, nodeRadius, fanOut, placeLabels, decodeLines, HEX_DRAW, HEX_TILE, HEX_BUCKETS, buildLandHexes, appendHex, hexTones, hexBucket } from "./opsMap.js";
 
 /*
  * Open jobs as a map (Board.jsx's "List | Map"): the same jobs, filtered by the same chips and search, drawn on one
@@ -74,7 +74,7 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     g.shadowBlur = 0;
     g.fillStyle = C.canvas; g.fillRect(0, 0, W, H);
     // hex land, then the lazy layers, then a hairline between states. The hex silhouette is the coast.
-    syncHex(live.current.drawn, C.ramp, hexRef.current);
+    syncHex(live.current.drawn, C.palette, hexRef.current);
     drawHexLayer(g, dpr, tr, hexRef.current, size);
     g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
     const L = layerData.current;
@@ -160,10 +160,10 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
   }, []);
   useEffect(() => {
     const cs = getComputedStyle(wrap.current), v = n => cs.getPropertyValue(n).trim();
-    const ramp = HEX_RAMP_HEX.map((fallback, i) => parseHexColor(v(`--map-hex-${i}`)) || parseHexColor(fallback));
-    colors.current = {canvas: v("--map-canvas") || "#EEF3F9", state: v("--map-state"), county: v("--map-county"), road: v("--map-road"),
+    const palette = ["#68C3B2", "#2E7CC6", "#1B6AC9", "#0B63F6"].map((fallback, i) => v(`--map-hex-${i}`) || fallback);
+    colors.current = {canvas: v("--map-canvas") || "#F7FAFD", state: v("--map-state"), county: v("--map-county"), road: v("--map-road"),
       city: v("--map-city"), label: v("--map-label") || "#0B2A5B", stateLabel: v("--map-state-label") || "rgba(11,42,91,.58)",
-      ink: v("--ink"), white: "#ffffff", leader: v("--map-leader"), leaderDot: v("--map-leader-dot"), ramp,
+      ink: v("--ink"), white: "#ffffff", leader: v("--map-leader"), leaderDot: v("--map-leader-dot"), palette,
       mark: {new: v("--map-received"), dispatching: v("--map-dispatching"), claimed: v("--map-claimed")},
       glow: {new: v("--map-received-glow"), dispatching: v("--map-dispatching-glow"), claimed: v("--map-claimed-glow")}};
     const cv = canvas.current, sel = select(cv);
@@ -316,8 +316,8 @@ function pin(g, x, y, col, hollow, selected, hovered){
 }
 
 // rebake hex colors when the set of places changes; the geometry itself never changes
-function syncHex(drawn, ramp, field){
-  if (!field.fills) field.fills = hexRampColors(ramp);
+function syncHex(drawn, palette, field){
+  field.fills = palette;
   let key = String(drawn.length);
   for (let i = 0; i < drawn.length; i++) key += ";" + drawn[i].pos.x.toFixed(2) + "," + drawn[i].pos.y.toFixed(2);
   if (field.key === key && field.tiles) return;
@@ -395,25 +395,24 @@ function blitHex(g, tr, field, sizeRef){
   else g.drawImage(field.board, dx, dy, W * scale, H * scale);
 }
 
-// Solid at country zoom, then a smooth falloff so city zoom is a faint wash on the ice canvas (about 0.15 by pin zoom).
+// Full at the country view, then gone before the regional zoom so a city shows only the light land, roads, and pins.
 function hexAlpha(k){
-  const lo = 1.6, hi = 9;
-  if (k <= lo) return 1;
-  const t = Math.min(1, (Math.log(k) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)));
-  const s = t * t * (3 - 2 * t);
-  return 1 - s * 0.85;
+  if (k <= 2.4) return 1;
+  if (k >= 4) return 0;
+  return 1 - (k - 2.4) / 1.6;
 }
 
 // Country view is a bitmap (one fill of the whole field would miss 60fps while the pulse runs). A gesture
-// transforms that bitmap; when it ends, the field is redrawn crisp. Zoomed in, the few visible tiles are filled live.
+// transforms that bitmap; when it ends, the field is redrawn crisp. Past the regional zoom the hexes are not drawn.
 function drawHexLayer(g, dpr, tr, field, sizeRef){
-  if (!field.tiles || !field.fills) return;
+  const alpha = hexAlpha(tr.k);
+  if (alpha <= 0 || !field.tiles || !field.fills) return;
   const many = visibleTiles(field, tr, sizeRef).length > 8;
   const snap = field.snap;
   const same = snap && snap.key === field.key && snap.W === sizeRef.current.W && snap.H === sizeRef.current.H && snap.dpr === dpr;
   const crisp = same && snap.k === tr.k && snap.x === tr.x && snap.y === tr.y;
   g.save();
-  g.globalAlpha = hexAlpha(tr.k);
+  g.globalAlpha = alpha;
   if (!many) { paintTiles(g, dpr, tr, field, sizeRef); g.restore(); return; }
   if (same && (crisp || field.interacting)) { blitHex(g, tr, field, sizeRef); g.restore(); return; }
   rasterHex(dpr, tr, field, sizeRef);

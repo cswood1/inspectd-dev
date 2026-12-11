@@ -107,15 +107,16 @@ export function placeLabels(cands, blockers, W, H, measure){
 /*
  * Hex dot-matrix of the Albers USA landmass. Centers are chosen once, by point-in-polygon against the states
  * (the Great Lakes stay empty because they are not part of a state). Colors are applied later from job positions:
- * quiet land stays seafoam, and a smooth gaussian around open jobs warms hexes through teal into cobalt.
+ * quiet land stays seafoam, and hexes that contain or sit next to an open inspection take one of three
+ * solid blues. Each cell is one flat color: there is no radial blend.
  * HEX_SIZE is the cell's center-to-vertex; HEX_DRAW is smaller, so a hairline of the ice canvas shows between hexes.
  */
 export const HEX_SIZE = 2.7;
 export const HEX_DRAW = HEX_SIZE * 0.8;
 export const HEX_TILE = 150;
-export const HEX_SIGMA = 28;
-export const HEX_GAIN = 0.48;
-export const HEX_BUCKETS = 36;
+/** Distance bands on the plane, inner to outer: cobalt, royal, cerulean. Beyond the last band the cell stays seafoam. */
+export const HEX_BANDS = [8, 14, 21];
+export const HEX_BUCKETS = 4;
 export const HEX_RAMP_AT = [0, 0.16, 0.33, 0.5, 0.66, 0.82, 1];
 export const HEX_RAMP_HEX = ["#68C3B2", "#58B8A8", "#3A9BBE", "#2E7CC6", "#0B63F6", "#1B56B5", "#0B2A5B"];
 const HEX_COS = [0, 1, 2, 3, 4, 5].map(i => Math.cos(-Math.PI / 2 + (Math.PI / 3) * i));
@@ -193,30 +194,28 @@ export function appendHex(path, x, y, r){
 }
 
 /**
- * 0..1 tone at each hex: 0 is quiet seafoam, 1 is the navy end of the ramp. A sum of gaussians around `pts`
- * ({x, y} on the plane), then a saturating curve so a market's core reaches cobalt and only the densest
- * center reaches navy.
+ * Discrete step at each hex, 0..3. 0 is seafoam. 3, 2, 1 are cobalt, royal, and cerulean, from the nearest
+ * open inspection outward. The step is a hard distance band, so neighboring cells do not blend.
  */
-export function hexTones(xy, pts, sigma = HEX_SIGMA, gain = HEX_GAIN){
+export function hexTones(xy, pts){
   const n = xy.length >> 1, out = new Float32Array(n);
-  if (!pts.length) return out;
-  const inv = 1 / (2 * sigma * sigma), lim2 = (sigma * 3.35) ** 2;
+  const [core, mid, edge] = HEX_BANDS;
+  const edge2 = edge * edge;
   for (let i = 0; i < n; i++) {
     const x = xy[i * 2], y = xy[i * 2 + 1];
-    let s = 0;
+    let best = edge2 + 1;
     for (let p = 0; p < pts.length; p++) {
       const dx = x - pts[p].x, dy = y - pts[p].y, d2 = dx * dx + dy * dy;
-      if (d2 < lim2) s += Math.exp(-d2 * inv);
+      if (d2 < best) best = d2;
     }
-    out[i] = s > 0 ? 1 - Math.exp(-s * gain) : 0;
+    if (best > edge2) continue;
+    const d = Math.sqrt(best);
+    out[i] = d <= core ? 3 : d <= mid ? 2 : 1;
   }
   return out;
 }
 
-export function hexBucket(t){
-  if (t <= 0.02) return 0;
-  return Math.min(HEX_BUCKETS - 1, Math.round(t * (HEX_BUCKETS - 1)));
-}
+export function hexBucket(t){ return t | 0; }
 
 function toLin(c){ const x = c / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }
 function fromLin(c){

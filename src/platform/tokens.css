@@ -93,15 +93,13 @@
 .ipp ::-webkit-scrollbar-thumb:hover, .ip ::-webkit-scrollbar-thumb:hover{background-color:rgba(11,42,91,.44)}
 
 /*
- * The Open inspections map (OpsMap.jsx), console only. The land is a hex dot-matrix on the ice canvas: quiet hexes
- * are seafoam, and hexes near open inspections move through teal into cobalt. At city zoom the field fades so the
- * ice surface, roads, and pins read. Each mark sits on a white halo (WCAG 1.4.11 on both seafoam and cobalt);
- * the fills are at least 4.5:1 against white.
+ * The Open inspections map (OpsMap.jsx), console only. The country is a hex dot-matrix: each cell is one flat color,
+ * seafoam or a discrete cerulean / royal / cobalt step around an open inspection. There is no radial blend.
+ * At regional zoom the hexes are not drawn; the land is the light ice surface. Each mark sits on a white halo.
  */
 .ip{
-  --map-canvas:#EEF3F9;
-  --map-hex-0:#68C3B2; --map-hex-1:#58B8A8; --map-hex-2:#3A9BBE; --map-hex-3:#2E7CC6;
-  --map-hex-4:#0B63F6; --map-hex-5:#1B56B5; --map-hex-6:#0B2A5B;
+  --map-canvas:#F7FAFD;
+  --map-hex-0:#68C3B2; --map-hex-1:#2E7CC6; --map-hex-2:#1B6AC9; --map-hex-3:#0B63F6;
   --map-state:rgba(11,42,91,.15); --map-county:rgba(11,42,91,.22); --map-road:rgba(11,42,91,.40);
   --map-city:#334155; --map-label:#0B2A5B; --map-state-label:rgba(11,42,91,.58);
   --map-leader:rgba(11,42,91,.45); --map-leader-dot:rgba(11,42,91,.72);
