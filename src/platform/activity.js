@@ -22,7 +22,7 @@ export function activityOf(r){
   }
   // every link the job has had: the ones a reset turned off, then the live one
   for (const link of [...(m.past_links || []), ...(m.link ? [m.link] : [])]) {
-    add(link.created_at, "Job link created", link.created_by);
+    add(link.created_at, "Inspection link created", link.created_by);
     if (link.views.length) {
       const last = link.views.at(-1).at;
       add(last, `Link viewed ${link.views.length} time${link.views.length === 1 ? "" : "s"}`, "", link.views.length > 1 ? `last ${new Date(last).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})}` : "");

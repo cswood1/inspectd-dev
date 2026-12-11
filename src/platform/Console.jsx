@@ -3,6 +3,7 @@ import "./tokens.css";
 import "./platform.css";
 import { usePlatform } from "./PlatformStore.jsx";
 import { Icon, Sk, ToastProvider, DialogProvider, PaneCtx } from "./ui.jsx";
+import symbol from "./assets/inspectd-symbol.png";
 import { Board } from "./Board.jsx";
 import { Providers, Customers, Reports } from "./Sections.jsx";
 import { Settings } from "./Settings.jsx";
@@ -18,8 +19,8 @@ import { Settings } from "./Settings.jsx";
 
 // key, label, path, icon -- shell.js NAV, as one list: six pages need no group labels or count badges ("Simplicity")
 export const NAV = [
-  ["jobs", "Open jobs", "/dashboard", "list"],
-  ["closed", "Closed jobs", "/dashboard/closed", "check"],
+  ["jobs", "Open inspections", "/dashboard", "list"],
+  ["closed", "Closed inspections", "/dashboard/closed", "check"],
   ["providers", "Providers", "/dashboard/providers", "pin"],
   ["customers", "Customers", "/dashboard/customers", "user"],
   ["reports", "Reports", "/dashboard/reports", "doc"],
@@ -48,7 +49,7 @@ function Sidebar({ active, onNav, me, onSignOut }){
   const go = (e, k) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); onNav(k); };
   return (
     <aside className="side">
-      <a className="brand" href="/dashboard" onClick={e => go(e, "jobs")}><span className="mark"><Icon name="arrow" size={14} /></span><span className="bt"><b>Inspectd</b><span>Operations</span></span></a>
+      <a className="brand" href="/dashboard" onClick={e => go(e, "jobs")}><img className="brandmark" src={symbol} alt="" /><span className="bt"><b>Inspectd</b><span>Operations</span></span></a>
       <nav aria-label="Sections">
         {NAV.map(([k, name, href, ic]) => (
           <a key={k} className={`navitem ${active === k ? "active" : ""}`} data-k={k} href={href} aria-current={active === k ? "page" : "false"} onClick={e => go(e, k)}>

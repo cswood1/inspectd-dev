@@ -71,10 +71,10 @@ export function JobCard({ token }){
 
   // preview always shows the open card, whatever the job's state, with the actions off
   const state = preview ? "open" : j.state;
-  if (state === "gone") return <Message j={j} title="No longer available">{j.why === "canceled" ? "This inspection was canceled. You don't need to go out for it." : "This job is no longer available. Inspectd may send a new link if it needs an inspector again."}</Message>;
-  if (state === "complete") return <Message j={j} tone="good" title="Complete">{`The report is in${j.uploaded_at ? ` (${fmtDay(j.uploaded_at)})` : ""}. Thanks; there's nothing more to do on this job.`}</Message>;
-  if (state === "taken") return <Message j={j} title="This job has been taken">Another provider claimed it first. Thanks for looking; Inspectd will send you the next one near you.</Message>;
-  if (state === "declined") return <Message j={j} title="You declined this job">{`Thanks for letting us know${j.declined_at ? ` (${fmtDay(j.declined_at)})` : ""}. If you change your mind, ask whoever sent you the link.`}</Message>;
+  if (state === "gone") return <Message j={j} title="No longer available">{j.why === "canceled" ? "This inspection was canceled. You don't need to go out for it." : "This inspection is no longer available. Inspectd may send a new link if it needs an inspector again."}</Message>;
+  if (state === "complete") return <Message j={j} tone="good" title="Complete">{`The report is in${j.uploaded_at ? ` (${fmtDay(j.uploaded_at)})` : ""}. Thanks; there's nothing more to do on this inspection.`}</Message>;
+  if (state === "taken") return <Message j={j} title="This inspection has been taken">Another provider claimed it first. Thanks for looking; Inspectd will send you the next one near you.</Message>;
+  if (state === "declined") return <Message j={j} title="You declined this inspection">{`Thanks for letting us know${j.declined_at ? ` (${fmtDay(j.declined_at)})` : ""}. If you change your mind, ask whoever sent you the link.`}</Message>;
 
   const payout = j.payout_cents != null ? dollars(j.payout_cents) : "";
   const covers = j.requirements || [];
@@ -117,9 +117,9 @@ export function JobCard({ token }){
     const missing = ["name", "company", "phone"].filter(k => !who[k].trim());
     if (missing.length) return setErr(`Please give your ${missing.join(", ")}.`);
     if (!when.date || !when.window) return setErr("Say when you can inspect it: a date and morning, afternoon or evening.");
-    if (!terms) return setErr("Accept the terms to claim this job.");
+    if (!terms) return setErr("Accept the terms to claim this inspection.");
     setBusy(true);
-    try { portal.claim(token, {...who, proposed_time: when, accept_terms: true}, viewer); setErr(""); setMode(null); notify("Job claimed", "It's yours. Call the on-site contact next.", "blue", 5000); }
+    try { portal.claim(token, {...who, proposed_time: when, accept_terms: true}, viewer); setErr(""); setMode(null); notify("Inspection claimed", "It's yours. Call the on-site contact next.", "blue", 5000); }
     catch (e) { setErr(e.message); }
     setBusy(false);
   };
@@ -149,31 +149,31 @@ export function JobCard({ token }){
 
       <div ref={formTop}></div>
       {mode === "claim" ? (
-        <section className="jc-form" id="claimForm"><h2>Claim this job</h2>
+        <section className="jc-form" id="claimForm"><h2>Claim this inspection</h2>
           {field("name", "Your name")}{field("company", "Company")}{field("phone", "Phone", false, "tel")}{field("email", "Email", true, "email")}
           <label className="jc-f"><span>When can you inspect it?</span>
             <input id="claim_date" type="date" min={ymd(today)} max={ymd(last)} value={when.date} onChange={e => { setWhen(w => ({...w, date: e.target.value})); setErr(""); }} /></label>
           <div className="jc-seg" role="radiogroup" aria-label="Part of the day">{TIME_WINDOWS.map(([k, label]) => (
             <button key={k} type="button" role="radio" aria-checked={when.window === k} className={when.window === k ? "on" : ""} data-w={k}
               onClick={() => { setWhen(w => ({...w, window: k})); setErr(""); }}>{label}</button>))}</div>
-          <p className="jc-callnote">After you claim, you call the on-site contact to confirm your arrival time and access to the vehicle. Their name and number appear here once the job is yours.</p>
+          <p className="jc-callnote">After you claim, you call the on-site contact to confirm your arrival time and access to the vehicle. Their name and number appear here once the inspection is yours.</p>
           <label className="jc-terms"><input type="checkbox" id="acceptTerms" checked={terms} onChange={e => { setTerms(e.target.checked); setErr(""); }} /><span>{j.terms?.summary}</span></label>
           {err ? <p className="jc-err" id="formErr">{err}</p> : null}
-          <div className="jc-row"><button className="jc-btn primary big" id="claimSubmit" disabled={busy} onClick={claim}>{when.date && when.window ? `Claim for ${plannedLabel(when)}` : "Claim this job"}</button>
+          <div className="jc-row"><button className="jc-btn primary big" id="claimSubmit" disabled={busy} onClick={claim}>{when.date && when.window ? `Claim for ${plannedLabel(when)}` : "Claim this inspection"}</button>
             <button className="jc-btn" onClick={() => { setMode(null); setErr(""); }}>Back</button></div>
         </section>
       ) : mode === "decline" ? (
-        <section className="jc-form" id="declineForm"><h2>Decline this job</h2>
+        <section className="jc-form" id="declineForm"><h2>Decline this inspection</h2>
           <div className="jc-reasons" role="radiogroup" aria-label="Why are you passing?">{DECLINE_REASONS.map(r => (
             <button key={r} type="button" role="radio" aria-checked={why.reason === r} className={why.reason === r ? "on" : ""} onClick={() => { setWhy(w => ({...w, reason: r})); setErr(""); }}>{r}</button>))}</div>
           <label className="jc-f"><span>Your name or company<i> optional</i></span><input id="decline_name" maxLength={120} value={why.name} onChange={e => setWhy(w => ({...w, name: e.target.value}))} /></label>
           {err ? <p className="jc-err" id="formErr">{err}</p> : null}
-          <div className="jc-row"><button className="jc-btn danger big" id="declineSubmit" onClick={decline}>Decline job</button>
+          <div className="jc-row"><button className="jc-btn danger big" id="declineSubmit" onClick={decline}>Decline inspection</button>
             <button className="jc-btn" onClick={() => { setMode(null); setErr(""); }}>Back</button></div>
         </section>
       ) : (
         <div className="jc-actions" id="actions">
-          <button className="jc-btn primary big" id="claimBtn" disabled={preview} onClick={() => setMode("claim")}>Claim this job</button>
+          <button className="jc-btn primary big" id="claimBtn" disabled={preview} onClick={() => setMode("claim")}>Claim this inspection</button>
           <button className="jc-btn big" id="declineBtn" disabled={preview} onClick={() => setMode("decline")}>Decline</button>
         </div>
       )}

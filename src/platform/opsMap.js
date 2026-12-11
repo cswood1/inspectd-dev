@@ -104,6 +104,149 @@ export function placeLabels(cands, blockers, W, H, measure){
   return out;
 }
 
+/*
+ * Hex dot-matrix of the Albers USA landmass. Centers are chosen once, by point-in-polygon against the states
+ * (the Great Lakes stay empty because they are not part of a state). Colors are applied later from job positions:
+ * quiet land stays seafoam, and a smooth gaussian around open jobs warms hexes through teal into cobalt.
+ * HEX_SIZE is the cell's center-to-vertex; HEX_DRAW is smaller, so a hairline of the ice canvas shows between hexes.
+ */
+export const HEX_SIZE = 2.7;
+export const HEX_DRAW = HEX_SIZE * 0.8;
+export const HEX_TILE = 150;
+export const HEX_SIGMA = 28;
+export const HEX_GAIN = 0.48;
+export const HEX_BUCKETS = 36;
+export const HEX_RAMP_AT = [0, 0.16, 0.33, 0.5, 0.66, 0.82, 1];
+export const HEX_RAMP_HEX = ["#68C3B2", "#58B8A8", "#3A9BBE", "#2E7CC6", "#0B63F6", "#1B56B5", "#0B2A5B"];
+const HEX_COS = [0, 1, 2, 3, 4, 5].map(i => Math.cos(-Math.PI / 2 + (Math.PI / 3) * i));
+const HEX_SIN = [0, 1, 2, 3, 4, 5].map(i => Math.sin(-Math.PI / 2 + (Math.PI / 3) * i));
+
+function pointInRing(x, y, ring){
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Land hex centers on the plane, as a Float32Array of [x, y, ...]. `features` are projected GeoJSON states. */
+export function buildLandHexes(features, size = HEX_SIZE){
+  const polys = [];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const f of features) {
+    const g = f.geometry;
+    if (!g) continue;
+    const parts = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    for (const poly of parts) {
+      const ring = poly[0];
+      if (!ring || ring.length < 3) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = 0; i < ring.length; i++) {
+        const x = ring[i][0], y = ring[i][1];
+        if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y;
+      }
+      if (x0 < minX) minX = x0; if (y0 < minY) minY = y0; if (x1 > maxX) maxX = x1; if (y1 > maxY) maxY = y1;
+      polys.push({rings: poly, x0, y0, x1, y1});
+    }
+  }
+  const CELL = 40, grid = new Map();
+  for (const poly of polys) {
+    const i0 = Math.floor(poly.x0 / CELL), i1 = Math.floor(poly.x1 / CELL);
+    const j0 = Math.floor(poly.y0 / CELL), j1 = Math.floor(poly.y1 / CELL);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const k = i + ":" + j, bucket = grid.get(k);
+      if (bucket) bucket.push(poly); else grid.set(k, [poly]);
+    }
+  }
+  const inside = (x, y) => {
+    const list = grid.get((Math.floor(x / CELL)) + ":" + Math.floor(y / CELL));
+    if (!list) return false;
+    for (let p = 0; p < list.length; p++) {
+      const poly = list[p];
+      if (x < poly.x0 || x > poly.x1 || y < poly.y0 || y > poly.y1) continue;
+      if (!pointInRing(x, y, poly.rings[0])) continue;
+      let hole = false;
+      for (let h = 1; h < poly.rings.length; h++) if (pointInRing(x, y, poly.rings[h])) { hole = true; break; }
+      if (!hole) return true;
+    }
+    return false;
+  };
+  const DX = Math.sqrt(3) * size, DY = 1.5 * size;
+  const cols = Math.ceil((maxX - minX) / DX) + 3, rows = Math.ceil((maxY - minY) / DY) + 3;
+  const pts = [];
+  for (let row = -1; row < rows; row++) {
+    const y = minY + row * DY, xoff = (row & 1) ? DX / 2 : 0;
+    for (let col = -1; col < cols; col++) {
+      const x = minX + col * DX + xoff;
+      if (inside(x, y)) pts.push(x, y);
+    }
+  }
+  return Float32Array.from(pts);
+}
+
+/** One pointy-top hex appended to a canvas path, in plane coordinates. */
+export function appendHex(path, x, y, r){
+  path.moveTo(x + r * HEX_COS[0], y + r * HEX_SIN[0]);
+  for (let i = 1; i < 6; i++) path.lineTo(x + r * HEX_COS[i], y + r * HEX_SIN[i]);
+  path.closePath();
+}
+
+/**
+ * 0..1 tone at each hex: 0 is quiet seafoam, 1 is the navy end of the ramp. A sum of gaussians around `pts`
+ * ({x, y} on the plane), then a saturating curve so a market's core reaches cobalt and only the densest
+ * center reaches navy.
+ */
+export function hexTones(xy, pts, sigma = HEX_SIGMA, gain = HEX_GAIN){
+  const n = xy.length >> 1, out = new Float32Array(n);
+  if (!pts.length) return out;
+  const inv = 1 / (2 * sigma * sigma), lim2 = (sigma * 3.35) ** 2;
+  for (let i = 0; i < n; i++) {
+    const x = xy[i * 2], y = xy[i * 2 + 1];
+    let s = 0;
+    for (let p = 0; p < pts.length; p++) {
+      const dx = x - pts[p].x, dy = y - pts[p].y, d2 = dx * dx + dy * dy;
+      if (d2 < lim2) s += Math.exp(-d2 * inv);
+    }
+    out[i] = s > 0 ? 1 - Math.exp(-s * gain) : 0;
+  }
+  return out;
+}
+
+export function hexBucket(t){
+  if (t <= 0.02) return 0;
+  return Math.min(HEX_BUCKETS - 1, Math.round(t * (HEX_BUCKETS - 1)));
+}
+
+function toLin(c){ const x = c / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }
+function fromLin(c){
+  const v = c <= 0.0031308 ? 12.92 * c : 1.055 * (c ** (1 / 2.4)) - 0.055;
+  return Math.round(Math.min(255, Math.max(0, v * 255)));
+}
+
+/** `stops` are [r, g, b] aligned with HEX_RAMP_AT. Returns one css color per bucket, mixed in linear light. */
+export function hexRampColors(stops, buckets = HEX_BUCKETS){
+  const lin = stops.map(rgb => rgb.map(toLin)), colors = new Array(buckets);
+  for (let b = 0; b < buckets; b++) {
+    const t = buckets === 1 ? 0 : b / (buckets - 1);
+    let i = 1;
+    while (i < HEX_RAMP_AT.length && HEX_RAMP_AT[i] < t) i++;
+    const i0 = i - 1, i1 = Math.min(i, HEX_RAMP_AT.length - 1);
+    const span = HEX_RAMP_AT[i1] - HEX_RAMP_AT[i0] || 1;
+    const u = i0 === i1 ? 0 : (t - HEX_RAMP_AT[i0]) / span;
+    const rgb = [0, 1, 2].map(ch => fromLin(lin[i0][ch] * (1 - u) + lin[i1][ch] * u));
+    colors[b] = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+  }
+  return colors;
+}
+
+export function parseHexColor(s){
+  const m = /^#([0-9a-f]{6})$/i.exec(String(s || "").trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
 /** A line layer from public/map (scripts/build-map-layers.mjs): {q, lines: [[x0, y0, dx, dy, ...]]} → plane polylines. */
 export function decodeLines({ q, lines }){
   return lines.map(l => { const pts = new Float32Array(l.length); let x = 0, y = 0;

@@ -38,15 +38,21 @@
 .ip{ --row-pad:10px; }
 
 /*
- * The Open jobs map (OpsMap.jsx), console only. Marks and their glows have their own tokens, separate from the text
- * colors: the same hues, tuned to read on the land fill (each mark at least 3:1 against --map-land, WCAG 1.4.11). Color
- * by status is a map-only exception to "stages are neutral" (docs/platform/decisions.md, "Open jobs map").
+ * The Open jobs map (OpsMap.jsx), console only. The land is a hex dot-matrix on an ice canvas: quiet hexes are
+ * seafoam, and hexes near open jobs move through teal into cobalt (the ramp below). Marks and their glows have their
+ * own tokens. Each mark is drawn on a white halo, so it stays legible on both seafoam and cobalt (WCAG 1.4.11);
+ * the fills themselves are at least 4.5:1 against white. Color by status is a map-only exception to "stages are
+ * neutral" (docs/platform/decisions.md, "Open jobs map").
  */
 .ip{
-  --map-land:#efeeeb; --map-outline:#cfd2d6; --map-state:#d6d8dc; --map-county:#e3e4e7; --map-road:#d3d0c8;
-  --map-city:#9aa1ac; --map-leader:rgba(17,24,39,.2); --map-leader-dot:rgba(17,24,39,.4);
-  --map-received:#008a88;      /* 3.63:1 on the land */
-  --map-dispatching:#c46a00;   /* 3.35:1; brighter than the text amber, so it doesn't read brown */
-  --map-claimed:#7d848f;       /* 3.25:1, with a white edge (3.77:1 against it) */
-  --map-received-glow:rgba(0,138,136,.30); --map-dispatching-glow:rgba(196,106,0,.28); --map-claimed-glow:rgba(125,132,143,.24);
+  --map-canvas:#F4F8FC;
+  --map-hex-0:#68C3B2; --map-hex-1:#58B8A8; --map-hex-2:#3A9BBE; --map-hex-3:#2E7CC6;
+  --map-hex-4:#0B63F6; --map-hex-5:#1B56B5; --map-hex-6:#0B2A5B;
+  --map-state:rgba(11,42,91,.15); --map-county:rgba(11,42,91,.20); --map-road:rgba(11,42,91,.34);
+  --map-city:#3E516B; --map-label:#102A4C; --map-state-label:rgba(11,42,91,.58);
+  --map-leader:rgba(11,42,91,.30); --map-leader-dot:rgba(11,42,91,.55);
+  --map-received:#05635E;      /* 7.11:1 on white; deep teal, so it doesn't disappear into seafoam */
+  --map-dispatching:#B45309;   /* 5.02:1 on white; amber, brighter than the text amber so the pin stays warm */
+  --map-claimed:#374151;       /* 10.3:1 on white, with the same white halo as the other marks */
+  --map-received-glow:rgba(5,99,94,.40); --map-dispatching-glow:rgba(180,83,9,.36); --map-claimed-glow:rgba(55,65,81,.32);
 }

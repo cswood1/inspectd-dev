@@ -6,14 +6,18 @@ import { quadtree } from "d3-quadtree";
 import { feature, mesh } from "topojson-client";
 import { geoPath } from "d3-geo";
 import states from "us-atlas/states-albers-10m.json";
-import { ZOOM, URGENCY, METROS, ABBR, positionOf, fitOf, clusterStep, cluster, topStatus, nodeRadius, fanOut, placeLabels, decodeLines } from "./opsMap.js";
+import { ZOOM, URGENCY, METROS, ABBR, positionOf, fitOf, clusterStep, cluster, topStatus, nodeRadius, fanOut, placeLabels, decodeLines, HEX_DRAW, HEX_TILE, HEX_BUCKETS, HEX_RAMP_HEX, buildLandHexes, appendHex, hexTones, hexBucket, hexRampColors, parseHexColor } from "./opsMap.js";
 
 /*
  * Open jobs as a map (Board.jsx's "List | Map"): the same jobs, filtered by the same chips and search, drawn on one
  * canvas over a stylized US (us-atlas states, pre-projected; no tiles, no map service, no request to any other host).
- * Zoomed out, jobs close together merge into glowing nodes sized by count; from 8x each job is a pin, jobs at one
- * place fanning out. Hover shows the job; a click opens the board's own job panel. The county lines, interstates and
- * major cities load from public/map the first time the map zooms past 4x. docs/platform/decisions.md, "Open jobs map".
+ * The land is a hex dot-matrix on an ice canvas: quiet ground is seafoam, and open jobs warm nearby hexes toward
+ * cobalt. The grid is built once; colors are rebaked only when the jobs move. Zoomed out, that field is painted to a
+ * bitmap that pans and zooms with the gesture and is redrawn crisp when the gesture ends, so the pulse can keep
+ * running at 60fps. Zoomed in, only the visible tiles are filled, directly. Zoomed out, jobs close together merge
+ * into glowing nodes sized by count; from 8x each job is a pin, jobs at one place fanning out. Hover shows the job;
+ * a click opens the board's own job panel. The county lines, interstates and major cities load from public/map the
+ * first time the map zooms past 4x. docs/platform/decisions.md, "Open jobs map".
  */
 
 /** The slow, faint pulse on Received marks. Off here turns it off everywhere; it is always off with reduced motion. */
@@ -22,13 +26,14 @@ const PULSE_MS = 3200;
 const LABEL = {new: "Received", dispatching: "Dispatching", claimed: "Claimed"};
 const FONT = (px, w = 500) => `${w} ${px}px "Geist Variable", -apple-system, BlinkMacSystemFont, sans-serif`;
 
-// the states, once: land, the lines between states, the outline, and each state's label point
+// the states, once: the lines between states, each state's label point, and the land as a hex field
 const path = geoPath();
+const stateFc = feature(states, states.objects.states);
 const BASE = {
-  land: new Path2D(path(feature(states, states.objects.nation))),
   borders: new Path2D(path(mesh(states, states.objects.states, (a, b) => a !== b))),
-  states: feature(states, states.objects.states).features.map(f => ({ab: ABBR[f.id], c: path.centroid(f), area: path.area(f)})).filter(s => s.ab),
+  states: stateFc.features.map(f => ({ab: ABBR[f.id], c: path.centroid(f), area: path.area(f)})).filter(s => s.ab),
 };
+const HEX_XY = buildLandHexes(stateFc.features);
 
 // the lazy layers: fetched once per page load, from the app's own files
 let layers = null;
@@ -46,6 +51,7 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
   const t = useRef(viewRef.current || zoomIdentity), size = useRef({W: 0, H: 0, dpr: 1});
   const frame = useRef(0), marksRef = useRef([]), treeRef = useRef(null), clusterMemo = useRef({key: "", out: []});
   const layerData = useRef(null), colors = useRef(null), hoverRef = useRef(null);
+  const hexRef = useRef({key: "", tiles: null, fills: null, snap: null, board: null, interacting: false});
   const [hover, setHover] = useState(null), [list, setList] = useState([]), [height, setHeight] = useState(560);
   const reduced = useMemo(() => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches, []);
 
@@ -61,18 +67,20 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     frame.current = 0;
     const cv = canvas.current; if (!cv) return;
     const { W, H, dpr } = size.current, g = cv.getContext("2d"), C = colors.current, tr = t.current, k = tr.k;
+    if (!C || !W || !H) return;
     const { f, bx, by } = fitOf(W, H), s = f * k, ox = tr.x + k * bx, oy = tr.y + k * by;
     const toScreen = (x, y) => [ox + s * x, oy + s * y];
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = C.page; g.fillRect(0, 0, W, H);
-    // the plane: land, then the lazy layers, then state lines and the outline
+    g.shadowBlur = 0;
+    g.fillStyle = C.canvas; g.fillRect(0, 0, W, H);
+    // hex land, then the lazy layers, then a hairline between states. The hex silhouette is the coast.
+    syncHex(live.current.drawn, C.ramp, hexRef.current);
+    drawHexLayer(g, dpr, tr, hexRef.current, size);
     g.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
-    g.fillStyle = C.land; g.fill(BASE.land);
     const L = layerData.current;
     if (L && k >= ZOOM.counties) { g.globalAlpha = Math.min(1, 0.35 + (k - ZOOM.counties) / 6); g.strokeStyle = C.county; g.lineWidth = 0.6 / s; g.stroke(L.counties); g.globalAlpha = 1; }
     if (L && k >= ZOOM.roads) { g.globalAlpha = Math.min(1, 0.4 + (k - ZOOM.roads) / 8); g.strokeStyle = C.road; g.lineWidth = (k >= ZOOM.pins ? 1.1 : 0.8) / s; g.lineJoin = "round"; g.stroke(L.roads); g.globalAlpha = 1; }
-    g.strokeStyle = C.state; g.lineWidth = 0.8 / s; g.stroke(BASE.borders);
-    g.strokeStyle = C.outline; g.lineWidth = 0.8 / s; g.stroke(BASE.land);
+    g.strokeStyle = C.state; g.lineWidth = 0.7 / s; g.stroke(BASE.borders);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // the marks: nodes below the pin zoom (clustered once per step), pins from it
@@ -94,13 +102,16 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
       : [m.x - 8, m.y - 22, m.x + 8, m.y + 2]);
     const cands = [];
     if (k >= ZOOM.pins) { const seen = new Set(); for (const m of marks) { if (m.type !== "pin") continue; const c = m.job.city.replace(/, [A-Z]{2}$/, ""); if (seen.has(c + m.ax)) continue; seen.add(c + m.ax);
-      const off = m.fanned ? 15 + 2 * Math.min(m.group, 10) + 12 : 12; cands.push({text: c, x: m.ax + off, y: m.ay - 8, align: "left", size: 12, weight: 500, color: C.muted, kind: "job"}); } }
-    if (k >= ZOOM.metrosFrom && k < ZOOM.pins) for (const m of METROS) { const [x, y] = toScreen(m.x, m.y); cands.push({text: m.name, x, y: y + 30, align: "center", size: 12, weight: 600, color: C.muted, kind: "metro"}); }
-    if (k < ZOOM.states) for (const st of BASE.states) { if (st.area * s * s < 1400) continue; const [x, y] = toScreen(st.c[0], st.c[1]); cands.push({text: st.ab, x, y, align: "center", size: 11, weight: 500, color: C.faint, kind: "state"}); }
+      const off = m.fanned ? 15 + 2 * Math.min(m.group, 10) + 12 : 12; cands.push({text: c, x: m.ax + off, y: m.ay - 8, align: "left", size: 12, weight: 500, color: C.label, kind: "job"}); } }
+    if (k >= ZOOM.metrosFrom && k < ZOOM.pins) for (const m of METROS) { const [x, y] = toScreen(m.x, m.y); cands.push({text: m.name, x, y: y + 30, align: "center", size: 12, weight: 600, color: C.label, kind: "metro"}); }
+    if (k < ZOOM.states) for (const st of BASE.states) { if (st.area * s * s < 1400) continue; const [x, y] = toScreen(st.c[0], st.c[1]); cands.push({text: st.ab, x, y, align: "center", size: 11, weight: 500, color: C.stateLabel, kind: "state"}); }
     if (L && k >= ZOOM.cities) { const shown = new Set(cands.map(c => c.text)); for (const [name, , x, y] of L.cities) { if (shown.has(name)) continue; const [sx, sy] = toScreen(x, y);
       if (sx < 0 || sx > W || sy < 0 || sy > H) continue; cands.push({text: name, x: sx, y: sy, align: "center", size: 11, weight: 400, color: C.city, kind: "city", dot: true}); } }
+    g.lineJoin = "round";
     for (const l of placeLabels(cands, blockers, W, H, measure)) {
-      g.font = FONT(l.size, l.weight); g.fillStyle = l.color; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(l.text, l.x0, l.y);
+      g.font = FONT(l.size, l.weight); g.textAlign = "left"; g.textBaseline = "middle";
+      g.lineWidth = l.kind === "state" ? 4 : 3.5; g.strokeStyle = C.canvas; g.strokeText(l.text, l.x0, l.y);
+      g.fillStyle = l.color; g.fillText(l.text, l.x0, l.y);
     }
 
     // glows, then marks; the selected job's pin has an ink ring
@@ -112,21 +123,29 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     for (const m of marks) {
       if (m.type === "node") {
         const n = m.jobs.length, r = nodeRadius(n), top = topStatus(m.jobs);
+        const hov = hover && hover.kind === "node" && hover.key === nodeKey(m);
         glow(g, m.x, m.y, r, C.glow[top]);
-        if (pulsing && top === "new") { anyPulse = true; pulse(g, m.x, m.y, r, C.mark.new, phase); }
+        g.save();
+        g.shadowColor = "rgba(11,42,91,0.36)"; g.shadowBlur = 10; g.shadowOffsetY = 1.5;
+        g.beginPath(); g.arc(m.x, m.y, r + 1.4, 0, 7); g.fillStyle = C.white; g.fill();
+        g.restore();
         g.beginPath(); g.arc(m.x, m.y, r, 0, 7);
-        if (m.approx) { g.fillStyle = C.white; g.fill(); g.lineWidth = 2; g.strokeStyle = C.mark[top]; g.stroke(); }
-        else { g.fillStyle = C.mark[top]; g.fill(); if (top === "claimed") { g.lineWidth = 1; g.strokeStyle = C.white; g.stroke(); } }
-        // the mix, as a thin ring of arcs, most urgent first
-        if (new Set(m.jobs.map(j => j.status)).size > 1) { let a0 = -Math.PI / 2; for (const st of URGENCY) { const c = m.jobs.filter(j => j.status === st).length; if (!c) continue;
-          const a1 = a0 + 2 * Math.PI * c / n; g.beginPath(); g.arc(m.x, m.y, r + 3.5, a0 + 0.07, a1 - 0.07); g.strokeStyle = C.mark[st]; g.lineWidth = 2.2; g.stroke(); a0 = a1; } }
+        if (m.approx) { g.fillStyle = C.white; g.fill(); g.lineWidth = 2.25; g.strokeStyle = C.mark[top]; g.stroke(); }
+        else { g.fillStyle = C.mark[top]; g.fill(); g.lineWidth = 2; g.strokeStyle = C.white; g.stroke(); }
+        // the mix, as a thin ring of arcs outside the white edge, most urgent first
+        if (new Set(m.jobs.map(j => j.status)).size > 1) {
+          g.beginPath(); g.arc(m.x, m.y, r + 4.6, 0, 7); g.strokeStyle = C.white; g.lineWidth = 4.2; g.stroke();
+          let a0 = -Math.PI / 2; for (const st of URGENCY) { const c = m.jobs.filter(j => j.status === st).length; if (!c) continue;
+            const a1 = a0 + 2 * Math.PI * c / n; g.beginPath(); g.arc(m.x, m.y, r + 4.6, a0 + 0.08, a1 - 0.08); g.strokeStyle = C.mark[st]; g.lineWidth = 2.4; g.stroke(); a0 = a1; }
+        }
         if (n > 1) { g.font = FONT(n > 99 ? 10 : n > 9 ? 11 : 12, 600); g.fillStyle = m.approx ? C.mark[top] : C.white; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(n), m.x, m.y + 0.5); }
-        if (hover && hover.kind === "node" && hover.key === nodeKey(m)) { g.beginPath(); g.arc(m.x, m.y, r + 6.5, 0, 7); g.strokeStyle = C.ink; g.lineWidth = 1.2; g.stroke(); }
+        if (hov) { g.beginPath(); g.arc(m.x, m.y, r + 7.6, 0, 7); g.strokeStyle = C.white; g.lineWidth = 3.4; g.stroke(); g.beginPath(); g.arc(m.x, m.y, r + 7.6, 0, 7); g.strokeStyle = C.ink; g.lineWidth = 1.6; g.stroke(); }
+        if (pulsing && top === "new") { anyPulse = true; pulse(g, m.x, m.y, r, C.mark.new, phase); }
       } else {
         const st = m.job.status, sel = m.job.id === openId, hov = hover?.kind === "pin" && hover.id === m.job.id;
         glow(g, m.x, m.y - 13, 6.5, C.glow[st]);
+        pin(g, m.x, m.y, C.mark[st], m.approx, sel, hov);
         if (pulsing && st === "new") { anyPulse = true; pulse(g, m.x, m.y - 13, 7, C.mark.new, phase); }
-        pin(g, m.x, m.y, C.mark[st], m.approx, sel || hov ? C.ink : C.white, sel ? 2.2 : hov ? 1.6 : (st === "claimed" ? 1.4 : 1.2), C.white);
       }
     }
     marksRef.current = marks;
@@ -141,8 +160,10 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
   }, []);
   useEffect(() => {
     const cs = getComputedStyle(wrap.current), v = n => cs.getPropertyValue(n).trim();
-    colors.current = {page: v("--page"), land: v("--map-land"), state: v("--map-state"), outline: v("--map-outline"), county: v("--map-county"), road: v("--map-road"),
-      city: v("--map-city"), muted: v("--muted"), faint: v("--faint"), ink: v("--ink"), white: "#ffffff", leader: v("--map-leader"), leaderDot: v("--map-leader-dot"),
+    const ramp = HEX_RAMP_HEX.map((fallback, i) => parseHexColor(v(`--map-hex-${i}`)) || parseHexColor(fallback));
+    colors.current = {canvas: v("--map-canvas") || "#F4F8FC", state: v("--map-state"), county: v("--map-county"), road: v("--map-road"),
+      city: v("--map-city"), label: v("--map-label") || "#102A4C", stateLabel: v("--map-state-label") || "rgba(11,42,91,.58)",
+      ink: v("--ink"), white: "#ffffff", leader: v("--map-leader"), leaderDot: v("--map-leader-dot"), ramp,
       mark: {new: v("--map-received"), dispatching: v("--map-dispatching"), claimed: v("--map-claimed")},
       glow: {new: v("--map-received-glow"), dispatching: v("--map-dispatching-glow"), claimed: v("--map-claimed-glow")}};
     const cv = canvas.current, sel = select(cv);
@@ -152,9 +173,9 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
       z.extent([[0, 0], [r.width, r.height]]).translateExtent([[bx - m, by - m], [bx + 975 * f + m, by + 610 * f + m]]);
       request(); };
     const z = d3zoom().scaleExtent([ZOOM.min, ZOOM.max]).clickDistance(4)
-      .on("zoom", e => { t.current = e.transform; viewRef.current = e.transform; if (e.transform.k >= ZOOM.layers && !layerData.current) loadLayers().then(d => { if (d) { layerData.current = d; request(); } });
+      .on("zoom", e => { t.current = e.transform; viewRef.current = e.transform; hexRef.current.interacting = true; if (e.transform.k >= ZOOM.layers && !layerData.current) loadLayers().then(d => { if (d) { layerData.current = d; request(); } });
         if (hoverRef.current) { hoverRef.current = null; setHover(null); } request(); })
-      .on("end", () => syncList());
+      .on("end", () => { hexRef.current.interacting = false; syncList(); });
     zoomRef.current = z;
     const ro = new ResizeObserver(resize); ro.observe(cv); resize();
     sel.call(z).call(z.transform, t.current);
@@ -170,7 +191,7 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     request();
     requestAnimationFrame(() => setList(marksRef.current.map(m => m.type === "pin"
       ? {kind: "pin", id: m.job.id, ref: m.job.ref, text: `${m.job.vehicle}, ${m.job.ref}, ${m.job.label}, ${m.job.city}`, x: Math.round(m.x), y: Math.round(m.y - 13)}
-      : {kind: "node", key: nodeKey(m), text: `${m.jobs.length} jobs: ${URGENCY.filter(s => m.jobs.some(j => j.status === s)).map(s => `${m.jobs.filter(j => j.status === s).length} ${LABEL[s]}`).join(", ")}`, x: Math.round(m.x), y: Math.round(m.y), n: m.jobs.length})));
+      : {kind: "node", key: nodeKey(m), text: `${m.jobs.length} ${m.jobs.length === 1 ? "inspection" : "inspections"}: ${URGENCY.filter(s => m.jobs.some(j => j.status === s)).map(s => `${m.jobs.filter(j => j.status === s).length} ${LABEL[s]}`).join(", ")}`, x: Math.round(m.x), y: Math.round(m.y), n: m.jobs.length})));
   }
 
   /* ---- pointer, click, keys ---- */
@@ -229,14 +250,14 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
       {hover.approx ? <span className="ln sub">{`Approximate: ${positionOf(hover.job.form)?.stateName || "state"} (ZIP not found)`}</span> : null}
     </div>) : (
     <div className="mapcard" style={{left: hover.x, top: hover.y}} role="tooltip" id="mapCard">
-      <b>{`${hover.jobs.length} jobs${hover.here ? " here" : ""}`}</b>
+      <b>{`${hover.jobs.length} ${hover.jobs.length === 1 ? "inspection" : "inspections"}${hover.here ? " here" : ""}`}</b>
       {URGENCY.filter(s => hover.jobs.some(j => j.status === s)).map(s => <span key={s} className="ln"><i className={`md md-${s}`}></i>{`${hover.jobs.filter(j => j.status === s).length} ${LABEL[s]}`}</span>)}
       <span className="ln sub">Click to zoom in</span>
     </div>));
 
   return (
     <div className={`opsmap${panelOpen ? " panel" : ""}`} ref={wrap} style={{height}}>
-      <canvas ref={canvas} tabIndex={0} aria-label={`Map of open jobs: ${drawn.length} shown. Arrow keys pan, plus and minus zoom, 0 resets.`}
+      <canvas ref={canvas} tabIndex={0} aria-label={`Map of open inspections: ${drawn.length} shown. Arrow keys pan, plus and minus zoom, 0 resets.`}
         onPointerMove={onMove} onPointerLeave={onLeave} onClick={onClick} onKeyDown={onKey} aria-describedby="mapList" />
       {card}
       <div className="mapctl">
@@ -249,7 +270,7 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
         {missing ? <button type="button" className="linkbtn" id="mapMissing" onClick={onShowList}>{`${missing} not on the map`}</button> : null}
       </div>
       {!jobs.length ? <div className="mapempty" id="mapEmpty"><b>{emptyText}</b>{onClearFilters ? <button type="button" className="btn sm" onClick={onClearFilters}>Clear filters</button> : null}</div> : null}
-      <ul className="maplist" id="mapList" aria-label="Jobs on the map">
+      <ul className="maplist" id="mapList" aria-label="Inspections on the map">
         {list.map(it => <li key={it.kind + (it.id || it.key)}><button type="button" tabIndex={-1} data-kind={it.kind} data-ref={it.ref || ""} data-n={it.n || 1} data-x={it.x} data-y={it.y} onClick={() => openFromList(it)}>{it.text}</button></li>)}
       </ul>
     </div>
@@ -258,18 +279,132 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
 
 const nodeKey = m => m.jobs.map(j => j.id).sort().join(",");
 function glow(g, x, y, r, color){
-  const gr = g.createRadialGradient(x, y, r * 0.6, x, y, r * 2.3); gr.addColorStop(0, color); gr.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 2.3, 0, 7); g.fill();
+  const gr = g.createRadialGradient(x, y, r * 0.45, x, y, r * 2.4); gr.addColorStop(0, color); gr.addColorStop(1, "rgba(244,248,252,0)");
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 2.4, 0, 7); g.fill();
 }
-// one slow ring, growing out from the mark and fading
+// one slow ring, growing out from the mark and fading; a white understroke so it reads on seafoam and on cobalt
 function pulse(g, x, y, r, color, phase){
-  const e = 1 - (1 - phase) ** 2;
-  g.beginPath(); g.arc(x, y, r * (1.1 + 0.9 * e), 0, 7); g.strokeStyle = color; g.globalAlpha = 0.4 * (1 - phase); g.lineWidth = 1.5; g.stroke(); g.globalAlpha = 1;
+  const e = 1 - (1 - phase) ** 2, rad = r * (1.2 + 1.05 * e), fade = 1 - phase;
+  g.beginPath(); g.arc(x, y, rad, 0, 7); g.lineWidth = 2.6; g.strokeStyle = "#ffffff"; g.globalAlpha = 0.55 * fade; g.stroke();
+  g.beginPath(); g.arc(x, y, rad, 0, 7); g.lineWidth = 1.5; g.strokeStyle = color; g.globalAlpha = 0.75 * fade; g.stroke();
+  g.globalAlpha = 1;
 }
-// a small teardrop with its point at (x, y); hollow when the place is approximate (a state's center)
-function pin(g, x, y, col, hollow, edge, edgeW, white){
+function tracePin(g, x, y){
   g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x - 2, y - 5, x - 7, y - 8, x - 7, y - 13); g.arc(x, y - 13, 7, Math.PI, 0); g.bezierCurveTo(x + 7, y - 8, x + 2, y - 5, x, y); g.closePath();
-  if (hollow) { g.fillStyle = white; g.fill(); g.lineWidth = 2; g.strokeStyle = col; g.stroke(); if (edge !== white) { g.lineWidth = edgeW; g.strokeStyle = edge; g.stroke(); } g.beginPath(); g.arc(x, y - 13, 2.6, 0, 7); g.fillStyle = col; g.fill(); return; }
-  g.fillStyle = col; g.fill(); g.lineWidth = edgeW; g.strokeStyle = edge; g.stroke();
-  g.beginPath(); g.arc(x, y - 13, 2.6, 0, 7); g.fillStyle = white; g.fill();
+}
+// a small teardrop with its point at (x, y). White halo and stroke so the status fill stays legible on seafoam and
+// on cobalt; hollow when the place is approximate (a state's center). Selection is a navy ring outside the halo.
+function pin(g, x, y, col, hollow, selected, hovered){
+  tracePin(g, x, y);
+  g.save();
+  g.shadowColor = "rgba(11,42,91,0.40)"; g.shadowBlur = selected ? 12 : 8; g.shadowOffsetY = 1.5;
+  g.fillStyle = "#ffffff"; g.fill();
+  g.restore();
+  if (selected || hovered) {
+    tracePin(g, x, y);
+    g.lineWidth = selected ? 5.2 : 3.8; g.strokeStyle = "#ffffff"; g.stroke();
+    g.lineWidth = selected ? 2.05 : 1.4; g.strokeStyle = "#0B2A5B"; g.stroke();
+  }
+  tracePin(g, x, y);
+  if (hollow) {
+    g.fillStyle = "#ffffff"; g.fill(); g.lineWidth = 2.25; g.strokeStyle = col; g.stroke();
+    g.beginPath(); g.arc(x, y - 13, 2.5, 0, 7); g.fillStyle = col; g.fill();
+    return;
+  }
+  g.fillStyle = col; g.fill(); g.lineWidth = 2; g.strokeStyle = "#ffffff"; g.stroke();
+  g.beginPath(); g.arc(x, y - 13, 2.5, 0, 7); g.fillStyle = "#ffffff"; g.fill();
+}
+
+// rebake hex colors when the set of places changes; the geometry itself never changes
+function syncHex(drawn, ramp, field){
+  if (!field.fills) field.fills = hexRampColors(ramp);
+  let key = String(drawn.length);
+  for (let i = 0; i < drawn.length; i++) key += ";" + drawn[i].pos.x.toFixed(2) + "," + drawn[i].pos.y.toFixed(2);
+  if (field.key === key && field.tiles) return;
+  const tones = hexTones(HEX_XY, drawn.map(p => p.pos));
+  const tiles = new Map();
+  for (let i = 0, n = HEX_XY.length >> 1; i < n; i++) {
+    const x = HEX_XY[i * 2], y = HEX_XY[i * 2 + 1];
+    const tx = Math.floor(x / HEX_TILE), ty = Math.floor(y / HEX_TILE), id = tx + ":" + ty;
+    let tile = tiles.get(id);
+    if (!tile) {
+      tile = {x0: tx * HEX_TILE - HEX_DRAW, y0: ty * HEX_TILE - HEX_DRAW, x1: (tx + 1) * HEX_TILE + HEX_DRAW, y1: (ty + 1) * HEX_TILE + HEX_DRAW, paths: new Array(HEX_BUCKETS), used: []};
+      tiles.set(id, tile);
+    }
+    const b = hexBucket(tones[i]);
+    let path = tile.paths[b];
+    if (!path) { path = tile.paths[b] = new Path2D(); tile.used.push(b); }
+    appendHex(path, x, y, HEX_DRAW);
+  }
+  field.key = key; field.tiles = [...tiles.values()]; field.snap = null;
+}
+
+function viewRect(tr, sizeRef){
+  const {W, H} = sizeRef.current, {f, bx, by} = fitOf(W, H);
+  const s = f * tr.k, ox = tr.x + tr.k * bx, oy = tr.y + tr.k * by, pad = HEX_DRAW * 3;
+  return {W, H, s, ox, oy, x0: -ox / s - pad, y0: -oy / s - pad, x1: (W - ox) / s + pad, y1: (H - oy) / s + pad};
+}
+
+function visibleTiles(field, tr, sizeRef){
+  const v = viewRect(tr, sizeRef), out = [];
+  const tiles = field.tiles || [];
+  for (let i = 0; i < tiles.length; i++) {
+    const tile = tiles[i];
+    if (tile.x1 < v.x0 || tile.x0 > v.x1 || tile.y1 < v.y0 || tile.y0 > v.y1) continue;
+    out.push(tile);
+  }
+  return out;
+}
+
+function paintTiles(g, dpr, tr, field, sizeRef){
+  const v = viewRect(tr, sizeRef);
+  g.setTransform(dpr * v.s, 0, 0, dpr * v.s, dpr * v.ox, dpr * v.oy);
+  const tiles = visibleTiles(field, tr, sizeRef), fills = field.fills;
+  for (let i = 0; i < tiles.length; i++) {
+    const tile = tiles[i];
+    for (let u = 0; u < tile.used.length; u++) {
+      const b = tile.used[u];
+      g.fillStyle = fills[b];
+      g.fill(tile.paths[b]);
+    }
+  }
+  return tiles.length;
+}
+
+function rasterHex(dpr, tr, field, sizeRef){
+  const {W, H} = sizeRef.current;
+  const w = Math.max(1, Math.round(W * dpr)), h = Math.max(1, Math.round(H * dpr));
+  const board = field.board || (field.board = document.createElement("canvas"));
+  if (board.width !== w || board.height !== h) { board.width = w; board.height = h; }
+  const cg = board.getContext("2d");
+  cg.setTransform(1, 0, 0, 1, 0, 0); cg.clearRect(0, 0, board.width, board.height);
+  paintTiles(cg, dpr, tr, field, sizeRef);
+  field.snap = {key: field.key, k: tr.k, x: tr.x, y: tr.y, W, H, dpr};
+}
+
+function blitHex(g, tr, field, sizeRef){
+  const snap = field.snap, {W, H, dpr} = sizeRef.current, {f, bx, by} = fitOf(W, H);
+  const scale = tr.k / snap.k;
+  const ox = tr.x + tr.k * bx, oy = tr.y + tr.k * by;
+  const ox0 = snap.x + snap.k * bx, oy0 = snap.y + snap.k * by;
+  const dx = ox - scale * ox0, dy = oy - scale * oy0;
+  const resting = Math.abs(scale - 1) < 1e-6 && Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.imageSmoothingEnabled = !resting;
+  if (resting) g.drawImage(field.board, 0, 0, W, H);
+  else g.drawImage(field.board, dx, dy, W * scale, H * scale);
+}
+
+// Country view is a bitmap (one fill of the whole field would miss 60fps while the pulse runs). A gesture
+// transforms that bitmap; when it ends, the field is redrawn crisp. Zoomed in, the few visible tiles are filled live.
+function drawHexLayer(g, dpr, tr, field, sizeRef){
+  if (!field.tiles || !field.fills) return;
+  const many = visibleTiles(field, tr, sizeRef).length > 8;
+  const snap = field.snap;
+  const same = snap && snap.key === field.key && snap.W === sizeRef.current.W && snap.H === sizeRef.current.H && snap.dpr === dpr;
+  const crisp = same && snap.k === tr.k && snap.x === tr.x && snap.y === tr.y;
+  if (!many) { paintTiles(g, dpr, tr, field, sizeRef); return; }
+  if (same && (crisp || field.interacting)) { blitHex(g, tr, field, sizeRef); return; }
+  rasterHex(dpr, tr, field, sizeRef);
+  blitHex(g, tr, field, sizeRef);
 }

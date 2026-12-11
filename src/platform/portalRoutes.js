@@ -13,7 +13,7 @@ export const ROUTES = [
   [/^\/jobs$/, "jobs", "jobs"],
   [/^\/jobs\/new$/, "jobs", "new"],
   [/^\/jobs\/bulk$/, "jobs", "bulk"],
-  [/^\/jobs\/(J-[0-9A-HJKMNP-TV-Z]{6})$/, "jobs", "job"],   // a job's URL is its reference (jobRef.js)
+  [/^\/jobs\/(INS-[1-9]\d{3})$/, "jobs", "job"],   // an inspection's URL is its reference (jobRef.js)
   [/^\/intelligence$/, "intelligence", "intelligence"],   // business workspaces only (resolve sends others to their landing page)
   [/^\/team$/, "team", "team"],
   [/^\/settings$/, "settings", "settings"],

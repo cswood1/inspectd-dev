@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { usePlatform } from "./PlatformStore.jsx";
-import { CSelect, PageDock } from "./ui.jsx";
+import { CSelect, ClassTag, PageDock } from "./ui.jsx";
 import { Svg, I, STAGE, vehicleOf, whereOf, fmtWhen, openByVin, jobHref, Sk, SkelRows, useNotices, useLoaded } from "./portalUi.jsx";
 import { refHay } from "./jobRef.js";
 import { vinCheck, vinLookup } from "./vin.js";
@@ -34,22 +34,20 @@ export function Jobs({ ctx }){
   const shown = jobs.filter(j => (!stage || j.stage === stage) && (!q || hay(j).includes(q)));
   const pick = s => { setStage(s); setPage(0); };
   // the workspace's usual inspection type: a row names its type only when it differs
-  const typeCount = {}; jobs.forEach(j => { const t = STAGE.type(j.form); typeCount[t] = (typeCount[t] || 0) + 1; });
-  const usual = Object.entries(typeCount).sort((a, b) => b[1] - a[1])[0]?.[0] || "";
   let table, pg = null;
   if (!list) table = <SkelRows n={4} cols={6} />;
-  else if (!jobs.length) table = <div className="placeholder inset"><b>No requests yet</b>Tell us where the car is and what you need; we find a mobile inspector and keep you posted here.<div style={{ marginTop: 14 }}><button className="btn primary" id="firstJob" onClick={() => ctx.navigate("/jobs/new")}>New inspection request</button></div></div>;
-  else if (!shown.length) table = <div className="placeholder inset"><b>No jobs match</b>{`${q ? `Nothing matches "${q}"` : `No ${STAGE.of(stage).label.toLowerCase()} jobs`}${stage || q ? ". " : ""}`}
+    else if (!jobs.length) table = <div className="placeholder inset"><b>No requests yet</b>Tell us where the car is and what you need; we find a mobile inspector and keep you posted here.<div style={{ marginTop: 14 }}><button className="btn primary" id="firstJob" onClick={() => ctx.navigate("/jobs/new")}>New inspection</button></div></div>;
+  else if (!shown.length) table = <div className="placeholder inset"><b>No inspections match</b>{`${q ? `Nothing matches "${q}"` : `No ${STAGE.of(stage).label.toLowerCase()} inspections`}${stage || q ? ". " : ""}`}
     {stage || q ? <a href="#" id="jclear" onClick={e => { e.preventDefault(); setRaw(""); setStage(""); setPage(0); }}>Show all</a> : null}</div>;
   else {
     pg = paged(shown, page);
     table = (
-      <div className="tablewrap listgap"><table className="rtable"><thead><tr><th>Job</th><th>Vehicle</th><th>Where</th><th>Status</th><th>Report</th><th>Requested</th></tr></thead><tbody>
+      <div className="tablewrap listgap"><table className="rtable"><thead><tr><th>Inspection</th><th>Vehicle</th><th>Where</th><th>Status</th><th>Report</th><th>Requested</th></tr></thead><tbody>
         {pg.slice.map(j => (
           <tr key={j.id} className="row" data-ref={j.ref} onClick={() => ctx.navigate(jobHref(j))}>
             <td className="jobref"><span className="mono">{j.ref}</span>{j.customer_ref ? <span className="cref mono">{j.customer_ref}</span> : null}</td>
-            <td><div className="who"><span className="tx"><b>{vehicleOf(j.form)}</b>
-              <span>{[STAGE.type(j.form) !== usual ? STAGE.type(j.form) : "", j.form.vehicle_class && j.form.vehicle_class !== "standard" ? STAGE.vclass(j.form.vehicle_class) : "", j.form.vin].filter(Boolean).join(" · ")}</span></span></div></td>
+            <td><div className="who"><span className="tx"><b>{vehicleOf(j.form)}<ClassTag c={j.form.vehicle_class} /></b>
+              <span className="mono">{j.form.vin}</span></span></div></td>
             <td className="sub">{whereOf(j.form)}</td><td><span className={`pill ${STAGE.of(j.stage).pill}`}>{STAGE.of(j.stage).label}</span></td>
             <td>{j.report ? <a className="repbtn" href={`/reports/${j.report.id}`} aria-label="Open report" title="Open report" onClick={e => stay(e, ctx, `/reports/${j.report.id}`)}><Svg src={I.reports} /></a> : null}</td><td className="sub">{fmtWhen(j.created_at)}</td>
           </tr>))}
@@ -57,9 +55,9 @@ export function Jobs({ ctx }){
     );
   }
   return (<>
-    <section className="pad"><div className="greet"><div className="gt"><h1>Jobs</h1></div>
+    <section className="pad"><div className="greet"><div className="gt"><h1>Inspections</h1></div>
       <div className="actions"><a className="btn" id="bulkLink" href="/jobs/bulk" onClick={e => stay(e, ctx, "/jobs/bulk")}>Upload a list</a></div></div>
-      <div className="toolbar"><div className="search"><Svg src={I.search} /><input id="jq" placeholder="Search reference, VIN, vehicle, city or contact" autoComplete="off" aria-label="Search jobs"
+      <div className="toolbar"><div className="search"><Svg src={I.search} /><input id="jq" placeholder="Search reference, VIN, vehicle, city or contact" autoComplete="off" aria-label="Search inspections"
         value={raw} onChange={e => { setRaw(e.target.value); setPage(0); }} /></div>
         <div className="filters" id="jf" role="group" aria-label="Filter by status">{list && jobs.length ? ["", ...list.stages].map(s => (
           <button key={s || "all"} type="button" className={`fbtn ${stage === s ? "on" : ""}`} data-s={s} onClick={() => pick(s)}>{s ? `${STAGE.of(s).label} ` : "All"}{s ? <span className="n">{counts[s]}</span> : null}</button>)) : null}</div></div></section>
@@ -112,7 +110,7 @@ export function NewJob({ ctx }){
     const dup = data.vin ? open[data.vin] : null;
     if (dup && !await ask({title: "This car already has an open request", text: `${vehicleOf(dup.form)} · ${dup.ref} is ${STAGE.of(dup.stage).label}. Create another request for the same VIN anyway?`, ok: "Create anyway", cancel: "Go back"})) { dupNote(data.vin); vinEl.current.focus(); return; }
     setErr(""); setSending(true);
-    const toast = progressToast("Sending your request", "Creating the job");
+    const toast = progressToast("Sending your request", "Creating the inspection");
     try {
       await latency();
       const r = portal.createJob(data);
@@ -219,7 +217,7 @@ export function BulkJobs({ ctx }){
   const problems = {}, skips = {};
   rows.forEach((r, i) => {
     const p = check(r, contact, orderedBy); if (p.length) problems[i] = "Missing or invalid: " + p.join(", ");
-    if ((r.vin || "").trim()) { const v = vinCheck(r.vin); if (!v.ok) skips[i] = "Invalid VIN: " + v.reason; else { r.vin = v.vin; const d = open[v.vin]; if (d) skips[i] = `Already requested as ${d.ref} (${STAGE.of(d.stage).label}); cancel that job first if this is a new inspection`; } }
+    if ((r.vin || "").trim()) { const v = vinCheck(r.vin); if (!v.ok) skips[i] = "Invalid VIN: " + v.reason; else { r.vin = v.vin; const d = open[v.vin]; if (d) skips[i] = `Already requested as ${d.ref} (${STAGE.of(d.stage).label}); cancel that inspection first if this is a new inspection`; } }
     if (!skips[i] && !classifyInspection(r.inspection_type, r.inspection_subtype, orderedBy)) skips[i] = `Unknown inspection type "${[r.inspection_type, r.inspection_subtype].filter(Boolean).join(" / ")}"; use ${typeHelp(orderedBy)}`;
     if (!skips[i] && r.inspection_type === "consumer" && !consumerTypeAllowed(orderedBy)) skips[i] = CONSUMER_TYPE_RULE;
     if (!skips[i] && !classifyClass(r.vehicle_class)) skips[i] = `Unknown vehicle class "${r.vehicle_class}"; use ${CLASS_HELP}`;
@@ -248,13 +246,13 @@ export function BulkJobs({ ctx }){
   const send = async () => {
     const keep = rows.filter((_, i) => !skips[i]), left = rows.filter((_, i) => skips[i]), k = keep.length;
     setBulkErr(""); setSending(true);
-    const toast = progressToast(`Sending ${k} request${k === 1 ? "" : "s"}`, "Creating a job for each car");
+    const toast = progressToast(`Sending ${k} request${k === 1 ? "" : "s"}`, "Creating an inspection for each car");
     try {
       await latency();
       const r = portal.createBulk({rows: keep.map(x => ({...x})), name: contact.name.trim(), email: contact.email.trim(), phone: contact.phone.trim()});
       const skipped = (r.skipped || []).length + left.length;
       toast.done(skipped ? "amber" : "blue", `${r.count} request${r.count === 1 ? "" : "s"} sent${skipped ? `, ${skipped} skipped` : ""}`,
-        skipped ? `${skipped} row${skipped === 1 ? " was" : "s were"} not sent (invalid VIN, unknown type, or already requested). Fix ${skipped === 1 ? "it" : "them"} below and send again.` : "We are finding mobile inspectors for each car. Follow them on the Jobs page.", 8000);
+        skipped ? `${skipped} row${skipped === 1 ? " was" : "s were"} not sent (invalid VIN, unknown type, or already requested). Fix ${skipped === 1 ? "it" : "them"} below and send again.` : "We are finding mobile inspectors for each car. Follow them on the Inspections page.", 8000);
       ctx.refreshCounts();
       setRows(left); setServerErrors([]); setSending(false);   // sent rows never get offered twice; the skipped ones stay here to be fixed
       if (!left.length) ctx.navigate("/jobs");
@@ -322,7 +320,7 @@ export function Job({ id, ctx }){
     setCanceling(false);
   };
   const head = (title, actions) => (
-    <div className="greet"><div className="gt"><a className="backlink" href="/jobs" id="jobBack" onClick={e => stay(e, ctx, "/jobs")}><Svg src={I.back} />All jobs</a><h1 id="jobTitle">{title}</h1></div>
+    <div className="greet"><div className="gt"><a className="backlink" href="/jobs" id="jobBack" onClick={e => stay(e, ctx, "/jobs")}><Svg src={I.back} />All inspections</a><h1 id="jobTitle">{title}</h1></div>
       <div className="actions"><span id="jobActions">{actions}</span></div></div>
   );
   if (!j) return (

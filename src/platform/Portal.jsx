@@ -63,7 +63,7 @@ function Sidebar({ active, me, ctx, onSwitch, onSignOut }){
             </button>))}
         </>) : null}</div>
       </div>
-      <button className="btn primary new" id="newReq" onClick={() => ctx.navigate("/jobs/new")}><Svg src={I.plus} />New inspection request</button>
+      <button className="btn primary new" id="newReq" onClick={() => ctx.navigate("/jobs/new")}><Svg src={I.plus} />New inspection</button>
       <nav id="sidenav" aria-label="Sections">
         {SECTIONS.filter(([, , , , business]) => !business || isBusiness(me?.account?.type)).map(([k, name, href, icon]) => (
           <a key={k} className={`navitem row ${active === k ? "active" : ""}`} href={href} aria-current={active === k ? "page" : "false"} onClick={e => go(e, href)}>

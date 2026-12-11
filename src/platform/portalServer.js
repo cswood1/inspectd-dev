@@ -132,7 +132,7 @@ export function createPortal(state){
   // the current workspace: the one chosen (the workspace cookie) when it is still theirs, else the first
   const current = () => { const ws = workspaces(); return ws.find(w => w.org.id === state.portal?.orgId) || ws[0] || null; };
   const actorRole = oid => me.is_super ? "OWNER" : state.memberships.find(m => m.org_id === oid && m.user_id === me.id)?.role || null;
-  const ws = () => { const c = current(); if (!c) throw fail(409, "Choose the workspace this job belongs to before creating it"); return c.org; };
+  const ws = () => { const c = current(); if (!c) throw fail(409, "Choose the workspace this inspection belongs to before creating it"); return c.org; };
   const withState = patch => ({...state, ...patch});
   // reports_service.without_urls: the inspector's name and the share token stay on the server
   const withoutUrls = ({uploaded_by_name, share, pdf_url, raw_text, ...doc}) => {
@@ -148,7 +148,7 @@ export function createPortal(state){
   const byToken = token => {
     const r = token && state.rows.find(x => x.meta?.link?.token === token || (x.meta?.past_links || []).some(l => l.token === token));
     if (!r) throw fail(404, "This link is not valid. Ask your contact for a new one.");
-    if (r.meta?.link?.token !== token || r.meta.link.off_at) throw fail(410, "This job is no longer available. Inspectd may send a new link if it needs an inspector again.");
+    if (r.meta?.link?.token !== token || r.meta.link.off_at) throw fail(410, "This inspection is no longer available. Inspectd may send a new link if it needs an inspector again.");
     return r;
   };
   const putLink = (r, link, extra = {}) => ({...r, ...extra, meta: {...r.meta, ...(extra.meta || {}), link}});
@@ -171,7 +171,7 @@ export function createPortal(state){
       listing: rv.title_status || rv.damage?.length ? {title_status: rv.title_status || "", mileage: rv.mileage ?? null, damage: rv.damage || []} : null,
       declined_at: declined ? link.declines.filter(d => d.viewer === viewer).at(-1).at : null,
       uploaded_at: r.status === "complete" ? rep.at || "" : "",
-      terms: {url: "", version: PROVIDER_TERMS_VERSION, summary: "By claiming this job you agree to the Inspectd provider terms, including that Inspectd may keep, alter, own and freely use the completed report."},
+      terms: {url: "", version: PROVIDER_TERMS_VERSION, summary: "By claiming this inspection you agree to the Inspectd provider terms, including that Inspectd may keep, alter, own and freely use the completed report."},
       ...(mine ? {
         claim: {at: c.at, name: c.name, company: c.company, proposed_time: c.proposed_time || null},
         customer_ref: f.customer_ref || "",   // the customer's own reference, for the provider who claimed it only
@@ -278,10 +278,10 @@ export function createPortal(state){
     // The job is Claimed and the customer told. Everyone else's view of the link shows it taken.
     claim(token, body = {}, viewer = ""){
       const r = byToken(token), link = r.meta.link;
-      if (r.status === "canceled") throw fail(409, "This job was canceled");
+      if (r.status === "canceled") throw fail(409, "This inspection was canceled");
       if (link.claim) {
         if (viewer && link.claim.viewer === viewer) return {state, out: {ok: true, claim: link.claim, status: r.status}};
-        throw fail(409, "This job has been taken by another provider.");
+        throw fail(409, "This inspection has been taken by another provider.");
       }
       const v = k => String(body[k] || "").trim().slice(0, 120);
       const missing = ["name", "company", "phone"].filter(k => !v(k));
@@ -291,7 +291,7 @@ export function createPortal(state){
       const today = new Date(); today.setHours(0, 0, 0, 0);
       if (!day || isNaN(day) || !TIME_WINDOWS.some(([k]) => k === pt.window)) throw fail(422, "Say when you can inspect it: a date and morning, afternoon or evening");
       if (day < today || (day - today) / 864e5 > PROPOSE_DAYS) throw fail(422, `Pick a date from today to ${PROPOSE_DAYS} days out`);
-      if (!body.accept_terms) throw fail(422, "Accept the terms to claim this job");
+      if (!body.accept_terms) throw fail(422, "Accept the terms to claim this inspection");
       const at = nowIso();
       const claim = {at, name: v("name"), company: v("company"), phone: v("phone"), email: v("email"), viewer: String(viewer || ""), provider_id: null,
                      terms: {version: PROVIDER_TERMS_VERSION, accepted_at: at}, proposed_time: {date: pt.date, window: pt.window}};
@@ -309,7 +309,7 @@ export function createPortal(state){
     // unchanged: the link stays live for everyone else and the status stays as it was (open dispatch).
     reject(token, body = {}, viewer = ""){
       const r = byToken(token), link = r.meta.link;
-      if (link.claim && viewer && link.claim.viewer === viewer) throw fail(409, "You claimed this job; ask Inspectd if you can no longer do it");
+      if (link.claim && viewer && link.claim.viewer === viewer) throw fail(409, "You claimed this inspection; ask Inspectd if you can no longer do it");
       if (!DECLINE_REASONS.includes(body.reason)) throw fail(422, "Pick a reason from the list");   // the card's short list
       const decline = {at: nowIso(), reason: String(body.reason || "").trim().slice(0, 300), name: String(body.name || "").trim().slice(0, 120), viewer: String(viewer || ""), provider_id: null};
       const next = putLink({...r, updated_at: decline.at}, {...link, declines: [...link.declines, decline]});
@@ -386,9 +386,9 @@ export function createPortal(state){
     // POST /api/jobs/{id}/cancel: only while it is still being sourced
     cancelJob(id, reason = ""){
       const r = state.rows.find(x => x.id === id);
-      if (!r || !r.org_id || !actorRole(r.org_id)) throw fail(404, "No such job");
+      if (!r || !r.org_id || !actorRole(r.org_id)) throw fail(404, "No such inspection");
       if (r.status === "canceled") return {state, out: {...clientView(r, state.reports), already: true}};
-      if (!["new", "dispatching"].includes(r.status)) throw fail(409, "An inspector has already been booked for this job; ask Inspectd to cancel it");
+      if (!["new", "dispatching"].includes(r.status)) throw fail(409, "An inspector has already been booked for this inspection; ask Inspectd to cancel it");
       if (!canCancel(r)) throw fail(409, "An inspector is already booked for this request, so it can no longer be canceled here. Contact the Inspectd team and they will sort it out.");
       const at = nowIso(), canceled = {at, by: me.name || me.email, by_id: me.id, reason: String(reason || "").trim().slice(0, 300)};
       // a job the customer paid for (a consumer's, or a shopper's through a partner's embed) is refunded and the customer told,

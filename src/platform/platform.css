@@ -231,7 +231,8 @@
   position:sticky;top:0;height:100cqh;overflow-y:auto}
 .ip .brand{display:flex;align-items:center;gap:9px;padding:6px 10px 16px;color:var(--ink)} .ip .brand:hover{text-decoration:none}
 .ip .brand .bt{display:flex;flex-direction:column;line-height:1.15}
-.ip .brand .bt b{font-size:var(--fs-section);font-weight:600} .ip .brand .bt span{font-size:var(--fs-label);color:var(--sub);font-weight:500}
+.ip .brandmark{width:28px;height:28px;object-fit:contain;flex:none;display:block}
+.ip .brand .bt b{font-size:var(--fs-section);font-weight:700;color:#0B2A5B;letter-spacing:-0.03em} .ip .brand .bt span{font-size:var(--fs-label);color:var(--sub);font-weight:500}
 .ip .navlabel{font-size:var(--fs-label);font-weight:600;color:var(--sub);padding:14px 10px 4px}
 .ip .navitem{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border-radius:5px;color:var(--body);font-weight:500;font-size:var(--fs-body);
   transition:background .13s ease-out;text-decoration:none}
@@ -553,6 +554,9 @@
 .ip #osub .mono{color:var(--ink)} .ip #osub .cref{color:var(--muted)}
 /* the Job column made the board wider: a long vehicle name wraps rather than push Actions off the page */
 .ip table.board td.vehcell{white-space:normal;min-width:170px}
+.ip table.board td.vehcell .tx{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.ip table.board td.vehcell .tx > b{font-weight:500}
+.ip table.board td.vehcell .tx > span{font-size:var(--fs-label);color:var(--muted)}
 .ip table.board td.vehcell .vtag{white-space:nowrap}
 /* customer names in full; a long email is still cut short (the full one is in the panel) */
 .ip table.board .who .tx{max-width:none}
@@ -603,27 +607,28 @@
 .ip .viewseg button{border:0;background:var(--surface);padding:0 12px;height:30px;font:inherit;font-size:var(--fs-small);font-weight:500;color:var(--muted);cursor:pointer}
 .ip .viewseg button + button{border-left:1px solid var(--hairline)}
 .ip .viewseg button.on{background:var(--accent-wash);color:var(--accent)}
-.ip .opsmap{position:relative;margin-top:16px;border-top:1px solid var(--hairline);background:var(--page);overflow:hidden;min-height:520px}
+.ip .opsmap{position:relative;margin-top:16px;border-top:1px solid rgba(11,42,91,.08);background:var(--map-canvas);overflow:hidden;min-height:520px}
 .ip .opsmap canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
 .ip .opsmap canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
 .ip .opsmap.loading{height:calc(100vh - 220px)}
 /* no scrim over the map: it stays visible around the panel, and a click on empty map closes the panel */
 .ip:has(.opsmap) .scrim{display:none}
-.ip .mapctl{position:absolute;top:14px;right:14px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
-.ip .mapctl button{width:30px;height:30px;border:1px solid var(--hairline);border-radius:6px;background:var(--surface);font:inherit;font-size:16px;line-height:1;color:var(--body);cursor:pointer}
-.ip .mapctl button:hover{background:var(--wash);color:var(--ink)}
-.ip .mapctl .reset{width:auto;padding:0 10px;font-size:var(--fs-label);font-weight:500;color:var(--muted)}
-.ip .mapleg{position:absolute;left:14px;bottom:14px;display:flex;gap:16px;align-items:center;padding:8px 12px;background:rgba(255,255,255,.94);border:1px solid var(--hairline);border-radius:8px;font-size:var(--fs-label);color:var(--body)}
+.ip .mapctl{position:absolute;top:14px;right:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-end;z-index:2}
+.ip .mapctl button{display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid rgba(11,42,91,.12);border-radius:10px;background:rgba(255,255,255,.96);box-shadow:0 1px 1px rgba(11,42,91,.05),0 8px 18px rgba(11,42,91,.10);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font:inherit;font-size:18px;font-weight:500;line-height:1;color:#16325C;cursor:pointer}
+.ip .mapctl button:hover{background:#fff;border-color:rgba(11,42,91,.22);color:#0B2A5B}
+.ip .mapctl button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ip .mapctl .reset{width:auto;height:34px;padding:0 12px;font-size:var(--fs-label);font-weight:500;letter-spacing:-0.01em;color:#3E516B}
+.ip .mapleg{position:absolute;left:14px;bottom:14px;display:flex;gap:14px;align-items:center;padding:8px 14px;background:rgba(255,255,255,.94);border:1px solid rgba(11,42,91,.10);border-radius:999px;box-shadow:0 1px 1px rgba(11,42,91,.05),0 10px 24px rgba(11,42,91,.12);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:var(--fs-label);color:#1e293b;z-index:2}
 .ip .mapleg span{display:inline-flex;align-items:center;gap:6px}
 .ip .mapleg b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .ip .mapleg .linkbtn{font-size:var(--fs-label);margin:0}
-.ip .opsmap .md{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
-.ip .opsmap .md-new{background:var(--map-received)} .ip .opsmap .md-dispatching{background:var(--map-dispatching)} .ip .opsmap .md-claimed{background:var(--map-claimed);box-shadow:0 0 0 1px #fff}
-.ip .mapcard{position:absolute;transform:translate(-50%,-100%);pointer-events:none;background:var(--surface);border:1px solid var(--hairline);border-radius:8px;box-shadow:var(--shadow-over);padding:9px 12px;display:flex;flex-direction:column;gap:3px;white-space:nowrap;z-index:2}
+.ip .opsmap .md{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none;box-shadow:0 0 0 1.5px #fff,0 0 0 2.5px rgba(11,42,91,.18)}
+.ip .opsmap .md-new{background:var(--map-received)} .ip .opsmap .md-dispatching{background:var(--map-dispatching)} .ip .opsmap .md-claimed{background:var(--map-claimed)}
+.ip .mapcard{position:absolute;transform:translate(-50%,-100%);pointer-events:none;background:rgba(255,255,255,.98);border:1px solid rgba(11,42,91,.10);border-radius:10px;box-shadow:0 1px 2px rgba(11,42,91,.06),0 14px 34px rgba(11,42,91,.16);padding:9px 12px;display:flex;flex-direction:column;gap:3px;white-space:nowrap;z-index:3}
 .ip .mapcard b{font-size:var(--fs-small);font-weight:600;color:var(--ink)}
 .ip .mapcard .ln{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-label);color:var(--body)}
 .ip .mapcard .ln.sub{color:var(--muted)}
 .ip .mapcard .mono{font-family:var(--mono)}
-.ip .mapempty{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 20px;background:rgba(255,255,255,.94);border:1px solid var(--hairline);border-radius:8px;font-size:var(--fs-body);color:var(--body)}
+.ip .mapempty{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 20px;background:rgba(255,255,255,.96);border:1px solid rgba(11,42,91,.10);border-radius:12px;box-shadow:0 1px 1px rgba(11,42,91,.05),0 10px 24px rgba(11,42,91,.12);font-size:var(--fs-body);color:var(--body);z-index:2}
 /* what's drawn, for screen readers (out of the tab order; List is the keyboard view of the same jobs) */
 .ip .maplist{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;margin:0;padding:0}

@@ -1,28 +1,57 @@
 /*
- * Job references: the one human identifier a job has, everywhere people see one (docs/platform/decisions.md, "Job
- * references"). "J-" plus six characters of Crockford base32 (0-9 and A-Z without I, L, O and U), random, assigned when
- * the job is created and never changed. Never derived from the internal id; on a collision, draw again.
+ * Inspection references: the one human identifier an inspection has, everywhere people see one
+ * (docs/platform/decisions.md, "Job references"). "INS-" plus four digits, sequential from INS-1001.
+ * The oldest record is INS-1001; each newer one takes the next number. Never derived from the internal id.
  * In production the database assigns it on insert; here the seed and portalServer.js call newRef.
  */
 
-export const REF_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-export const REF_RE = /^J-[0-9A-HJKMNP-TV-Z]{6}$/;
-const cryptoRand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+export const REF_START = 1001;
+export const REF_RE = /^INS-[1-9]\d{3}$/;
 
-/** A new reference not in `taken` (a Set of every reference in use), added to it. `rand` returns [0, 1). */
-export function newRef(taken, rand = cryptoRand){
-  for (;;) {
-    let s = "J-";
-    for (let i = 0; i < 6; i++) s += REF_ALPHABET[Math.floor(rand() * REF_ALPHABET.length)];
-    if (!taken.has(s)) { taken.add(s); return s; }
+/** INS-1001 for 1001. */
+export const formatRef = n => `INS-${n}`;
+
+/** The next reference after every one in `taken` (a Set), added to it. The first is INS-1001. */
+export function newRef(taken){
+  let n = REF_START - 1;
+  for (const s of taken) {
+    const m = /^INS-(\d+)$/.exec(String(s));
+    if (m) n = Math.max(n, Number(m[1]));
   }
+  const ref = formatRef(n + 1);
+  taken.add(ref);
+  return ref;
 }
 
-/** A reference as typed, in any case, with or without the dash ("j7kq2m9", "J-7kq2m9"), as stored ("J-7KQ2M9"), or null. */
+/** A reference as typed, in any case, with or without the dash ("ins1001", "INS-1001"), as stored, or null. */
 export function normRef(s){
   const k = String(s || "").trim().toUpperCase().replace(/[\s-]/g, "");
-  const m = k.match(/^J?([0-9A-Z]{6})$/);
-  return m && REF_RE.test(`J-${m[1]}`) ? `J-${m[1]}` : null;
+  const m = k.match(/^INS(\d{4})$/);
+  if (!m) return null;
+  const ref = `INS-${m[1]}`;
+  return REF_RE.test(ref) ? ref : null;
+}
+
+/**
+ * Rewrite each row's reference to INS-1001, INS-1002, … in created_at order (oldest first), and the same
+ * string anywhere that row already stored it (email subjects). Newest row gets the highest number.
+ */
+export function stampSequentialRefs(rows){
+  const order = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at) || String(a.id).localeCompare(String(b.id)));
+  order.forEach((row, i) => {
+    const next = formatRef(REF_START + i), prev = row.ref;
+    if (!prev || prev === next) { row.ref = next; return; }
+    const walk = (obj) => {
+      if (!obj || typeof obj !== "object") return;
+      if (Array.isArray(obj)) { obj.forEach(walk); return; }
+      for (const k of Object.keys(obj)) {
+        const v = obj[k];
+        if (typeof v === "string") obj[k] = v.split(prev).join(next);
+        else if (v && typeof v === "object") walk(v);
+      }
+    };
+    walk(row);
+  });
 }
 
 /** What a search box matches a job's references against: our reference with and without the dash, and the customer's. */

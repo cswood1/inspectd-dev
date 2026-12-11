@@ -11,7 +11,7 @@
 import { DEALER } from "../dealer.js";
 import { REPORT_INDEX } from "./reportIndex.js";
 import { payoutFor, STATUS_LABELS } from "./jobModel.js";
-import { newRef } from "./jobRef.js";
+import { newRef, stampSequentialRefs } from "./jobRef.js";
 import { demoDay } from "./demoDay.js";
 import { vehicleName } from "./vehicleName.js";
 import { REPORT_ZIPS, REPORT_PEOPLE, MORE_REPORT_JOBS } from "./reportJobs.js";
@@ -222,7 +222,7 @@ export function lookupFor(row, attempt = 0, added = []){
 
 /* ---- people ------------------------------------------------------- */
 
-export const SEED_VERSION = 14;   // bump when the seed changes shape: a stored older seed is replaced
+export const SEED_VERSION = 15;   // bump when the seed changes shape: a stored older seed is replaced
 export const PORTAL = "https://portal.inspectd.com";
 // The links the demo hands out (an inspector's job link) are built on the page's own origin, so a copied link opens
 // inside the demo, on localhost, a preview or staging alike. Invitation links stay on PORTAL: the demo has no invite page.
@@ -282,7 +282,7 @@ export const PARTNERS = {
 // only: no phone, email or address of theirs is invented here.
 export const LEMON_SQUAD = {name: "Lemon Squad", address: "", phone: "", website: "https://www.lemonsquad.com", email: "", hours: "",
   services: "Pre-purchase, lease return, condition reports", rating: "", distance: "Mobile, nationwide network",
-  notes: "Inspector dispatched to the vehicle; the report comes back through the job link.", mobile: true, sources: ["https://www.lemonsquad.com"]};
+  notes: "Inspector dispatched to the vehicle; the report comes back through the inspection link.", mobile: true, sources: ["https://www.lemonsquad.com"]};
 
 // [report id (tools/report-conversion/manifest.json), who, street, [type, subtype], class, created days ago, inspected days ago, form notes]
 // Each job takes its report's car, VIN and city, so the job and its report always agree. A business never orders
@@ -472,6 +472,7 @@ export function buildSeed(now = Date.now()){
     return row;
   });
 
+  stampSequentialRefs(rows);   // INS-1001 is the oldest; the newest record holds the highest number
   rows.sort((a, b) => b.created_at.localeCompare(a.created_at));   // the list comes newest first
   // the customer's own reference on some business jobs: a fleet's unit number on most of Meridian's open jobs and a
   // handful of its finished ones, a dealer's stock number on some of Crestview's (form.customer_ref, "Your reference")

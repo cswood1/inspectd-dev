@@ -54,22 +54,22 @@ export function JobPanel({ row: r, rows, open, onClose, onOpenPortal, onViewAll,
 
   const fail = e => toast(e.message);
   const search = () => { fulfill(r.id, me?.name || me?.email || ""); toast("Finding providers"); };
-  const createLink = () => { try { api.createLink(r.id); toast("Job link created"); } catch (e) { fail(e); } };
+  const createLink = () => { try { api.createLink(r.id); toast("Inspection link created"); } catch (e) { fail(e); } };
   const cancel = async () => {
     const paid = r.meta?.order?.payment_intent && r.meta.order.amount_cents && !r.meta.refund;
     const text = [paid ? `The customer paid ${money(r.meta.order.amount_cents)}. They will be refunded and emailed.` : "",
                   r.status === "claimed" ? "A provider has claimed it; if they left an email, they are told it's off." : "",
-                  r.meta?.link ? "The job link will show the job as canceled." : ""].filter(Boolean).join(" ");
-    const reason = await ask({title: "Cancel this job?", text, input: {label: "Reason", placeholder: "For example: the car was sold"}, ok: paid ? "Cancel and refund" : "Cancel job", cancel: "Keep it", danger: true});
+                  r.meta?.link ? "The inspection link will show the inspection as canceled." : ""].filter(Boolean).join(" ");
+    const reason = await ask({title: "Cancel this inspection?", text, input: {label: "Reason", placeholder: "For example: the car was sold"}, ok: paid ? "Cancel and refund" : "Cancel inspection", cancel: "Keep it", danger: true});
     if (reason === null) return;
     setBusy(true);
-    try { api.cancel(r.id, {reason}); toast(paid ? `Canceled; ${money(r.meta.order.amount_cents)} refunded` : "Job canceled"); } catch (e) { fail(e); }
+    try { api.cancel(r.id, {reason}); toast(paid ? `Canceled; ${money(r.meta.order.amount_cents)} refunded` : "Inspection canceled"); } catch (e) { fail(e); }
     setBusy(false);
   };
   const reset = async () => {
-    const ok = await ask({title: "Reopen this job?", text: `${r.meta?.link ? "Its job link is turned off, and anyone who opens it sees the job is no longer available. " : ""}It returns the job to ${STATUS_LABELS.console.new}. The provider results are kept, so you can create a new link and dispatch it again.`, ok: "Reopen", cancel: "Keep it canceled"});
+    const ok = await ask({title: "Reopen this inspection?", text: `${r.meta?.link ? "Its inspection link is turned off, and anyone who opens it sees the inspection is no longer available. " : ""}It returns the inspection to ${STATUS_LABELS.console.new}. The provider results are kept, so you can create a new link and dispatch it again.`, ok: "Reopen", cancel: "Keep it canceled"});
     if (!ok) return;
-    try { api.reset(r.id); toast("Job reopened"); } catch (e) { fail(e); }
+    try { api.reset(r.id); toast("Inspection reopened"); } catch (e) { fail(e); }
   };
 
   // the board's buttons: Dispatch opens the panel and starts the search; Reopen opens it with the confirm
@@ -123,14 +123,14 @@ export function JobPanel({ row: r, rows, open, onClose, onOpenPortal, onViewAll,
     const past = (m.past_links || []).length;
     const earlier = past ? <p className="bnone">{`${past} earlier link${past === 1 ? " was" : "s were"} turned off by a reset.`}</p> : null;
     if (!link) return (<>
-      {r.status === "new" ? <div className="pempty"><p className="bnone">No link yet. Create it, then send it to the providers above; the first to claim gets the job.</p>
-        <button className="btn primary sm" id="mklink" onClick={createLink}><Icon name="copy" size={13} /> Create job link</button></div>
-        : <p className="bnone">No job link.</p>}
+      {r.status === "new" ? <div className="pempty"><p className="bnone">No link yet. Create it, then send it to the providers above; the first to claim gets the inspection.</p>
+        <button className="btn primary sm" id="mklink" onClick={createLink}><Icon name="copy" size={13} /> Create inspection link</button></div>
+        : <p className="bnone">No inspection link.</p>}
       {earlier}</>);
     const url = inspectLink(link.token), c = link.claim, dn = link.declines.length;
     return (<>
       <div className="linkrow"><Icon name="copy" size={14} /><span className="linkurl" id="linkurl">{url}</span>
-        <button className="btn sm" id="copylink" onClick={() => navigator.clipboard.writeText(url).then(() => toast("Job link copied"), () => toast("Copy failed"))}>Copy</button>
+        <button className="btn sm" id="copylink" onClick={() => navigator.clipboard.writeText(url).then(() => toast("Inspection link copied"), () => toast("Copy failed"))}>Copy</button>
         <a className="btn sm" id="openlink" href={`${url}?preview=1`} target="_blank" rel="noopener" title="Opens the provider's page as a preview; nothing is recorded">Open</a></div>
       <div className="lstats">
         <span>{`Created ${fmt(link.created_at)}${link.created_by ? ` by ${link.created_by}` : ""}`}</span>
@@ -141,7 +141,7 @@ export function JobPanel({ row: r, rows, open, onClose, onOpenPortal, onViewAll,
       </div>
       {c ? <div className="claimed" id="claimline"><Icon name="check" size={14} /><span><b>{`Claimed by ${c.name}${c.company ? `, ${c.company}` : ""}`}</b>
         {c.proposed_time ? ` · plans ${plannedLabel(c.proposed_time)}` : ""}{` · claimed ${fmt(c.at)}`}{c.phone ? ` · ${c.phone}` : ""}{c.email ? ` · ${c.email}` : ""}{" · Accepted terms"}</span></div> : null}
-      {r.status === "canceled" ? <p className="bnone">The job is canceled, so the link shows it as canceled. Reopen turns it off.</p> : null}
+      {r.status === "canceled" ? <p className="bnone">The inspection is canceled, so the link shows it as canceled. Reopen turns it off.</p> : null}
       {earlier}
     </>);
   };
@@ -169,14 +169,14 @@ export function JobPanel({ row: r, rows, open, onClose, onOpenPortal, onViewAll,
       {f.notes ? <div className="note">{f.notes}</div> : null}
       <Listing r={r} />
       {related.length ? <button className="linkbtn" id="relatedlink" onClick={() => onViewAll(w.business ? r.org.name : f.email)}>
-        {`${related.length} other job${related.length === 1 ? "" : "s"} from ${w.name}`}</button> : null}
+        {`${related.length} other inspection${related.length === 1 ? "" : "s"} from ${w.name}`}</button> : null}
 
       <Sec title="Providers" right={r.search?.state === "done" ? <>
         <button className="btn sm" id="copyall" onClick={copyContacts}><Icon name="copy" size={13} /> Copy</button>
         {closed ? null : <button className="btn sm" id="researchbtn" onClick={search} disabled={searching}>Search again</button>}</> : null} />
       {providers()}
 
-      <Sec title="Job link" />
+      <Sec title="Inspection link" />
       {jobLink()}
 
       <Sec title="Report" />
@@ -194,7 +194,7 @@ export function JobPanel({ row: r, rows, open, onClose, onOpenPortal, onViewAll,
 
       <div className="pactions">
         {r.status === "canceled" ? <button className="btn primary" id="resetbtn" onClick={reset}><Icon name="refresh" size={14} /> Reopen</button>
-          : !closed ? <button className="btn danger" id="cancelbtn" disabled={busy} onClick={cancel}><Icon name="x" size={14} /> Cancel job</button> : null}
+          : !closed ? <button className="btn danger" id="cancelbtn" disabled={busy} onClick={cancel}><Icon name="x" size={14} /> Cancel inspection</button> : null}
       </div>
     </div>
   </>);

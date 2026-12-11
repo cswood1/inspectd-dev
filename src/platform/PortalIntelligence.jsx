@@ -195,11 +195,11 @@ function Breakdown({ b, unit, group, setGroup }){
 
 function Worklist({ rows, open, setOpen, tool, ctx, attached }){
   return (
-    <div className="tablewrap"><table className="rtable iwork"><thead><tr><th>Vehicle</th><th>Job</th><th>Your ref</th><th>Inspected</th><th>City</th><th>Matched on</th></tr></thead>
+    <div className="tablewrap"><table className="rtable iwork"><thead><tr><th>Vehicle</th><th>Inspection</th><th>Your ref</th><th>Inspected</th><th>City</th><th>Matched on</th></tr></thead>
       <tbody>{rows.map(x => { const m = x.matched_on || [], on = open === x.ref; return (<React.Fragment key={x.ref}>
         <tr className={`row${on ? " on" : ""}`} data-ref={x.ref} aria-expanded={on} onClick={() => setOpen(on ? null : x.ref)}>
           <td data-l="Vehicle"><span className="tx"><b>{x.vehicle}</b><span className="mono">{x.vin}</span></span></td>
-          <td data-l="Job" className="mono jref">{x.ref}</td>
+          <td data-l="Inspection" className="mono jref">{x.ref}</td>
           <td data-l="Your ref" className="sub">{x.customer_ref || "–"}</td>
           <td data-l="Inspected" className="sub num">{fmtDate(x.date)}</td>
           <td data-l="City" className="sub">{x.city}</td>
@@ -244,7 +244,7 @@ function Evidence({ row, tool, ctx, attached, onClose }){
 
 function downloadCsv(title, rows){
   const esc = v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const head = ["Vehicle", "VIN", "Job reference", "Your reference", "Inspected", "City", "Matched on", "Report"];
+  const head = ["Vehicle", "VIN", "Inspection reference", "Your reference", "Inspected", "City", "Matched on", "Report"];
   const lines = [head, ...rows.map(x => [x.vehicle, x.vin, x.ref, x.customer_ref || "", x.date, x.city,
     (x.matched_on || []).map(m => m.text ? `${m.label}: ${m.text}` : m.label).join("; "), `${location.origin}${x.report_url}`])].map(l => l.map(esc).join(","));
   const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], {type: "text/csv"}));

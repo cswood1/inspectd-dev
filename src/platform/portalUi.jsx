@@ -39,7 +39,7 @@ export const I = {
 export { isBusiness } from "./portalRoutes.js";
 // the sidebar: four pages, no groups or counts (docs/platform/decisions.md, "Simplicity")
 // the sidebar: Jobs, Reports, Intelligence (business workspaces only: fleet and dealer), Team, Settings
-export const SECTIONS = [["jobs", "Jobs", "/jobs", I.jobs], ["reports", "Reports", "/reports", I.reports], ["intelligence", "Intelligence", "/intelligence", I.intel, true],
+export const SECTIONS = [["jobs", "Inspections", "/jobs", I.jobs], ["reports", "Reports", "/reports", I.reports], ["intelligence", "Intelligence", "/intelligence", I.intel, true],
   ["team", "Team", "/team", I.team], ["settings", "Settings", "/settings", I.settings]];
 
 /* ---- vocabulary (jobs-client/shared.js) ------------------------------ */
@@ -72,7 +72,7 @@ export function openByVin(jobs){
   for (const j of jobs || []) { const vin = (j.form?.vin || "").trim().toUpperCase(); if (vin && OPEN_STAGES.includes(STAGE.key(j.stage)) && !out[vin]) out[vin] = j; }
   return out;
 }
-// a job's link in the portal is its reference (/jobs/J-7KQ2M9), never its internal id
+// an inspection's link in the portal is its reference (/jobs/INS-1001), never its internal id
 export const jobHref = j => `/jobs/${j.ref}`;
 
 /* ---- reports (shell.js) ---------------------------------------------- */
