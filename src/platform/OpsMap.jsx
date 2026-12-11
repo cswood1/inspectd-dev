@@ -20,7 +20,7 @@ import { ZOOM, URGENCY, METROS, ABBR, positionOf, fitOf, clusterStep, cluster, t
 export const PULSE = true;
 const PULSE_MS = 3200;
 const LABEL = {new: "Received", dispatching: "Dispatching", claimed: "Claimed"};
-const FONT = (px, w = 500) => `${w} ${px}px "Geist Variable", -apple-system, BlinkMacSystemFont, sans-serif`;
+const FONT = (px, w = 500) => `${w} ${px}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
 
 // the states, once: land, the lines between states, the outline, and each state's label point
 const path = geoPath();
@@ -96,7 +96,7 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
     if (k >= ZOOM.pins) { const seen = new Set(); for (const m of marks) { if (m.type !== "pin") continue; const c = m.job.city.replace(/, [A-Z]{2}$/, ""); if (seen.has(c + m.ax)) continue; seen.add(c + m.ax);
       const off = m.fanned ? 15 + 2 * Math.min(m.group, 10) + 12 : 12; cands.push({text: c, x: m.ax + off, y: m.ay - 8, align: "left", size: 12, weight: 500, color: C.muted, kind: "job"}); } }
     if (k >= ZOOM.metrosFrom && k < ZOOM.pins) for (const m of METROS) { const [x, y] = toScreen(m.x, m.y); cands.push({text: m.name, x, y: y + 30, align: "center", size: 12, weight: 600, color: C.muted, kind: "metro"}); }
-    if (k < ZOOM.states) for (const st of BASE.states) { if (st.area * s * s < 1400) continue; const [x, y] = toScreen(st.c[0], st.c[1]); cands.push({text: st.ab, x, y, align: "center", size: 11, weight: 500, color: C.faint, kind: "state"}); }
+    if (k < ZOOM.states) for (const st of BASE.states) { if (st.area * s * s < 1400) continue; const [x, y] = toScreen(st.c[0], st.c[1]); cands.push({text: st.ab, x, y, align: "center", size: 11, weight: 600, color: C.place, kind: "state"}); }
     if (L && k >= ZOOM.cities) { const shown = new Set(cands.map(c => c.text)); for (const [name, , x, y] of L.cities) { if (shown.has(name)) continue; const [sx, sy] = toScreen(x, y);
       if (sx < 0 || sx > W || sy < 0 || sy > H) continue; cands.push({text: name, x: sx, y: sy, align: "center", size: 11, weight: 400, color: C.city, kind: "city", dot: true}); } }
     for (const l of placeLabels(cands, blockers, W, H, measure)) {
@@ -142,7 +142,7 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
   useEffect(() => {
     const cs = getComputedStyle(wrap.current), v = n => cs.getPropertyValue(n).trim();
     colors.current = {page: v("--page"), land: v("--map-land"), state: v("--map-state"), outline: v("--map-outline"), county: v("--map-county"), road: v("--map-road"),
-      city: v("--map-city"), muted: v("--muted"), faint: v("--faint"), ink: v("--ink"), white: "#ffffff", leader: v("--map-leader"), leaderDot: v("--map-leader-dot"),
+      city: v("--map-city"), place: v("--map-place") || v("--muted"), muted: v("--muted"), faint: v("--faint"), ink: v("--ink"), white: "#ffffff", leader: v("--map-leader"), leaderDot: v("--map-leader-dot"),
       mark: {new: v("--map-received"), dispatching: v("--map-dispatching"), claimed: v("--map-claimed")},
       glow: {new: v("--map-received-glow"), dispatching: v("--map-dispatching-glow"), claimed: v("--map-claimed-glow")}};
     const cv = canvas.current, sel = select(cv);
