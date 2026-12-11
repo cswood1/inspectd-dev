@@ -222,7 +222,7 @@ export function lookupFor(row, attempt = 0, added = []){
 
 /* ---- people ------------------------------------------------------- */
 
-export const SEED_VERSION = 15;   // bump when the seed changes shape: a stored older seed is replaced
+export const SEED_VERSION = 16;   // bump when the seed changes shape: a stored older seed is replaced
 export const PORTAL = "https://portal.inspectd.com";
 // The links the demo hands out (an inspector's job link) are built on the page's own origin, so a copied link opens
 // inside the demo, on localhost, a preview or staging alike. Invitation links stay on PORTAL: the demo has no invite page.
@@ -241,7 +241,8 @@ const ORGS = [
   ["meridian", "Meridian Fleet Services", "meridianfleet.com", "fleet", "Dallas, TX"],
   ["crestview", "Crestview Denver", DEALER.url, "dealer", `${DEALER.city}, ${DEALER.state}`],   // one store of the Crestview Auto Group
   ["rebuilt", "ReBuilt Autos", "rebuiltautos.example", "marketplace", "Salt Lake City, UT"],
-  // Clairvo is a client workspace for the demo. No jobs are seeded for it: the portal shows an empty state until real examples are added.
+  // Clairvo is a client workspace for the demo. Its finished reports are five of the full-photo
+  // inspections (every photo kept, not the three-photo abridgements), and it has three open jobs.
   ["clairvo", "Clairvo", "clairvo.com", "fleet", ""],
 ];
 // the people at a business who file its requests
@@ -250,6 +251,7 @@ const USERS = {
   luis: ["meridian", "Luis Ortega", "luis.ortega", "(404) 555-0147"],
   tasha: ["meridian", "Tasha Morel", "tasha.morel", "(972) 555-0161"],
   tom: ["crestview", "Tom Becker", "tbecker", "(303) 555-0149"],
+  nia: ["clairvo", "Nia Okonkwo", "nia.okonkwo", "(303) 555-0190"],
 };
 // people who order for themselves: consumers who paid on the public form, and shoppers who ordered through
 // ReBuilt Autos' embed on one of its listings (their jobs carry `partner`)
@@ -294,13 +296,14 @@ const CR = t => ["condition", t], CONSUMER = t => ["consumer", t], ARB = ["arbit
 export const REPORT_JOBS = [
   ["20261021-161204-3c9e1a", "dana", "1220 Hwy 72 E", CR("lease-return"), "standard", 18, 15, "Lease return from our north Alabama pool."],
   ["20261027-142810-8b20d4", "luis", "2950 FM 1050", CR("fleet"), "standard", 12, 9, ""],
-  ["20261023-174533-e15f07", "tasha", "23000 Eureka Rd", CR("fleet"), "standard", 16, 13, "De-fleet from the Detroit pool. The driver reported a rattle from the rear on rough roads."],
-  ["20261028-120952-5a7c31", "luis", "3500 Jerome Ave", CR("general"), "standard", 10, 8, "High-mileage unit; deciding whether it goes to retail or auction."],
-  ["20261017-153340-c4d812", "dana", "140 Englar Rd", CR("lease-return"), "standard", 21, 19, ""],
+  // Clairvo keeps these full-photo reports (image count equals the inspector's photo count; every file is on disk).
+  ["20261023-174533-e15f07", "nia", "23000 Eureka Rd", CR("fleet"), "standard", 16, 13, "De-fleet from the Detroit pool. The driver reported a rattle from the rear on rough roads."],
+  ["20261028-120952-5a7c31", "nia", "3500 Jerome Ave", CR("general"), "standard", 10, 8, "High-mileage unit; deciding whether it goes to retail or auction."],
+  ["20261017-153340-c4d812", "nia", "140 Englar Rd", CR("lease-return"), "standard", 21, 19, ""],
   ["20261024-131125-0f6be9", "tasha", "1250 S Old Woodward Ave", CR("lease-return"), "exotic", 14, 12, "Lease return headed to the online auction. Listing photos needed."],
   ["20261025-160218-92ad4e", "tom", "1700 Shattuck Ave", CR("general"), "exotic", 13, 11, "Out-of-state buy. We need the full condition report before we bid."],
-  ["20261014-145907-d73b05", "tom", "2300 Cordelia Rd", ARB, "standard", 24, 22, "Arbitration claim: front bumper and grille damage not disclosed at sale."],
-  ["20261022-171446-6e48c0", "dana", "15000 Valley Blvd", CR("general"), "exotic", 17, 14, "Executive car coming off assignment. Please look hard at leaks and the interior before we remarket it."],
+  ["20261014-145907-d73b05", "nia", "2300 Cordelia Rd", ARB, "standard", 24, 22, "Arbitration claim: front bumper and grille damage not disclosed at sale."],
+  ["20261022-171446-6e48c0", "nia", "15000 Valley Blvd", CR("general"), "exotic", 17, 14, "Executive car coming off assignment. Please look hard at leaks and the interior before we remarket it."],
   ["20261029-130637-a91f2c", "luis", "3300 G St", CR("general"), "exotic", 9, 7, "Executive car off assignment. The driver says it was garage kept; please confirm before it goes to auction."],
   // the AI demo's further 89 (reportJobs.js): the same shape, plus extras (a ReBuilt shopper's partner and listing)
   ...MORE_REPORT_JOBS,
@@ -327,6 +330,10 @@ const J = [
   ["nicole", "30030", "250 E Ponce de Leon Ave", [2022, "Honda", "CR-V", "7FARW2H5", "E"], PRE, "standard", "new", "done", 3.0, {contacted: [0], inotes: "Left voicemail with two. Decatur Square said they can do it this week."}],
   ["marcus", "75201", "2525 McKinnon St", [2019, "Lexus", "RX 350", "2T2BZMCA", "C"], POST, "standard", "new", "done", 2.2, {notes: "Bought it last week. I want to know what I'm dealing with before the return window closes."}],
   ["marcus", "75034", "4800 Main St", [2020, "Honda", "Accord", "1HGCV1F3", "A"], PRE, "standard", "new", "done", 1.9, {held: true, name: "Marc Hale", notes: "Second car I'm looking at. Seller is free after 5pm."}],
+  // Clairvo's open work: one just submitted, two already out to inspectors. ZIPs are in ZIPS, so the map can place them.
+  ["nia", "35611", "715 US Hwy 72 E", [2024, "Honda", "Accord", "1HGCV2F3", "A"], FLEET, "standard", "new", null, 0.25, {notes: "Fleet unit in Athens. Keys are with the front desk."}],
+  ["nia", "94709", "2100 Shattuck Ave", [2023, "Toyota", "RAV4", "2T3W1RFV", "W"], FLEET, "standard", "dispatching", "done", 1.2, {notes: "Berkeley pool car. Please look at a scrape on the front bumper."}],
+  ["nia", "10467", "1 E Fordham Rd", [2022, "Ford", "F-150", "1FTEW1EP", "F"], LEASE, "standard", "dispatching", "done", 1.8, {contacted: [0], notes: "Lease return. Bronx garage, level 2."}],
   ["logan", "84106", "2280 S 1300 E", [2019, "Toyota", "Tacoma", "3TMCZ5AN", "M"], PRE, "standard", "new", "done", 0.8, {partner: REBUILT, notes: "Rebuilt title. I'd like to know the frame is straight before I put money down.",
     listing: {id: "RB-51877", mileage: 68420, lot: ["Sugar House Motors", "Kent Ashby", "(801) 555-0108"], damage: [{date: "2023-09-02", type: "collision", areas: ["rear", "left_rear"], severity: "moderate", airbags_deployed: false, odometer_at_damage: 54210, notes: "Bed and rear bumper replaced; state rebuilt inspection passed."}]}}],
   // dispatching: the job link is live
@@ -514,8 +521,8 @@ const TEAM = {
   crestview: [["mark", "Mark Delaney", "mdelaney", "OWNER", "both", 140], ["tom", null, null, "ADMIN", "password", 138], ["jen", "Jen Ortiz", "jortiz", "USER", "", 9]],
   rebuilt: [["whitney", "Whitney Sorensen", "whitney", "OWNER", "google", 120], ["caleb", "Caleb Durant", "caleb", "ADMIN", "password", 96],
             ["ivy", "Ivy Tran", "ivy", "USER", "google", 22]],
-  // Cam already belongs to Inspectd, so this only adds the membership. No invitations and no jobs.
-  clairvo: [["cam", null, null, "OWNER", "google", 360]],
+  // Cam already belongs to Inspectd. Nia files Clairvo's requests.
+  clairvo: [["cam", null, null, "OWNER", "google", 360], ["nia", null, null, "ADMIN", "password", 40]],
 };
 // [workspace, email, role, inviter key, sent days ago, team invitation]
 const INVITES = [
@@ -627,7 +634,7 @@ function buildReports(rows, inspectdOrgId){
       // every job has a workspace now; a job without one would be kept in Inspectd's own (reports_service DIRECT_ORG)
       org_id: row.org_id || inspectdOrgId,
       uploaded_by: null, uploaded_by_name: rep.shop?.name || "",                 // the inspector, through their job link
-      inspection: {...doc.inspection, date: row.meta.inspected_on || demoDay(Date.parse(rep.at))},   // date-only
+      inspection: {...doc.inspection, customer: row.org?.name || doc.inspection.customer, date: row.meta.inspected_on || demoDay(Date.parse(rep.at))},   // date-only
       share: {token: pick(r, HEX, 32), listing: pick(r, HEX, 32)},                // the customer's /r/<token> link, and the listing's
     });
   }
