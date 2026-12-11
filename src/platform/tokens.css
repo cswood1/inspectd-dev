@@ -103,8 +103,8 @@
   --map-state:rgba(11,42,91,.15); --map-county:rgba(11,42,91,.22); --map-road:rgba(11,42,91,.40);
   --map-city:#334155; --map-label:#0B2A5B; --map-state-label:rgba(11,42,91,.58);
   --map-leader:rgba(11,42,91,.45); --map-leader-dot:rgba(11,42,91,.72);
-  --map-received:#00796B;      /* 5.32:1 white-on-fill */
-  --map-dispatching:#B45309;   /* 5.02:1 white-on-fill */
-  --map-claimed:#374151;       /* 10.3:1 white-on-fill, with the same white halo as the other marks */
-  --map-received-glow:rgba(0,121,107,.34); --map-dispatching-glow:rgba(180,83,9,.32); --map-claimed-glow:rgba(55,65,81,.28);
+  --map-received:#0B63F6;      /* Inspectd cobalt; white numerals are about 5:1 */
+  --map-dispatching:#D97706;   /* amber, distinct from cobalt */
+  --map-claimed:#0B2A5B;       /* royal navy, distinct from cobalt #0B63F6 */
+  --map-received-glow:rgba(11,99,246,.32); --map-dispatching-glow:rgba(217,119,6,.30); --map-claimed-glow:rgba(11,42,91,.30);
 }

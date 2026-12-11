@@ -126,12 +126,12 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
         const hov = hover && hover.kind === "node" && hover.key === nodeKey(m);
         glow(g, m.x, m.y, r, C.glow[top]);
         g.save();
-        g.shadowColor = "rgba(11,42,91,0.36)"; g.shadowBlur = 10; g.shadowOffsetY = 1.5;
-        g.beginPath(); g.arc(m.x, m.y, r + 1.4, 0, 7); g.fillStyle = C.white; g.fill();
+        g.shadowColor = "rgba(11,42,91,0.40)"; g.shadowBlur = 10; g.shadowOffsetY = 1.5;
+        g.beginPath(); g.arc(m.x, m.y, r + 2.2, 0, 7); g.fillStyle = C.white; g.fill();
         g.restore();
         g.beginPath(); g.arc(m.x, m.y, r, 0, 7);
-        if (m.approx) { g.fillStyle = C.white; g.fill(); g.lineWidth = 2.25; g.strokeStyle = C.mark[top]; g.stroke(); }
-        else { g.fillStyle = C.mark[top]; g.fill(); g.lineWidth = 2; g.strokeStyle = C.white; g.stroke(); }
+        if (m.approx) { g.fillStyle = C.white; g.fill(); g.lineWidth = 2.5; g.strokeStyle = C.mark[top]; g.stroke(); }
+        else { g.fillStyle = C.mark[top]; g.fill(); g.lineWidth = 2.5; g.strokeStyle = C.white; g.stroke(); }
         // the mix, as a thin ring of arcs outside the white edge, most urgent first
         if (new Set(m.jobs.map(j => j.status)).size > 1) {
           g.beginPath(); g.arc(m.x, m.y, r + 4.6, 0, 7); g.strokeStyle = C.white; g.lineWidth = 4.2; g.stroke();
@@ -311,7 +311,7 @@ function pin(g, x, y, col, hollow, selected, hovered){
     g.beginPath(); g.arc(x, y - 13, 2.5, 0, 7); g.fillStyle = col; g.fill();
     return;
   }
-  g.fillStyle = col; g.fill(); g.lineWidth = 2; g.strokeStyle = "#ffffff"; g.stroke();
+  g.fillStyle = col; g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#ffffff"; g.stroke();
   g.beginPath(); g.arc(x, y - 13, 2.5, 0, 7); g.fillStyle = "#ffffff"; g.fill();
 }
 
