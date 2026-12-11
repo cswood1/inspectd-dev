@@ -12,6 +12,7 @@ import { InternalRequests } from "./InternalRequests.jsx";
 import { Console } from "./platform/Console.jsx";
 import { ClientPortal, portalAt } from "./platform/ClientPortal.jsx";
 import { gridBg } from "./AccessGate.jsx";
+import CaptureApp from "./app/CaptureApp.jsx";
 
 /* ---- routing model --------------------------------------------- */
 
@@ -26,6 +27,7 @@ const PLATFORM_VIEWS = new Set([
 
 function sectionOf(view) {
   if (view === "home") return "home";
+  if (view === "capture-app") return "app";
   if (PLATFORM_VIEWS.has(view)) return "platform";
   if (view === "wholesale" || DEALER_VIEWS.has(view)) return "external";
   return "home";
@@ -136,14 +138,15 @@ function AreaSwitcher({ area, onSelect, onOpenChange }) {
 function Homepage({ onGo }) {
   const links = [
     { label: "Platform", view: "platform-ops" },
-    { label: "External Surfaces", view: "search" },
+    { label: "App", view: "capture-app" },
+    { label: "Embedded", view: "search" },
   ];
   return (
     <div className="flex h-full items-center justify-center px-6 text-white" style={gridBg}>
       <div className="flex flex-col items-center">
         <img src="/inspectd-symbol.png" alt="" className="h-24 w-24" />
         <div className="mt-4 text-4xl font-bold tracking-tight text-white">Inspectd</div>
-        <div className="mt-14 flex items-center gap-10">
+        <div className="mt-14 flex flex-wrap items-center justify-center gap-10">
           {links.map((l) => (
             <button
               key={l.view}
@@ -240,7 +243,7 @@ export default function App({ initialView = "platform-ops" } = {}) {
         {section === "external" && (
           <>
             <Sep />
-            <Crumb>External Surfaces</Crumb>
+            <Crumb>Embedded</Crumb>
             <Sep />
             <AreaSwitcher area={area} onOpenChange={(open) => { menuOpen.current = open; if (open) showChrome(); else scheduleHideChrome(); }} onSelect={(a) => go(a.defaultView)} />
             <div className="ml-auto flex gap-1">
@@ -254,6 +257,13 @@ export default function App({ initialView = "platform-ops" } = {}) {
                   />
                 ))}
             </div>
+          </>
+        )}
+
+        {section === "app" && (
+          <>
+            <Sep />
+            <Crumb>App</Crumb>
           </>
         )}
 
@@ -279,6 +289,7 @@ export default function App({ initialView = "platform-ops" } = {}) {
       <div className="relative h-full overflow-hidden">
         <div className="h-full overflow-auto">
           {view === "home" && <Homepage onGo={go} />}
+          {view === "capture-app" && <CaptureApp />}
           {view === "platform-ops" && <Console onOpenPortal={(path, opts) => { if (path) portalAt(path, opts); go("platform-portal"); }} onExit={() => go("home")} />}
           {view === "platform-portal" && <ClientPortal onExit={() => go("home")} />}
           {view === "platform-enterprise" && <EnterprisePortal onExit={() => go("home")} />}
