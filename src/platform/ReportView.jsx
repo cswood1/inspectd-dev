@@ -249,7 +249,7 @@ export function ReportView({ id, row: getRow, ctx, isPublic = false, tab = "" })
       <header className={`cr-hero${r ? (pic ? " img" : " noimg") : ""}`} id="hero" ref={heroEl} style={r && pic ? { backgroundImage: `url("${imgUrl(pic)}")` } : undefined}>
         <div className="cr-hero-in pad">
           <div className="cr-hero-top">
-            {!isPublic ? <a className="backlink" href="/reports" id="dBack" onClick={e => { stay(e); ctx.navigate("/reports"); }}><Svg src='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg>' />All reports</a> : null}
+            {!isPublic ? <a className="backlink" href="/jobs" id="dBack" onClick={e => { stay(e); ctx.navigate("/jobs"); }}><Svg src='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg>' />All inspections</a> : null}
           </div>
           <h1 id="dTitle">{missing ? "Report not found" : r ? title(r) : ""}</h1>
           <p className="cr-sub" id="dSub">{missing && isPublic ? <>{"This link isn't valid or was withdrawn. "}<a href="/find-my-report" onClick={stay}>Lost your link? Get it again</a>.</> : r ? [v.trim, v.engine, v.transmission, v.drivetrain, v.fuel].filter(Boolean).join(" · ") : ""}</p>

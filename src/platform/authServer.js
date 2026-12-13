@@ -79,6 +79,46 @@ export function createAuth(state, actorId = state.meId){
       const rows = state.rows.map(r => r.org_id === oid && r.org ? {...r, org: {...r.org, name}} : r);
       return {state: withState({orgs, rows}), out: {org: orgs.find(o => o.id === oid)}};
     },
+    // PATCH /orgs/{id}/profile: Owner or Admin updates Company Profile & billing address
+    updateProfile(oid, body = {}){
+      const [org] = orgAndRole(oid, true);
+      const name = String(body.companyName ?? org.name ?? "").trim().slice(0, 80);
+      if (!name) throw new ApiError("Company name is required");
+      const companyPhone = String(body.companyPhone ?? "").trim().slice(0, 40);
+      const primaryContactName = String(body.primaryContactName ?? "").trim().slice(0, 120);
+      const primaryContactPhone = String(body.primaryContactPhone ?? "").trim().slice(0, 40);
+      const contactEmail = normalizeEmail(body.contactEmail);
+      if (contactEmail && !contactEmail.includes("@")) throw new ApiError("Enter a valid contact email address");
+      const companyAddress = String(body.companyAddress ?? "").trim().slice(0, 240);
+      const billingSameAsCompany = body.billingSameAsCompany !== false;
+      const billingAddress = billingSameAsCompany ? companyAddress : String(body.billingAddress ?? "").trim().slice(0, 240);
+      const profile = {companyPhone, primaryContactName, primaryContactPhone, contactEmail, companyAddress, billingSameAsCompany, billingAddress};
+      const orgs = state.orgs.map(o => o.id === oid ? {...o, name, profile} : o);
+      const rows = state.rows.map(r => r.org_id === oid && r.org ? {...r, org: {...r.org, name}} : r);
+      return {state: withState({orgs, rows}), out: {org: orgs.find(o => o.id === oid)}};
+    },
+    // POST /orgs/{id}/members: Owner or Admin directly adds/invites a team member by email (User or Admin)
+    addMember(oid, emailIn, roleIn){
+      const [org, role] = orgAndRole(oid, true);
+      const newRole = (roleIn || "USER").toUpperCase();
+      if (!["ADMIN", "USER"].includes(newRole)) throw new ApiError("Role must be Admin or User");
+      if (!canManage(role, newRole)) throw new ApiError(`You cannot add a member with role ${newRole.toLowerCase()}`);
+      const addr = normalizeEmail(emailIn);
+      if (!addr || !addr.includes("@")) throw new ApiError("Enter a valid email address");
+      let existing = state.users.find(u => u.email === addr);
+      if (existing && membership(oid, existing.id)) throw new ApiError(`${addr} is already a member of ${org.name}`);
+      const ts = nowIso();
+      let users = state.users;
+      if (!existing) {
+        const local = addr.split("@")[0].replace(/[._-]+/g, " ").trim();
+        const displayName = local.replace(/\b([a-z])/g, c => c.toUpperCase()) || addr;
+        existing = {id: id12(), email: addr, name: displayName, phone: "", is_super: false, has_password: true, google_linked: false, created_at: ts, last_login_at: null};
+        users = [...state.users, existing];
+      }
+      const nextMembership = {org_id: oid, user_id: existing.id, role: newRole, joined_at: ts};
+      const memberships = [...state.memberships, nextMembership];
+      return {state: withState({users, memberships}), out: {member: {user: userOut(existing), role: newRole, joined_at: ts}}};
+    },
     // POST /orgs/{id}/invitations
     invite(oid, email, roleIn){
       const [org, role] = orgAndRole(oid, true);
@@ -119,7 +159,7 @@ export function createAuth(state, actorId = state.meId){
       const target = membership(oid, uid);
       if (!target) throw new ApiError("No such member");
       if (uid !== actorId && !canManage(role, target.role)) throw new ApiError("You cannot remove this member");
-      if (target.role === "OWNER" && owners(oid) <= 1) throw new ApiError("An organization needs at least one owner");
+      if (target.role === "OWNER") throw new ApiError("The workspace owner cannot be removed");
       return {state: withState({memberships: state.memberships.filter(m => m !== target)}), out: null};
     },
     // GET /supers
