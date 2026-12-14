@@ -1089,56 +1089,59 @@ export function OpsInspectors({ loaded, onOpenOrder = null }){
       </div>
 
       <div className="pad">
-        <div className="ops-toolbar">
-          <div className="ops-toolbar-top">
-            <div className="search ops-search">
-              <Icon name="search" size={14} />
-              <input
-                id="inspSearch"
-                type="search"
-                placeholder="Search inspector, company, city, ZIP, phone, or email"
-                autoComplete="off"
-                value={q}
-                onChange={e => { setQ(e.target.value); setPage(0); }}
-              />
-            </div>
-            {loaded && anyFilter ? (
-              <div className="active-filter-meta" role="status">
-                <span className="af-count">{`Showing ${list.length} of ${all.length}`}</span>
-                <button type="button" className="af-clear-btn" onClick={() => { setQ(""); setStatusFilter(""); setPage(0); }}>Clear filters</button>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="filters ops-toolbar-filters" id="inspStatusFilters" role="group" aria-label="Filter by inspector status">
+        <div className="ops-utoolbar">
+          <div className="utabs" id="inspStatusFilters" role="group" aria-label="Filter by inspector status">
             <button
               type="button"
               data-insp-filter=""
-              className={`fbtn fbtn-all${!statusFilter ? " on" : ""}`}
+              className={`utab${!statusFilter ? " on" : ""}`}
               aria-pressed={!statusFilter}
               disabled={!loaded}
               onClick={() => { setStatusFilter(""); setPage(0); }}
             >
               <span>All</span>
-              <span className="n">{loaded ? counts.all : ""}</span>
+              <span className="utab-n">{loaded ? counts.all : ""}</span>
             </button>
-            {statusPills.map(([k, lbl, pillCls, n]) => {
+            {statusPills.map(([k, lbl, , n]) => {
               const active = statusFilter === k;
               return (
                 <button
                   key={k}
                   type="button"
                   data-insp-filter={k}
-                  className={`fbtn fbtn-st ${pillCls}${active ? " on" : ""}`}
+                  className={`utab${active ? " on" : ""}`}
                   aria-pressed={active}
                   disabled={!loaded}
                   onClick={() => { setStatusFilter(cur => cur === k ? "" : k); setPage(0); }}
                 >
                   <span>{lbl}</span>
-                  <span className="n">{loaded ? n : ""}</span>
+                  <span className="utab-n">{loaded ? n : ""}</span>
                 </button>
               );
             })}
+          </div>
+
+          <div className="ops-utool-right">
+            <div className="search ops-search ops-search-compact">
+              <Icon name="search" size={14} />
+              <input
+                id="inspSearch"
+                type="search"
+                placeholder="Search inspector, city, ZIP, or email…"
+                autoComplete="off"
+                value={q}
+                onChange={e => { setQ(e.target.value); setPage(0); }}
+              />
+            </div>
+            {loaded && anyFilter ? (
+              <button
+                type="button"
+                className="utool-clear"
+                onClick={() => { setQ(""); setStatusFilter(""); setPage(0); }}
+              >
+                Clear
+              </button>
+            ) : null}
           </div>
         </div>
       </div>

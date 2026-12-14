@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Eye, ExternalLink, Link2, Check, Plus, RefreshCw, Upload, X, FileText, MapPin, Columns3 } from "lucide-react";
+import { Eye, ExternalLink, Link2, Check, Plus, RefreshCw, Upload, X, FileText, MapPin, Columns3, SlidersHorizontal } from "lucide-react";
 import { usePlatform } from "./PlatformStore.jsx";
 import { dupEmails } from "./derive.js";
 import {
@@ -357,7 +357,9 @@ export function Board({ loaded, onOpenPortal, onOpenReport, initialScope = "open
   const [syncedAt, setSyncedAt] = useState("Synced");
   const [visibleCols, setVisibleCols] = useState(readVisibleCols);
   const [colsMenuOpen, setColsMenuOpen] = useState(false);
+  const [filtersMenuOpen, setFiltersMenuOpen] = useState(false);
   const colsWrapRef = useRef(null);
+  const filtersWrapRef = useRef(null);
 
   useEffect(() => {
     if (!colsMenuOpen) return;
@@ -367,6 +369,20 @@ export function Board({ loaded, onOpenPortal, onOpenReport, initialScope = "open
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
   }, [colsMenuOpen]);
+
+  useEffect(() => {
+    if (!filtersMenuOpen) return;
+    const onDoc = e => { if (filtersWrapRef.current && !filtersWrapRef.current.contains(e.target)) setFiltersMenuOpen(false); };
+    const onKey = e => {
+      if (e.key === "Escape" && !e.closedASelect && !anySelectOpen()) {
+        setFiltersMenuOpen(false);
+        e.stopPropagation();
+      }
+    };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
+  }, [filtersMenuOpen]);
 
   const toggleCol = key => {
     if (LOCKED_COLS.has(key)) return;
@@ -426,9 +442,16 @@ export function Board({ loaded, onOpenPortal, onOpenReport, initialScope = "open
     () => [...new Set(scopePool.map(r => (r.form?.state || "").toUpperCase()).filter(Boolean))].sort(),
     [scopePool]
   );
-  const orderedOpts = opts("Ordered by: All", ORDERED_ORDER, orderedByLabel, jf.ordered);
-  const classOpts = opts("Class: All", CLASS_ORDER, c => VEHICLE_CLASSES.find(([k]) => k === c)?.[1] || c, jf.vclass);
-  const stateOpts = opts("State: All", stateValues, null, jf.state);
+  const orderedOpts = opts("All", ORDERED_ORDER, orderedByLabel, jf.ordered);
+  const classOpts = opts("All", CLASS_ORDER, c => VEHICLE_CLASSES.find(([k]) => k === c)?.[1] || c, jf.vclass);
+  const stateOpts = opts("All", stateValues, null, jf.state);
+  const vclassLabel = c => VEHICLE_CLASSES.find(([k]) => k === c)?.[1] || c;
+  const activeFilterChips = [
+    ...(jf.ordered ? [{ key: "ordered", label: `Ordered by: ${orderedByLabel(jf.ordered)}` }] : []),
+    ...(jf.vclass ? [{ key: "vclass", label: `Class: ${vclassLabel(jf.vclass)}` }] : []),
+    ...(jf.state ? [{ key: "state", label: `State: ${jf.state}` }] : []),
+  ];
+  const popoverFilterCount = activeFilterChips.length;
 
   const dups = useMemo(() => dupEmails(rows), [rows]);
   const ql = q.trim().toLowerCase();
@@ -485,6 +508,7 @@ export function Board({ loaded, onOpenPortal, onOpenReport, initialScope = "open
     setPage(0);
   };
   const setJ = (k, v) => { setJf(f => ({...f, [k]: v})); setPage(0); };
+  const resetPopoverFilters = () => { setJf({ordered: "", vclass: "", state: ""}); setPage(0); };
   const clearAll = () => { setJf({ordered: "", vclass: "", state: ""}); setSelectedStages([]); setQ(""); setPage(0); };
   const sortBy = k => {
     if (sortKey === k) setSortDir(d => -d);
@@ -582,23 +606,27 @@ export function Board({ loaded, onOpenPortal, onOpenReport, initialScope = "open
               </button>
             ))}
           </span>
+        </div>
+        <div className="ops-head-right">
+          <div className={`intake-inline${syncing ? " syncing" : ""}`} id="websiteSyncStatus">
+            <span className="intake-dot" aria-hidden="true" />
+            <span className="intake-txt">{syncedAt}</span>
+            <ActionTip label="Website intake synced">
+              <button
+                type="button"
+                className="intake-ref-btn"
+                id="websiteSyncBtn"
+                aria-label="Website intake synced — check for new website orders"
+                onClick={e => { e.currentTarget.blur(); triggerSync(); }}
+              >
+                <RefreshCw size={13} strokeWidth={2.1} className={syncing ? "spin-ico" : ""} />
+              </button>
+            </ActionTip>
+          </div>
           <span className="viewseg" id="viewSwitch" role="group" aria-label="View mode">
             <button type="button" id="viewList" className={onMap ? "" : "on"} aria-pressed={!onMap} onClick={() => pickView("list")}>List</button>
             <button type="button" id="viewMap" className={onMap ? "on" : ""} aria-pressed={onMap} onClick={() => pickView("map")}>Map</button>
           </span>
-        </div>
-        <div className="ops-head-right">
-          <button
-            type="button"
-            className={`intake-pill${syncing ? " syncing" : ""}`}
-            id="websiteSyncBtn"
-            onClick={triggerSync}
-            title="Check paid inspectd.com website orders"
-          >
-            <span className="intake-dot" aria-hidden="true" />
-            <span>Website intake: <b>{syncedAt}</b></span>
-            <RefreshCw size={12} strokeWidth={2.2} className={syncing ? "spin-ico" : ""} />
-          </button>
           <button
             type="button"
             className="btn primary ops-add-btn"
@@ -612,87 +640,44 @@ export function Board({ loaded, onOpenPortal, onOpenReport, initialScope = "open
       </div>
 
       <div className="pad">
-        <div className="ops-toolbar">
-          <div className="ops-toolbar-top">
-            <div className="search ops-search">
-              <Icon name="search" size={14} />
-              <input
-                type="search"
-                id="opsSearch"
-                ref={searchBox}
-                placeholder="Search ID, VIN, vehicle, client, city, or contact"
-                autoComplete="off"
-                value={q}
-                onChange={e => { setQ(e.target.value); setPage(0); }}
-              />
-            </div>
-            <div className="ops-dropdowns">
-              <CSelect className={`fsel${jf.ordered ? " on" : ""}`} label="Ordered by" options={orderedOpts} value={jf.ordered} onChange={v => setJ("ordered", v)} />
-              <CSelect className={`fsel${jf.vclass ? " on" : ""}`} label="Vehicle Class" options={classOpts} value={jf.vclass} onChange={v => setJ("vclass", v)} />
-              <CSelect className={`fsel${jf.state ? " on" : ""}`} label="State" options={stateOpts} value={jf.state} onChange={v => setJ("state", v)} />
-              {!onMap ? (
-                <div className="ops-cols-wrap" ref={colsWrapRef}>
-                  <button
-                    type="button"
-                    id="opsColumnsBtn"
-                    className={`btn sm ops-cols-btn${hiddenColsCount > 0 ? " has-hidden" : ""}`}
-                    aria-haspopup="menu"
-                    aria-expanded={colsMenuOpen ? "true" : "false"}
-                    onClick={() => setColsMenuOpen(o => !o)}
-                  >
-                    <Columns3 size={14} strokeWidth={2} />
-                    <span>Columns</span>
-                    {hiddenColsCount > 0 ? <em className="ops-cols-badge">{`${activeCols.length}/${COLS.length}`}</em> : null}
-                  </button>
-                  {colsMenuOpen ? (
-                    <div className="ops-cols-pop" id="opsColumnsMenu" role="menu">
-                      <div className="ops-cols-head">
-                        <b>Show columns</b>
-                        <button type="button" className="linkbtn ops-cols-reset" id="opsColsReset" onClick={resetCols}>Reset default</button>
-                      </div>
-                      <div className="ops-cols-list">
-                        {COLS.map(([k, lbl]) => {
-                          const locked = LOCKED_COLS.has(k);
-                          const checked = showCol(k);
-                          return (
-                            <label key={k} className={`ops-col-opt${locked ? " locked" : ""}`}>
-                              <input
-                                type="checkbox"
-                                data-col-toggle={k}
-                                checked={checked}
-                                disabled={locked}
-                                onChange={() => toggleCol(k)}
-                              />
-                              <span>{lbl}</span>
-                              {locked ? <small>Locked</small> : null}
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-            {loaded && anyFilter ? (
-              <div className="active-filter-meta" id="boardCount" role="status">
-                <span className="af-count">{`Showing ${list.length} of ${scopePool.length}`}</span>
-                <button type="button" className="af-clear-btn" id="opsClearFilters" onClick={clearAll}>Clear filters</button>
-              </div>
+        <div className="ops-row2">
+          <div className={`search ops-search ops-search-pill${q ? " has-val" : ""}`}>
+            <Icon name="search" size={14} />
+            <input
+              type="search"
+              id="opsSearch"
+              ref={searchBox}
+              placeholder="Search VIN, ID, vehicle, client…"
+              autoComplete="off"
+              value={q}
+              onChange={e => { setQ(e.target.value); setPage(0); }}
+            />
+            {q ? (
+              <button
+                type="button"
+                className="ops-search-clear"
+                id="opsSearchClear"
+                aria-label="Clear search"
+                onClick={() => { setQ(""); setPage(0); searchBox.current?.focus(); }}
+              >
+                <X size={13} strokeWidth={2.4} />
+              </button>
             ) : null}
           </div>
 
-          <div className="filters ops-toolbar-filters" id="statusChips" role="group" aria-label="Filter by status">
+          <span className="ops-row2-div" aria-hidden="true" />
+
+          <div className="ops-stage-pills" id="statusChips" role="group" aria-label="Filter by status">
             <button
               type="button"
-              className={`fbtn fbtn-all${activeStagesCount === 0 ? " on" : ""}`}
+              className={`sp-pill sp-all${activeStagesCount === 0 ? " on" : ""}`}
               data-status="all"
               aria-pressed={activeStagesCount === 0}
               disabled={!loaded}
               onClick={() => toggleStage("")}
             >
               <span>All</span>
-              <span className="n">{loaded ? counts.all || 0 : ""}</span>
+              <span className="sp-n">{loaded ? counts.all || 0 : ""}</span>
             </button>
             {visibleStages.map(st => {
               const [pillCls, label] = STATUS[st] || ["st-canceled", st];
@@ -701,19 +686,131 @@ export function Board({ loaded, onOpenPortal, onOpenReport, initialScope = "open
                 <button
                   key={st}
                   type="button"
-                  className={`fbtn fbtn-st ${pillCls}${active ? " on" : ""}`}
+                  className={`sp-pill sp-st ${pillCls}${active ? " on" : ""}`}
                   data-status={st}
                   aria-pressed={active}
                   disabled={!loaded}
                   onClick={() => toggleStage(st)}
                 >
                   <span>{label}</span>
-                  <span className="n">{loaded ? counts[st] || 0 : ""}</span>
+                  <span className="sp-n">{loaded ? counts[st] || 0 : ""}</span>
                 </button>
               );
             })}
           </div>
+
+          <div className="ops-row2-right">
+            <div className="ops-flt-wrap" ref={filtersWrapRef}>
+              <button
+                type="button"
+                id="opsFiltersBtn"
+                className={`btn sm ops-pill-btn${popoverFilterCount > 0 ? " has-active" : ""}`}
+                aria-haspopup="dialog"
+                aria-expanded={filtersMenuOpen ? "true" : "false"}
+                onClick={() => { setFiltersMenuOpen(o => !o); setColsMenuOpen(false); }}
+              >
+                <SlidersHorizontal size={14} strokeWidth={2} />
+                <span>Filters</span>
+                {popoverFilterCount > 0 ? <span className="ops-flt-num" id="opsFiltersCount">{popoverFilterCount}</span> : null}
+              </button>
+              {filtersMenuOpen ? (
+                <div className="ops-flt-pop" id="opsFiltersMenu" role="dialog" aria-label="Filter orders">
+                  <div className="ops-cols-head">
+                    <b>Filter orders</b>
+                    <button
+                      type="button"
+                      className={`ops-flt-reset${popoverFilterCount > 0 ? " is-active" : ""}`}
+                      id="opsFiltersReset"
+                      disabled={popoverFilterCount === 0}
+                      onClick={resetPopoverFilters}
+                    >
+                      Reset filters
+                    </button>
+                  </div>
+                  <div className="ops-flt-fields">
+                    <div className="ops-flt-field">
+                      <span>Ordered by</span>
+                      <CSelect id="fltOrderedBy" className={`fsel${jf.ordered ? " on" : ""}`} label="Ordered by" options={orderedOpts} value={jf.ordered} onChange={v => setJ("ordered", v)} />
+                    </div>
+                    <div className="ops-flt-field">
+                      <span>Class</span>
+                      <CSelect id="fltVclass" className={`fsel${jf.vclass ? " on" : ""}`} label="Vehicle Class" options={classOpts} value={jf.vclass} onChange={v => setJ("vclass", v)} />
+                    </div>
+                    <div className="ops-flt-field">
+                      <span>State</span>
+                      <CSelect id="fltState" className={`fsel${jf.state ? " on" : ""}`} label="State" options={stateOpts} value={jf.state} onChange={v => setJ("state", v)} />
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {!onMap ? (
+              <div className="ops-cols-wrap" ref={colsWrapRef}>
+                <button
+                  type="button"
+                  id="opsColumnsBtn"
+                  className={`btn sm ops-pill-btn${hiddenColsCount > 0 ? " has-active" : ""}`}
+                  aria-haspopup="menu"
+                  aria-expanded={colsMenuOpen ? "true" : "false"}
+                  onClick={() => { setColsMenuOpen(o => !o); setFiltersMenuOpen(false); }}
+                >
+                  <Columns3 size={14} strokeWidth={2} />
+                  <span>Columns</span>
+                  {hiddenColsCount > 0 ? <em className="ops-cols-badge">{`${activeCols.length}/${COLS.length}`}</em> : null}
+                </button>
+                {colsMenuOpen ? (
+                  <div className="ops-cols-pop" id="opsColumnsMenu" role="menu">
+                    <div className="ops-cols-head">
+                      <b>Show columns</b>
+                      <button type="button" className="linkbtn ops-cols-reset" id="opsColsReset" onClick={resetCols}>Reset default</button>
+                    </div>
+                    <div className="ops-cols-list">
+                      {COLS.map(([k, lbl]) => {
+                        const locked = LOCKED_COLS.has(k);
+                        const checked = showCol(k);
+                        return (
+                          <label key={k} className={`ops-col-opt${locked ? " locked" : ""}`}>
+                            <input
+                              type="checkbox"
+                              data-col-toggle={k}
+                              checked={checked}
+                              disabled={locked}
+                              onChange={() => toggleCol(k)}
+                            />
+                            <span>{lbl}</span>
+                            {locked ? <small>Locked</small> : null}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
+
+        {activeFilterChips.length > 0 ? (
+          <div className="ops-active-chips" id="activeFilterChips" role="status" aria-label="Active filters">
+            {activeFilterChips.map(ch => (
+              <span key={ch.key} className="ops-fchip" data-filter-chip={ch.key}>
+                <span>{ch.label}</span>
+                <button
+                  type="button"
+                  className="ops-fchip-x"
+                  aria-label={`Remove ${ch.label}`}
+                  onClick={() => setJ(ch.key, "")}
+                >
+                  <X size={12} strokeWidth={2.4} />
+                </button>
+              </span>
+            ))}
+            <button type="button" className="ops-fchips-clear" id="opsClearFilters" onClick={resetPopoverFilters}>
+              Clear all
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {onMap ? (

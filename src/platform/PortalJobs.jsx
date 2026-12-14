@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Car, ClipboardCheck, MapPin, User, Eye, ExternalLink, Link2, Check } from "lucide-react";
+import { Car, ClipboardCheck, MapPin, User, Eye, ExternalLink, Link2, Check, X } from "lucide-react";
 import { usePlatform } from "./PlatformStore.jsx";
 import { CSelect, ClassTag, PageDock } from "./ui.jsx";
 import {
@@ -370,6 +370,7 @@ export function Jobs({ ctx }){
   const showPricing = canViewPricing(me.role);
 
   const [raw, setRaw] = useState("");
+  const searchInputRef = useRef(null);
   const [selectedStages, setSelectedStages] = useState([]);
   const [sortKey, setSortKey] = useState("created_at");
   const [sortDir, setSortDir] = useState(-1);
@@ -594,32 +595,46 @@ export function Jobs({ ctx }){
       <div className="greet">
         <div className="gt"><h1>Inspections</h1></div>
       </div>
-      <div className="insp-toolbar">
-        <div className="insp-toolbar-top">
-          <div className="search">
-            <Svg src={I.search} />
-            <input id="jq" placeholder="Search reference, VIN, vehicle, city or contact" autoComplete="off" aria-label="Search inspections"
-              value={raw} onChange={e => { setRaw(e.target.value); setPage(0); }} />
-          </div>
-          {list && hasFilters ? (
-            <div className="active-filter-meta" id="activeFilterMeta" role="status">
-              <span className="af-count">{`Showing ${shown.length} of ${jobs.length}`}</span>
-              <button type="button" className="af-clear-btn" id="clearActiveFilters" onClick={clearFilters}>Clear filters</button>
-            </div>
+      <div className="insp-row2">
+        <div className={`search insp-search-pill${raw ? " has-val" : ""}`}>
+          <Svg src={I.search} />
+          <input
+            ref={searchInputRef}
+            id="jq"
+            type="search"
+            placeholder="Search VIN, ID, vehicle, or city…"
+            autoComplete="off"
+            aria-label="Search inspections"
+            value={raw}
+            onChange={e => { setRaw(e.target.value); setPage(0); }}
+          />
+          {raw ? (
+            <button
+              type="button"
+              className="insp-search-clear"
+              id="jqClear"
+              aria-label="Clear search"
+              onClick={() => { setRaw(""); setPage(0); searchInputRef.current?.focus(); }}
+            >
+              <X size={13} strokeWidth={2.4} />
+            </button>
           ) : null}
         </div>
-        <div className="filters insp-toolbar-filters" id="jf" role="group" aria-label="Filter by status">
+
+        <span className="insp-row2-div" aria-hidden="true" />
+
+        <div className="insp-stage-pills" id="jf" role="group" aria-label="Filter by status">
           {list && jobs.length ? (
             <>
               <button
                 type="button"
-                className={`fbtn fbtn-all ${selectedStages.length === 0 ? "on" : ""}`}
+                className={`sp-pill sp-all${selectedStages.length === 0 ? " on" : ""}`}
                 data-s=""
                 aria-pressed={selectedStages.length === 0}
                 onClick={() => toggleStage("")}
               >
                 <span>All</span>
-                <span className="n">{jobs.length}</span>
+                <span className="sp-n">{jobs.length}</span>
               </button>
               {list.stages.map(s => {
                 const active = selectedStages.includes(s);
@@ -628,13 +643,13 @@ export function Jobs({ ctx }){
                   <button
                     key={s}
                     type="button"
-                    className={`fbtn fbtn-st ${st.pill} ${active ? "on" : ""}`}
+                    className={`sp-pill sp-st ${st.pill}${active ? " on" : ""}`}
                     data-s={s}
                     aria-pressed={active}
                     onClick={() => toggleStage(s)}
                   >
                     <span>{st.label}</span>
-                    <span className="n">{counts[s] || 0}</span>
+                    <span className="sp-n">{counts[s] || 0}</span>
                   </button>
                 );
               })}
