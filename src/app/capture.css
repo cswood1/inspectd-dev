@@ -18,6 +18,28 @@
   height: 100%;
 }
 
+@font-face {
+  font-family: "Pier Sans";
+  src: url("../platform/assets/fonts/PierSans-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pier Sans";
+  src: url("../platform/assets/fonts/PierSansMedium.otf") format("opentype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pier Sans";
+  src: url("../platform/assets/fonts/PierSans-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 .cap-phone {
   --navy: #0b2a5b;
   --deep: #041635;
@@ -35,7 +57,7 @@
   --faint: #94a3b8;
   --line: #e2e8f0;
   --soft: #f1f5f9;
-  --head: "Inter", system-ui, sans-serif;
+  --head: "Pier Sans", Inter, system-ui, sans-serif;
   --body: "Inter", system-ui, -apple-system, sans-serif;
   width: 390px;
   height: 844px;
@@ -339,19 +361,33 @@
   padding: 0 13px 0 11px;
   box-shadow: 0 4px 14px rgba(11, 42, 91, 0.12);
 }
-.si .n {
-  width: 28px;
-  height: 28px;
+.cap-phone .si .n {
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #fff;
-  border: 2px solid #cbd5e1;
-  color: transparent;
+  background: var(--soft);
+  border: 0;
+  color: var(--muted);
   flex: none;
-  font-size: 15px;
+  font: 700 14px var(--head);
 }
-.si.done .n { background: var(--ok); border-color: var(--ok); color: #fff; }
+.cap-phone .si.cur .n { background: var(--navy); color: #fff; }
+.cap-phone .si.done .n { background: #e3f7ef; color: var(--ok); }
+.cap-phone .si.lock { opacity: 0.46; }
+.cap-phone .si .hint-tag {
+  margin-left: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cobalt);
+  background: #eaf1ff;
+  border-radius: 6px;
+  padding: 2px 6px;
+  vertical-align: 1px;
+}
 .si .nm { flex: 1; min-width: 0; }
 .si .nm b {
   display: block;
@@ -504,7 +540,7 @@
   overflow: hidden;
   background: #1c2431;
 }
-.vf .scene, .vf .ov { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.vf .scene, .vf .ov { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
 .ov { pointer-events: none; }
 .ov .halo { stroke: rgba(0, 0, 0, 0.3); stroke-width: 4.5; fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .ov .ln { stroke: rgba(255, 255, 255, 0.82); stroke-width: 1.8; fill: none; stroke-linejoin: round; stroke-linecap: round; }

@@ -5,12 +5,13 @@ import {
   ID_SHOTS,
   INSPECTION_WEIGHT,
   JOB,
-  OPEN_SHOTS,
   SECTION1_TOTAL,
   SECTIONS,
   WHEEL_SHOTS,
   groupOf,
   issueLine,
+  photoUrl,
+  sectionGate,
   silhouette,
 } from "./model.js";
 import {
@@ -59,7 +60,7 @@ function HomeInd() {
 }
 
 function ListingArt() {
-  const d = silhouette("closed", "-90");
+  const d = silhouette("-90");
   return (
     <svg className="listing-art" viewBox="0 160 390 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
@@ -154,7 +155,7 @@ function IdScene() {
 
 function Overlay({ shot }) {
   if (shot.kind === "car") {
-    const d = silhouette(shot.set, shot.angle);
+    const d = silhouette(shot.angle);
     return (
       <svg className="ov" viewBox="0 0 390 520" preserveAspectRatio="none">
         <path className="halo" d={d} />
@@ -195,15 +196,11 @@ function Wave() {
   );
 }
 
-function countOf(ids, done) {
-  return ids.reduce((n, id) => n + (done.has(id) ? 1 : 0), 0);
-}
-
 export default function CaptureApp() {
   const { narrow, scale } = usePhoneFrame();
   const [screen, setScreen] = useState("details");
   const [stubId, setStubId] = useState(null);
-  const [door, setDoor] = useState("closed");
+  const section2Done = false;
   const [active, setActive] = useState(null);
   const [done, setDone] = useState(() => new Set());
   const [issues, setIssues] = useState([]);
@@ -221,18 +218,13 @@ export default function CaptureApp() {
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
-  const openShots = door === "open" ? OPEN_SHOTS : CLOSED_SHOTS;
   const captured = done.size;
   const overall = Math.min(100, (captured / INSPECTION_WEIGHT) * 100);
   const sectionPct = Math.min(100, (captured / SECTION1_TOTAL) * 100);
-  const n360 = countOf([...CLOSED_SHOTS, ...OPEN_SHOTS].map((shot) => shot.id), done);
-  const nWheels = countOf(WHEEL_SHOTS.map((shot) => shot.id), done);
-  const nId = countOf(ID_SHOTS.map((shot) => shot.id), done);
-  const sectionDone = captured >= SECTION1_TOTAL;
+  const section1Done = captured >= SECTION1_TOTAL;
   const started = captured > 0 || issues.length > 0;
 
   const openCamera = (shot) => {
-    if (shot.set) setDoor(shot.set);
     setActive(shot);
     setScreen("camera");
   };
@@ -244,7 +236,7 @@ export default function CaptureApp() {
     const group = groupOf(shot);
     const index = group.findIndex((item) => item.id === shot.id);
     const upcoming = group.slice(index + 1).find((item) => !nextDone.has(item.id));
-    if (shot.id === "id-vin") showToast(`VIN matches the job · ${JOB.vin}`);
+    if (shot.id === "id-vin") showToast("VIN plate captured");
     if (upcoming) {
       setActive(upcoming);
       return;
@@ -284,15 +276,8 @@ export default function CaptureApp() {
     showToast("Issue logged");
   };
 
-  const switchDoor = (next) => {
-    setDoor(next);
-    if (active?.kind === "car") {
-      const group = next === "open" ? OPEN_SHOTS : CLOSED_SHOTS;
-      setActive(group[active.index]);
-    }
-  };
-
   const stub = SECTIONS.find((section) => section.id === stubId);
+  const gateOf = (section) => sectionGate(section, { section1Done, section2Done });
 
   return (
     <div className={"cap-stage" + (narrow ? " is-narrow" : "")}>
@@ -307,9 +292,19 @@ export default function CaptureApp() {
           {screen === "sections" && (
             <SectionList
               overall={overall}
-              sectionDone={sectionDone}
+              section1Done={section1Done}
+              gateOf={gateOf}
               onBack={() => setScreen("details")}
               onOpen={(section) => {
+                const gate = gateOf(section);
+                if (gate === "wait-1") {
+                  showToast("Finish Vehicle ID and 360 capture first");
+                  return;
+                }
+                if (gate === "wait-2") {
+                  showToast("Cold start and functions is next");
+                  return;
+                }
                 if (section.id === "id360") setScreen("section");
                 else {
                   setStubId(section.id);
@@ -320,14 +315,9 @@ export default function CaptureApp() {
           )}
           {screen === "section" && (
             <SectionOne
-              door={door}
-              onDoor={setDoor}
-              shots={openShots}
+              shots={CLOSED_SHOTS}
               done={done}
               issues={issues}
-              n360={n360}
-              nWheels={nWheels}
-              nId={nId}
               sectionPct={sectionPct}
               onBack={() => setScreen("sections")}
               onOpen={openCamera}
@@ -336,9 +326,7 @@ export default function CaptureApp() {
           {screen === "camera" && active && (
             <Camera
               shot={active}
-              door={door}
               done={done}
-              onDoor={switchDoor}
               onBack={() => setScreen("section")}
               onCapture={capture}
               onHoldSave={(text) => logIssue(active, text)}
@@ -392,10 +380,12 @@ function Details({ started, onStart }) {
             <h3>{JOB.name}</h3>
             <div className="m">{JOB.trim}</div>
             <dl className="kv">
+              <dt>Color</dt>
+              <dd>{JOB.color}</dd>
+              <dt>Mileage</dt>
+              <dd>{JOB.miles}</dd>
               <dt>VIN</dt>
-              <dd className="mono">
-                {JOB.vin} <span className="tag gray">Sample</span>
-              </dd>
+              <dd className="mono">{JOB.vin}</dd>
               <dt>When</dt>
               <dd>{JOB.when}</dd>
               <dt>Where</dt>
@@ -415,27 +405,19 @@ function Details({ started, onStart }) {
               From the client
             </div>
             <ul>
-              <li>Check the rocker panels and frame for rust.</li>
-              <li>Confirm four-wheel drive engages.</li>
+              <li>Pre-purchase inspection for Clairvo.</li>
+              <li>Mileage on the order is {JOB.miles}.</li>
             </ul>
           </div>
           <div className="fg">
             <div className="gl w">
               <i />
-              Watch for on this model <span className="tag gray">Sample</span>
+              This vehicle
             </div>
             <ul>
-              <li>3.0L V6: look for coolant and oil leaks near the heads.</li>
-              <li>Frame and rear crossmember rust.</li>
-              <li>Timing belt: ask for service records.</li>
+              <li>Dark Gray Metallic Crosstrek, gray interior.</li>
+              <li>All-wheel drive. Listen for how it pulls away.</li>
             </ul>
-          </div>
-          <div className="fg">
-            <div className="gl r">
-              <i />
-              Open recalls
-            </div>
-            <div className="rc">1 open recall listed for this VIN (sample). For reference only.</div>
           </div>
         </div>
       </div>
@@ -450,7 +432,7 @@ function Details({ started, onStart }) {
   );
 }
 
-function SectionList({ overall, sectionDone, onBack, onOpen }) {
+function SectionList({ overall, section1Done, gateOf, onBack, onOpen }) {
   return (
     <section className="scr" data-screen="sections">
       <StatusBar />
@@ -471,18 +453,23 @@ function SectionList({ overall, sectionDone, onBack, onOpen }) {
       <div className="scroll">
         <div className="sl">
           {SECTIONS.map((section) => {
-            const current = section.id === "id360" && !sectionDone;
-            const complete = section.id === "id360" && sectionDone;
+            const gate = gateOf(section);
+            const current = section.id === "id360" ? !section1Done : gate === "open" && section.id === "cold" && section1Done;
+            const complete = section.id === "id360" && section1Done;
+            const locked = gate !== "open";
             return (
               <button
                 key={section.id}
                 type="button"
-                className={"si" + (current ? " cur" : "") + (complete ? " done" : "")}
+                className={"si" + (current ? " cur" : "") + (complete ? " done" : "") + (locked ? " lock" : "")}
                 onClick={() => onOpen(section)}
               >
-                <span className="n">{complete ? <IconCheck /> : ""}</span>
+                <span className="n">{complete ? <IconCheck /> : section.n}</span>
                 <span className="nm">
-                  <b>{section.name}</b>
+                  <b>
+                    {section.name}
+                    {section.suggestLast && !locked ? <span className="hint-tag">Suggested last</span> : null}
+                  </b>
                 </span>
                 <span className="rt">
                   <IconChevron />
@@ -497,7 +484,7 @@ function SectionList({ overall, sectionDone, onBack, onOpen }) {
   );
 }
 
-function SectionOne({ door, onDoor, shots, done, issues, n360, nWheels, nId, sectionPct, onBack, onOpen }) {
+function SectionOne({ shots, done, issues, sectionPct, onBack, onOpen }) {
   const flagged = useMemo(() => new Set(issues.map((issue) => issue.shotId)), [issues]);
   return (
     <section className="scr" data-screen="section">
@@ -519,18 +506,25 @@ function SectionOne({ door, onDoor, shots, done, issues, n360, nWheels, nId, sec
       <div className="scroll">
         <div className="card grp">
           <div className="gh">
-            <b>360 exterior capture</b>
-            <span className={n360 === 24 ? "ok" : ""} data-count="360">
-              {n360} / 24
-            </span>
+            <b>Vehicle ID</b>
           </div>
-          <div className="seg2" role="group" aria-label="Door position">
-            <button type="button" className={door === "closed" ? "on" : ""} onClick={() => onDoor("closed")}>
-              Doors closed
-            </button>
-            <button type="button" className={door === "open" ? "on" : ""} onClick={() => onDoor("open")}>
-              Doors open
-            </button>
+          <div className="named-grid w3">
+            {ID_SHOTS.map((shot) => (
+              <button
+                key={shot.id}
+                type="button"
+                className={"named" + (done.has(shot.id) ? " d" : "") + (flagged.has(shot.id) ? " issue" : "")}
+                onClick={() => onOpen(shot)}
+              >
+                {shot.label}
+                {shot.id === "id-vin" && done.has(shot.id) && <small>VIN plate captured</small>}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="card grp">
+          <div className="gh">
+            <b>360 · doors closed</b>
           </div>
           <div className="ang-grid">
             {shots.map((shot) => (
@@ -549,9 +543,6 @@ function SectionOne({ door, onDoor, shots, done, issues, n360, nWheels, nId, sec
         <div className="card grp">
           <div className="gh">
             <b>Wheels and tires</b>
-            <span className={nWheels === 4 ? "ok" : ""} data-count="wheels">
-              {nWheels} / 4
-            </span>
           </div>
           <div className="named-grid w4">
             {WHEEL_SHOTS.map((shot) => (
@@ -562,27 +553,6 @@ function SectionOne({ door, onDoor, shots, done, issues, n360, nWheels, nId, sec
                 onClick={() => onOpen(shot)}
               >
                 {shot.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="card grp">
-          <div className="gh">
-            <b>Vehicle ID</b>
-            <span className={nId === 3 ? "ok" : ""} data-count="id">
-              {nId} / 3
-            </span>
-          </div>
-          <div className="named-grid w3">
-            {ID_SHOTS.map((shot) => (
-              <button
-                key={shot.id}
-                type="button"
-                className={"named" + (done.has(shot.id) ? " d" : "") + (flagged.has(shot.id) ? " issue" : "")}
-                onClick={() => onOpen(shot)}
-              >
-                {shot.label}
-                {shot.id === "id-vin" && done.has(shot.id) && <small>VIN matches the job</small>}
               </button>
             ))}
           </div>
@@ -610,7 +580,7 @@ function SectionOne({ door, onDoor, shots, done, issues, n360, nWheels, nId, sec
   );
 }
 
-function Camera({ shot, door, done, onDoor, onBack, onCapture, onHoldSave, onClickOpen, listening, setListening }) {
+function Camera({ shot, done, onBack, onCapture, onHoldSave, onClickOpen, listening, setListening }) {
   const [flash, setFlash] = useState(false);
   const lock = useRef(false);
   const hold = useRef({ on: false, started: 0, timer: 0, text: "" });
@@ -674,25 +644,21 @@ function Camera({ shot, door, done, onDoor, onBack, onCapture, onHoldSave, onCli
           {index + 1} of {group.length}
         </span>
       </div>
-      {shot.kind === "car" && (
-        <div className="seg2" role="group" aria-label="Door position">
-          <button type="button" className={door === "closed" ? "on" : ""} onClick={() => onDoor("closed")}>
-            Doors closed
-          </button>
-          <button type="button" className={door === "open" ? "on" : ""} onClick={() => onDoor("open")}>
-            Doors open
-          </button>
-        </div>
-      )}
       <div className="segs" aria-hidden="true">
         {group.map((item, dot) => (
           <i key={item.id} className={done.has(item.id) ? "d" : dot === index ? "c" : ""} />
         ))}
       </div>
       <div className="vf">
-        {shot.kind === "car" && <LotScene />}
-        {shot.kind === "wheel" && <WheelScene />}
-        {shot.kind === "id" && <IdScene />}
+        {photoUrl(shot.id) ? (
+          <img className="scene" src={photoUrl(shot.id)} alt="" />
+        ) : (
+          <>
+            {shot.kind === "car" && <LotScene />}
+            {shot.kind === "wheel" && <WheelScene />}
+            {shot.kind === "id" && <IdScene />}
+          </>
+        )}
         <Overlay shot={shot} />
         <div className="hint">
           <IconTarget />
@@ -745,7 +711,7 @@ function Camera({ shot, door, done, onDoor, onBack, onCapture, onHoldSave, onCli
 }
 
 function MiniShot({ shot }) {
-  const d = shot.kind === "car" ? silhouette(shot.set, shot.angle) : "";
+  const d = shot.kind === "car" ? silhouette(shot.angle) : "";
   return (
     <svg className="mini" viewBox="0 0 390 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <rect width="390" height="520" fill="#3a4452" />
