@@ -15,14 +15,14 @@ import CaptureApp from "./app/CaptureApp.jsx";
 import { navigate } from "./router.jsx";
 import { matchSurface, normalizePath, pathForView } from "./surfaceRoutes.js";
 import { SurfaceSwitcher } from "./SurfaceSwitcher.jsx";
+import { DesktopChrome } from "./DesktopChrome.jsx";
 
 /* ---- home ------------------------------------------------------- */
 
 function Homepage({ onGo }) {
   const links = [
     { label: "App", view: "capture-app" },
-    { label: "Client portal", view: "platform-portal" },
-    { label: "Operations", view: "platform-ops" },
+    { label: "Platform", view: "platform-ops" },
     { label: "Embedded", view: "search" },
   ];
   return (
@@ -30,13 +30,12 @@ function Homepage({ onGo }) {
       <div className="flex flex-col items-center">
         <img src="/inspectd-symbol.png" alt="" className="h-24 w-24" />
         <div className="mt-4 text-4xl font-bold tracking-tight text-white">Inspectd</div>
-        <div className="mt-14 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-14 flex flex-wrap items-center justify-center gap-10">
           {links.map((l) => (
             <button
               key={l.view}
-              type="button"
               onClick={() => onGo(l.view)}
-              className="inline-flex min-h-11 items-center px-3 text-base font-medium tracking-wide text-slate-300 transition hover:text-white touch-manipulation"
+              className="text-sm font-medium tracking-wide text-slate-500 transition hover:text-white"
             >
               {l.label}
             </button>
@@ -112,6 +111,7 @@ export default function App({ initialView } = {}) {
       className="fixed inset-x-0 top-0 flex flex-col overflow-hidden bg-slate-300"
       style={{ height: "100dvh" }}
     >
+      <DesktopChrome view={view} onSelect={go} />
       <SurfaceSwitcher activeView={view} onSelect={go} />
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
