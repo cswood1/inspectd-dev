@@ -11,7 +11,7 @@ export const PROJ = geoAlbersUsa().scale(1300).translate([487.5, 305]);
 export const PLANE = [975, 610];
 /** Zoom levels (1 is the whole country). Below `region` the map is hexes only. From `region` to `pins` jobs are clusters. From `pins` each job is a pin. `mid` is where a clicked market lands. */
 export const ZOOM = {min: 1, max: 32, region: 2.4, mid: 4.8, pins: 8, layers: 4, roads: 4, counties: 6, cities: 6, states: 3, metrosFrom: 2.5};
-export const URGENCY = ["new", "dispatching", "claimed"];   // a cluster takes its most urgent status's color
+export const URGENCY = ["new", "dispatching", "claimed", "prism_processing"];   // a cluster takes its most urgent status's color
 export const CLUSTER_PX = 36, FAN_PX = 14, MAX_FAN = 16;
 export const METROS = [["Denver", 39.7392, -104.9903], ["Dallas", 32.7767, -96.797], ["Atlanta", 33.749, -84.388], ["Nashville", 36.1627, -86.7816], ["Salt Lake City", 40.7608, -111.891]]
   .map(([name, lat, lon]) => { const [x, y] = PROJ([lon, lat]); return {name, x, y}; });
@@ -116,7 +116,7 @@ export const HEX_DRAW = HEX_SIZE * 0.8;
 export const HEX_TILE = 150;
 /** Distance bands on the plane, inner to outer: cobalt, royal, cerulean. Beyond the last band the cell stays seafoam. */
 export const HEX_BANDS = [8, 14, 21];
-export const HEX_BUCKETS = 6;
+export const HEX_BUCKETS = 7;
 export const HEX_RAMP_AT = [0, 0.16, 0.33, 0.5, 0.66, 0.82, 1];
 export const HEX_RAMP_HEX = ["#68C3B2", "#58B8A8", "#3A9BBE", "#2E7CC6", "#0B63F6", "#1B56B5", "#0B2A5B"];
 const HEX_COS = [0, 1, 2, 3, 4, 5].map(i => Math.cos(-Math.PI / 2 + (Math.PI / 3) * i));
@@ -430,20 +430,28 @@ function growPocket(seed, count, free, neigh){
 }
 
 function accentPlan(nHex, jobs){
-  let amberJobs = 0, navyJobs = 0;
-  for (const j of jobs) { if (j.status === "dispatching") amberJobs++; else if (j.status === "claimed") navyJobs++; }
-  if (!amberJobs && !navyJobs) return {amber: 0, navy: 0};
-  if (jobs.length <= 1) return {amber: amberJobs ? 1 : 0, navy: navyJobs ? 1 : 0};
-  const cap = Math.max(1, Math.round(nHex * 0.22));
-  let total = Math.min(cap, Math.max(Math.ceil(nHex * 0.16), (amberJobs ? 2 : 0) + (navyJobs ? 2 : 0)));
-  let amber = 0, navy = 0;
-  if (amberJobs && navyJobs) {
-    amber = Math.max(1, Math.round(total * amberJobs / (amberJobs + navyJobs)));
-    navy = Math.max(1, total - amber);
-    while (amber + navy > cap) { if (amber >= navy && amber > 1) amber--; else if (navy > 1) navy--; else break; }
-  } else if (amberJobs) amber = total;
-  else navy = total;
-  return {amber, navy};
+  let dispJobs = 0, inspJobs = 0, prismJobs = 0;
+  for (const j of jobs) {
+    if (j.status === "dispatching") dispJobs++;
+    else if (j.status === "claimed") inspJobs++;
+    else if (j.status === "prism_processing") prismJobs++;
+  }
+  const activeCount = dispJobs + inspJobs + prismJobs;
+  if (!activeCount) return {disp: 0, insp: 0, prism: 0};
+  if (jobs.length <= 1) return {disp: dispJobs ? 1 : 0, insp: inspJobs ? 1 : 0, prism: prismJobs ? 1 : 0};
+  const cap = Math.max(1, Math.round(nHex * 0.28));
+  const kinds = (dispJobs ? 1 : 0) + (inspJobs ? 1 : 0) + (prismJobs ? 1 : 0);
+  const total = Math.min(cap, Math.max(Math.ceil(nHex * 0.18), kinds * 2));
+  let disp = dispJobs ? Math.max(1, Math.round(total * dispJobs / activeCount)) : 0;
+  let insp = inspJobs ? Math.max(1, Math.round(total * inspJobs / activeCount)) : 0;
+  let prism = prismJobs ? Math.max(1, Math.round(total * prismJobs / activeCount)) : 0;
+  while (disp + insp + prism > cap) {
+    if (disp >= insp && disp >= prism && disp > 1) disp--;
+    else if (insp >= prism && insp > 1) insp--;
+    else if (prism > 1) prism--;
+    else break;
+  }
+  return {disp, insp, prism};
 }
 
 /**
@@ -484,11 +492,15 @@ export function colorMarkets(xy, pts){
       if (!open.length) return;
       const seed = offset >= HEX_SIZE * 1.15
         ? nearestCell(open, sx, sy)
-        : flankCell(open, zone, color === 4 ? 1 : -1, plan.amber && plan.navy);
+        : flankCell(open, zone, color === 4 ? 1 : -1, (plan.disp ? 1 : 0) + (plan.insp ? 1 : 0) + (plan.prism ? 1 : 0) > 1);
       for (const i of growPocket(seed, count, free, neigh)) buckets[i] = color;
     };
-    if (plan.amber >= plan.navy) { paint("dispatching", plan.amber, 4); paint("claimed", plan.navy, 5); }
-    else { paint("claimed", plan.navy, 5); paint("dispatching", plan.amber, 4); }
+    const pockets = [
+      ["dispatching", plan.disp, 4],
+      ["claimed", plan.insp, 5],
+      ["prism_processing", plan.prism, 6],
+    ].sort((a, b) => b[1] - a[1]);
+    for (const [st, cnt, col] of pockets) paint(st, cnt, col);
     let spread = 0;
     for (let k = 0; k < cells.length; k += 2) spread = Math.max(spread, Math.hypot(cells[k] - zone.x, cells[k + 1] - zone.y));
     zone.hit = spread + HEX_SIZE;

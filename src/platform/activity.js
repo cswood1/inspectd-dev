@@ -32,7 +32,20 @@ export function activityOf(r){
       [link.claim.proposed_time ? `Plans ${plannedLabel(link.claim.proposed_time)}` : "", link.claim.phone].filter(Boolean).join(" · "));
     if (link.off_at) add(link.off_at, "Link turned off");
   }
-  if (m.report?.at) add(m.report.at, "Report delivered", m.link?.claim?.company || m.report.shop?.name || "");
+  const prismStep = (m.history || []).find(h => h.stage === "prism_processing");
+  if (prismStep) add(prismStep.at, "Prism Review started", m.source === "manual" ? m.manual_order?.created_by || "Ops" : "Prism™");
+  if (m.report?.at) {
+    const deliv = m.report_delivery;
+    const isDeliv = deliv?.status === "delivered" || deliv?.status === "sent";
+    const label = deliv?.method === "external_override"
+      ? "Report marked sent externally"
+      : isDeliv
+        ? "Report approved & sent to client"
+        : "Report attached for QA review";
+    add(m.report.at, label, deliv?.approved_by || m.link?.claim?.company || m.report.shop?.name || "", deliv?.note || "");
+  } else if (m.report_delivery?.method === "external_override" && m.report_delivery?.sent_at) {
+    add(m.report_delivery.sent_at, "Report marked sent externally", m.report_delivery.approved_by || "", m.report_delivery.note || "");
+  }
   // cancellations: the one standing, and any a reset undid
   for (const x of [...(m.resets || []).map(z => z.canceled).filter(Boolean), ...(m.canceled ? [m.canceled] : [])]) add(x.at, "Canceled", x.by, x.reason);
   if (m.refund) add(m.refund.at, `Refunded ${money(m.refund.amount_cents)}`, m.refund.by);

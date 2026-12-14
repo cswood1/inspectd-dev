@@ -211,8 +211,8 @@ export function createPortal(state){
       } : {}),
     };
   };
-  // a new job's reference uses the live INS-YYMM-XXXX format (e.g., INS-2612-8E8B)
-  const newRow = (form, org, ts, meta, refs) => ({id: hex(12), ref: newLiveRef(refs, ts), created_at: ts, updated_at: ts, status: "new", search: null, notes: "",
+  // a new job's reference uses INS-E-YYMM-XXXX (Enterprise) or INS-C-YYMM-XXXX (Consumer)
+  const newRow = (form, org, ts, meta, refs) => ({id: hex(12), ref: newLiveRef(refs, ts, null, org?.type === "consumer" ? "C" : "E"), created_at: ts, updated_at: ts, status: "new", search: null, notes: "",
     payout_cents: payoutAt(form.zip, form.vehicle_class), cost_cents: costAt(form.zip, form.vehicle_class), ordered_by: org.type || "consumer", form, result: null, meta, org_id: org.id, user_id: me.id,
     org: {id: org.id, name: org.name, type: org.type || "consumer"}, partner: null});
 
@@ -221,7 +221,7 @@ export function createPortal(state){
     me(){
       const cur = current(), role = activeRole();
       return {user: {id: me.id, name: me.name, email: me.email, role, role_label: ROLE_LABEL[role] || "", is_super: !!me.is_super, has_password: !!me.has_password, google_linked: !!me.google_linked},
-              account: cur ? {id: cur.org.id, name: cur.org.name, slug: cur.org.slug, type: cur.org.type || "consumer", plan: "pilot", profile: cur.org.profile || null} : {id: "", name: me.is_super ? "Inspectd" : "", slug: "", plan: "", profile: null},
+              account: cur ? {id: cur.org.id, name: cur.org.name, slug: cur.org.slug, type: cur.org.type || "consumer", plan: "pilot", profile: cur.org.profile || null, config: cur.org.config || null} : {id: "", name: me.is_super ? "Inspectd" : "", slug: "", plan: "", profile: null, config: null},
               role, viewRole: state.portal?.viewRole || null, authenticated: true,
               workspaces: workspaces().map(w => ({id: w.org.id, name: w.org.name, slug: w.org.slug, role: w.role, role_label: ROLE_LABEL[w.role] || "", current: !!cur && w.org.id === cur.org.id})),
               ...(me.is_super ? {console_url: "/dashboard"} : {})};

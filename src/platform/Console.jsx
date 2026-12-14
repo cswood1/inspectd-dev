@@ -1,81 +1,161 @@
 import React, { useEffect, useRef, useState } from "react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import "./tokens.css";
 import "./platform.css";
 import { usePlatform } from "./PlatformStore.jsx";
-import { Icon, Sk, ToastProvider, DialogProvider, PaneCtx } from "./ui.jsx";
+import { Icon, Sk, ToastProvider, DialogProvider, PaneCtx, useToast, useAsk } from "./ui.jsx";
 import symbol from "./assets/inspectd-symbol.png";
 import { Board } from "./Board.jsx";
-import { Providers, Customers, Reports } from "./Sections.jsx";
+import { OpsClients } from "./OpsClients.jsx";
+import { OpsInspectors } from "./OpsInspectors.jsx";
 import { Settings } from "./Settings.jsx";
+import { PortalReportModal } from "./PortalReportModal.jsx";
 
 /*
- * The Operations console: Kavin's /dashboard shell (ui/console-client + ui/shared/shell.js).
- * A 260px sidebar beside the page; sections switch as view state, not URLs.
- *
- * .ip is the pane: the scope for platform.css, and the containing block for everything
- * position:fixed (page dock, toast, and the step-2 slide-over and scrim), so those anchor
- * below the dev bar. .ip-scroll inside it is what scrolls.
+ * Operations Console V1 (Light Mode):
+ * Slim collapsible left rail (216px expanded / 64px icon rail, persisted in localStorage),
+ * 4 focused nav items (Orders, Clients, Inspectors, Settings), and an in-workspace framed
+ * report viewer pane that keeps the left rail visible and interactive at all times.
  */
 
-// key, label, path, icon -- shell.js NAV, as one list: six pages need no group labels or count badges ("Simplicity")
 export const NAV = [
-  ["jobs", "Open inspections", "/dashboard", "list"],
-  ["closed", "Closed inspections", "/dashboard/closed", "check"],
-  ["providers", "Providers", "/dashboard/providers", "pin"],
-  ["customers", "Customers", "/dashboard/customers", "user"],
-  ["reports", "Reports", "/dashboard/reports", "doc"],
+  ["jobs", "Orders", "/dashboard", "list"],
+  ["customers", "Clients", "/dashboard/clients", "user"],
+  ["providers", "Inspectors", "/dashboard/inspectors", "pin"],
   ["settings", "Settings", "/dashboard/settings", "gear"],
 ];
 
-const LOAD_MS = 400;   // the mock's stand-in for GET /api/requests, so the skeletons show
-let everLoaded = false;   // the first open of the console in this page load waits; later ones paint at once
-// The user tile is drawn from the account as it was when the page loaded (shell.js loads it once), so a
-// name changed in Settings shows there only after a reload. Mirrored; see docs/platform-iteration-notes.md.
+const OPS_SIDE_COLLAPSED_KEY = "inspectd_ops_side_collapsed";
+function readSideCollapsed(){
+  try { return localStorage.getItem(OPS_SIDE_COLLAPSED_KEY) === "1"; }
+  catch { return false; }
+}
+function initialsOf(name = "", email = ""){
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return String(email || "OP").slice(0, 2).toUpperCase();
+}
+
+const LOAD_MS = 320;
+let everLoaded = false;
 let tileMe = null;
 
 function UserTile({ me, onSignOut }){
-  const out = <button className="btn icon" title="Sign out" aria-label="Sign out" onClick={onSignOut}><Icon name="signout" size={15} /></button>;
-  if (!me) return <div className="usertile" aria-busy="true"><span className="ut"><Sk w={112} h={12} /><Sk w={84} h={10} /></span>{out}</div>;
+  const out = (
+    <button className="btn icon" id="opsSignout" title="Sign out" aria-label="Sign out" onClick={onSignOut}>
+      <Icon name="signout" size={15} />
+    </button>
+  );
+  if (!me) {
+    return (
+      <div className="usertile" aria-busy="true">
+        <span className="ut side-lbl"><Sk w={104} h={12} /><Sk w={76} h={10} /></span>
+        {out}
+      </div>
+    );
+  }
   const name = me.name || me.email || "";
   return (
     <div className="usertile">
-      <span className="ut"><b>{name}</b><span>{me.email}</span></span>
+      <span className="av side-av" title={`${name}${me.email ? ` (${me.email})` : ""}`}>{initialsOf(name, me.email)}</span>
+      <span className="ut side-lbl"><b>{name}</b><span title={me.email}>{me.email}</span></span>
       {out}
     </div>
   );
 }
 
-function Sidebar({ active, onNav, me, onSignOut }){
+function Sidebar({ active, onNav, me, collapsed, onToggleCollapse, onSignOut }){
   const go = (e, k) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); onNav(k); };
   return (
-    <aside className="side">
-      <a className="brand" href="/dashboard" onClick={e => go(e, "jobs")}><img className="brandmark" src={symbol} alt="" /><span className="bt"><b>Inspectd</b><span>OPERATIONS</span></span></a>
-      <nav aria-label="Sections">
+    <aside className={`side${collapsed ? " collapsed" : ""}`} aria-label="Operations navigation">
+      <div className="side-head">
+        <a className="brand ops-brand" href="/dashboard" title="Inspectd Ops" onClick={e => go(e, "jobs")}>
+          <span className="brand-full">
+            <img className="brandmark" src={symbol} alt="" />
+            <span className="bt"><b>Inspectd</b></span>
+            <span className="ops-badge">OPS</span>
+          </span>
+          <span className="brand-compact">
+            <img className="brandmark compact" src={symbol} alt="Inspectd Ops" />
+          </span>
+        </a>
+        <button
+          type="button"
+          className="side-toggle"
+          id="opsSideToggle"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={onToggleCollapse}
+        >
+          {collapsed ? <PanelLeftOpen size={16} strokeWidth={2} /> : <PanelLeftClose size={16} strokeWidth={2} />}
+        </button>
+      </div>
+
+      <nav id="opsSidenav" aria-label="Sections">
         {NAV.map(([k, name, href, ic]) => (
-          <a key={k} className={`navitem ${active === k ? "active" : ""}`} data-k={k} href={href} aria-current={active === k ? "page" : "false"} onClick={e => go(e, k)}>
-            <Icon name={ic} /><span>{name}</span>
+          <a
+            key={k}
+            className={`navitem ${active === k ? "active" : ""}`}
+            data-k={k}
+            href={href}
+            aria-current={active === k ? "page" : "false"}
+            title={collapsed ? name : undefined}
+            aria-label={name}
+            onClick={e => go(e, k)}
+          >
+            <Icon name={ic} />
+            <span className="nl side-lbl">{name}</span>
           </a>
         ))}
       </nav>
-      {/* Kavin's sidebar ends with a "Client portal" link here. Left out on purpose: the dev bar's tabs
-          switch apps, and the ops console should not link into a customer's portal. See the iteration notes. */}
+
       <div className="side-foot"><UserTile me={me} onSignOut={onSignOut} /></div>
     </aside>
   );
 }
 
-export function Console({ onOpenPortal = () => {}, onExit = () => {} }){
-  const { me } = usePlatform();
-  // the section, and what a link into it carried (?q= for a search, ?open= for a job); seq remounts it
-  const [nav, setNav] = useState({section: "jobs", params: {}, seq: 0});
+function ConsoleInner({ onOpenPortal, onViewAsClient, onExit, collapsed, onToggleCollapse, pane, initialSection = "jobs" }){
+  const { me, rows, reports, api } = usePlatform();
+  const toast = useToast(), ask = useAsk();
+  const [nav, setNav] = useState({section: initialSection || "jobs", params: {}, seq: 0});
+  const [viewerJob, setViewerJob] = useState(null);
   const section = nav.section;
-  const navigate = (k, params = {}) => setNav(n => n.section === k && !Object.keys(params).length && !Object.keys(n.params).length ? n : {section: k, params, seq: n.seq + 1});
+  const viewerJobLive = viewerJob ? (rows.find(x => x.id === viewerJob.id) || viewerJob) : null;
+
+  const handleApproveFromViewer = async job => {
+    if (!job) return;
+    const ok = await ask({
+      title: "Approve & send report to client?",
+      text: `This marks ${job.ref} Complete, verifies delivery via magic link email, and notifies ${job.form?.email || "the client"}.`,
+      ok: "Approve & send",
+      cancel: "Keep in review",
+    });
+    if (!ok) return;
+    try {
+      const updated = api.publishReport(job.id, { reportUrl: job.meta?.report?.external_url || "", markDelivered: true, phase: "ready" });
+      setViewerJob(updated);
+      toast("Report approved & delivered to client");
+    } catch (er) {
+      toast(er.message, { kind: "bad", ms: 3200 });
+    }
+  };
+
+  const navigate = (k, params = {}) => {
+    setViewerJob(null);
+    const target = k === "closed" ? "jobs" : k;
+    const nextParams = k === "closed" ? {scope: "closed", ...params} : params;
+    setNav(n => {
+      if (n.section === target && !Object.keys(nextParams).length && !Object.keys(n.params).length) return n;
+      return {section: target, params: nextParams, seq: n.seq + 1};
+    });
+  };
+
   if (!tileMe && me) tileMe = me;
   const [loaded, setLoaded] = useState(everLoaded);
   const [meShown, setMeShown] = useState(everLoaded);
-  const pane = useRef(null), scroller = useRef(null), first = useRef(true), timer = useRef(null);
+  const scroller = useRef(null), first = useRef(true), timer = useRef(null);
 
-  // the first open: the list shows skeletons for a moment, then paints
   const fetchRows = () => {
     clearTimeout(timer.current);
     setLoaded(false);
@@ -83,7 +163,6 @@ export function Console({ onOpenPortal = () => {}, onExit = () => {} }){
   };
   useEffect(() => { if (!everLoaded) fetchRows(); return () => clearTimeout(timer.current); }, []);
 
-  // a new section starts at the top, and the reader moves to its heading, not just the scrollbar
   useEffect(() => {
     if (first.current) { first.current = false; }
     else scroller.current?.scrollTo(0, 0);
@@ -91,25 +170,79 @@ export function Console({ onOpenPortal = () => {}, onExit = () => {} }){
     if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   }, [nav.seq]);
 
+  const resolveReport = id => {
+    const doc = (reports || []).find(x => x.id === id);
+    if (!doc) throw new Error("Report not found");
+    return doc;
+  };
+
   return (
-    <div className="ip" ref={pane}>
-      <ToastProvider><DialogProvider>
-        <PaneCtx.Provider value={{ scroller, pane }}>
-          <div className="ip-scroll" ref={scroller}>
-            <div className="shell">
-              <Sidebar active={section} onNav={k => navigate(k)} me={meShown ? tileMe : null} onSignOut={onExit} />
-              <main id="outlet">
-                {(section === "jobs" || section === "closed") && <Board key={nav.seq} mode={section === "closed" ? "closed" : "open"} loaded={loaded}
-                  onOpenPortal={onOpenPortal} initialQ={nav.params.q} initialOpen={nav.params.open} />}
-                {section === "providers" && <Providers key={nav.seq} loaded={loaded} />}
-                {section === "customers" && <Customers key={nav.seq} loaded={loaded} onNavigate={navigate} />}
-                {section === "reports" && <Reports key={nav.seq} loaded={loaded} onNavigate={navigate} onOpenPortal={onOpenPortal} />}
-                {section === "settings" && <Settings key={nav.seq} onOpenPortal={onOpenPortal} />}
-              </main>
-            </div>
-          </div>
-        </PaneCtx.Provider>
-      </DialogProvider></ToastProvider>
+    <PaneCtx.Provider value={{ scroller, pane }}>
+      <div className="ip-scroll" ref={scroller}>
+        <div className={`shell${collapsed ? " collapsed" : ""}`}>
+          <Sidebar
+            active={section}
+            onNav={k => navigate(k)}
+            me={meShown ? tileMe : null}
+            collapsed={collapsed}
+            onToggleCollapse={onToggleCollapse}
+            onSignOut={onExit}
+          />
+          <main id="outlet">
+            {section === "jobs" && (
+              <Board
+                key={nav.seq}
+                loaded={loaded}
+                onOpenPortal={onOpenPortal}
+                onOpenReport={job => setViewerJob(job)}
+                initialScope={nav.params.scope || "open"}
+                initialQ={nav.params.q || ""}
+                initialOpen={nav.params.open || null}
+              />
+            )}
+            {section === "providers" && <OpsInspectors key={nav.seq} loaded={loaded} onOpenOrder={id => navigate("jobs", { scope: "all", open: id })} />}
+            {section === "customers" && <OpsClients key={nav.seq} loaded={loaded} onNavigate={navigate} onViewAsClient={onViewAsClient} />}
+            {section === "settings" && <Settings key={nav.seq} onOpenPortal={onOpenPortal} />}
+          </main>
+        </div>
+      </div>
+      <PortalReportModal
+        job={viewerJobLive}
+        onClose={() => setViewerJob(null)}
+        resolveReport={resolveReport}
+        onNotify={msg => toast(msg)}
+        onApproveReport={handleApproveFromViewer}
+        scoped
+      />
+    </PaneCtx.Provider>
+  );
+}
+
+export function Console({ onOpenPortal = () => {}, onViewAsClient = () => {}, onExit = () => {}, initialSection = "jobs" }){
+  const [collapsed, setCollapsed] = useState(readSideCollapsed);
+  const pane = useRef(null);
+  const toggleCollapse = () => {
+    setCollapsed(prev => {
+      const next = !prev;
+      try { localStorage.setItem(OPS_SIDE_COLLAPSED_KEY, next ? "1" : "0"); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  return (
+    <div className={`ip${collapsed ? " side-collapsed" : ""}`} ref={pane}>
+      <ToastProvider>
+        <DialogProvider>
+          <ConsoleInner
+            onOpenPortal={onOpenPortal}
+            onViewAsClient={onViewAsClient}
+            onExit={onExit}
+            collapsed={collapsed}
+            onToggleCollapse={toggleCollapse}
+            pane={pane}
+            initialSection={initialSection}
+          />
+        </DialogProvider>
+      </ToastProvider>
     </div>
   );
 }

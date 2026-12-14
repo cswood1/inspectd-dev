@@ -23,7 +23,7 @@ import { ZOOM, URGENCY, METROS, ABBR, positionOf, fitOf, clusterStep, cluster, t
 /** The slow, faint pulse on Received marks. Off here turns it off everywhere; it is always off with reduced motion. */
 export const PULSE = true;
 const PULSE_MS = 3200;
-const LABEL = {new: "Received", dispatching: "Dispatching", claimed: "Claimed"};
+const LABEL = {new: "Submitted", dispatching: "Dispatching", claimed: "Inspecting", prism_processing: "Prism Review"};
 const FONT = (px, w = 500) => `${w} ${px}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
 
 // the states, once: the lines between states, each state's label point, and the land as a hex field
@@ -181,13 +181,13 @@ export default function OpsMap({ jobs, openId, panelOpen, viewRef, onOpen, onEmp
   }, []);
   useEffect(() => {
     const cs = getComputedStyle(wrap.current), v = n => cs.getPropertyValue(n).trim();
-    const palette = ["#68C3B2", "#2E7CC6", "#1B6AC9", "#0B63F6"].map((fallback, i) => v(`--map-hex-${i}`) || fallback);
-    palette.push(v("--map-dispatching") || "#D97706", v("--map-claimed") || "#0B2A5B");
+    const palette = ["#68C3B2", "#2E7CC6", "#1B6AC9", "#0891B2"].map((fallback, i) => v(`--map-hex-${i}`) || fallback);
+    palette.push(v("--map-dispatching") || "#0B63F6", v("--map-claimed") || "#D97706", v("--map-prism") || "#4F46E5");
     colors.current = {canvas: v("--map-canvas") || "#F7FAFD", state: v("--map-state"), county: v("--map-county"), road: v("--map-road"),
       city: v("--map-city"), label: v("--map-label") || "#0B2A5B", stateLabel: v("--map-state-label") || "rgba(11,42,91,.58)",
       ink: v("--ink"), white: "#ffffff", leader: v("--map-leader"), leaderDot: v("--map-leader-dot"), palette,
-      mark: {new: v("--map-received"), dispatching: v("--map-dispatching"), claimed: v("--map-claimed")},
-      glow: {new: v("--map-received-glow"), dispatching: v("--map-dispatching-glow"), claimed: v("--map-claimed-glow")}};
+      mark: {new: v("--map-received") || "#0891B2", dispatching: v("--map-dispatching") || "#0B63F6", claimed: v("--map-claimed") || "#D97706", prism_processing: v("--map-prism") || "#4F46E5"},
+      glow: {new: v("--map-received-glow") || "rgba(8,145,178,.32)", dispatching: v("--map-dispatching-glow") || "rgba(11,99,246,.32)", claimed: v("--map-claimed-glow") || "rgba(217,119,6,.30)", prism_processing: v("--map-prism-glow") || "rgba(79,70,229,.34)"}};
     const cv = canvas.current, sel = select(cv);
     const resize = () => { const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; size.current = {W: r.width, H: r.height, dpr};
       cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
