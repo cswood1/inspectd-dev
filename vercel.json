@@ -15,6 +15,10 @@
     {
       "source": "/reports/(.*)",
       "destination": "/index.html"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
     }
   ],
   "functions": {

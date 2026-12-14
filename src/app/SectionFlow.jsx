@@ -25,29 +25,29 @@ function StatusBar() {
 
 function Hold({ label, targetId, targetLabel, library, onDone }) {
   const talk = useHoldTalk();
-  const lock = useRef(false);
+  const ended = useRef(false);
+  const down = (event) => {
+    ended.current = false;
+    talk.begin(event);
+  };
   const up = async () => {
-    if (lock.current) return;
-    lock.current = true;
-    try {
-      const result = await talk.finish();
-      if (!result) return;
-      if (result.tooShort) {
-        talk.setMicMessage("Hold to record a note.");
-        return;
-      }
-      await library.putNote({
-        id: newNoteId(),
-        targetId,
-        label: targetLabel,
-        transcript: result.transcript || "",
-        createdAt: Date.now(),
-        audio: result.audio,
-      });
-      if (result.transcript && onDone) onDone(result.transcript);
-    } finally {
-      lock.current = false;
+    if (ended.current) return;
+    ended.current = true;
+    const result = await talk.finish();
+    if (!result) return;
+    if (result.tooShort) {
+      talk.setMicMessage("Hold to record a note.");
+      return;
     }
+    await library.putNote({
+      id: newNoteId(),
+      targetId,
+      label: targetLabel,
+      transcript: result.transcript || "",
+      createdAt: Date.now(),
+      audio: result.audio,
+    });
+    if (result.transcript && onDone) onDone(result.transcript);
   };
   return (
     <div className="hold-wrap">
@@ -55,7 +55,7 @@ function Hold({ label, targetId, targetLabel, library, onDone }) {
         className={"talk" + (talk.listening ? " rec" : "")}
         type="button"
         aria-label="Hold to talk"
-        onPointerDown={talk.begin}
+        onPointerDown={down}
         onPointerUp={up}
         onPointerCancel={up}
         onLostPointerCapture={up}

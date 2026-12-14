@@ -8,8 +8,10 @@ import { useEffect, useState } from "react";
  * a router — pathname match plus a popstate listener covers it.
  *
  * Vite's default appType "spa" already serves index.html for unknown paths in
- * dev and preview, so no config change is needed locally. A production host
- * needs a rewrite rule pointing /job/*, /r/* and /inspect/* at index.html.
+ * dev and preview, so no config change is needed locally. Production rewrites
+ * in vercel.json send every non-file path (including /app, /client, /ops,
+ * /platform, /job/*, /r/*, /inspect/* and /reports/*) to index.html.
+ * Surface paths live in surfaceRoutes.js.
  */
 
 const JOB_PATH = /^\/job\/([A-Za-z0-9_-]+)\/?$/;
