@@ -1,0 +1,163 @@
+import { useEffect, useRef, useState } from "react";
+
+const MIN_HOLD_MS = 350;
+
+function audioMime() {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "";
+  const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/aac"];
+  return types.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+}
+
+export function useHoldTalk() {
+  const [listening, setListening] = useState(false);
+  const [liveText, setLiveText] = useState("");
+  const [micMessage, setMicMessage] = useState("");
+  const session = useRef(0);
+  const holding = useRef(false);
+  const started = useRef(0);
+  const chunks = useRef([]);
+  const transcript = useRef("");
+  const recorderRef = useRef(null);
+  const speechRef = useRef(null);
+  const streamRef = useRef(null);
+  const pending = useRef(null);
+
+  const stopStream = () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  };
+
+  useEffect(() => () => {
+    session.current += 1;
+    try { recorderRef.current?.stop(); } catch { /* already stopped */ }
+    try { speechRef.current?.stop(); } catch { /* already stopped */ }
+    stopStream();
+  }, []);
+
+  const begin = (event) => {
+    if (event.button != null && event.button !== 0) return;
+    event.preventDefault();
+    try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* pointer capture is optional */ }
+    if (holding.current) return;
+    holding.current = true;
+    started.current = Date.now();
+    const token = session.current + 1;
+    session.current = token;
+    chunks.current = [];
+    transcript.current = "";
+    setMicMessage("");
+    setLiveText("");
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      holding.current = false;
+      setMicMessage("Recording is not available in this browser.");
+      return;
+    }
+
+    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+      if (!holding.current || session.current !== token) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      streamRef.current = stream;
+      let recorder;
+      try {
+        const mime = audioMime();
+        recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      } catch {
+        stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+        holding.current = false;
+        setMicMessage("Recording is not available in this browser.");
+        return;
+      }
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size) chunks.current.push(ev.data);
+      };
+      recorderRef.current = recorder;
+      try {
+        recorder.start(200);
+      } catch {
+        stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+        recorderRef.current = null;
+        holding.current = false;
+        setMicMessage("Recording is not available in this browser.");
+        return;
+      }
+      setListening(true);
+      const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Speech) return;
+      try {
+        const speech = new Speech();
+        speech.continuous = true;
+        speech.interimResults = true;
+        speech.onresult = (ev) => {
+          let text = "";
+          for (let i = 0; i < ev.results.length; i += 1) text += ev.results[i][0].transcript;
+          transcript.current = text.trim();
+          setLiveText(transcript.current);
+        };
+        speech.onerror = () => {};
+        speech.start();
+        speechRef.current = speech;
+      } catch {
+        /* A transcript is optional. The audio note still saves. */
+      }
+    }).catch(() => {
+      if (session.current !== token) return;
+      holding.current = false;
+      setListening(false);
+      setMicMessage("Microphone is off. Allow it to record a note.");
+    });
+  };
+
+  const finish = () => {
+    if (pending.current) return pending.current;
+    const elapsed = Date.now() - started.current;
+    holding.current = false;
+    session.current += 1;
+    const recorder = recorderRef.current;
+    const speech = speechRef.current;
+    recorderRef.current = null;
+    speechRef.current = null;
+    try { speech?.stop(); } catch { /* already stopped */ }
+
+    pending.current = new Promise((resolve) => {
+      const done = (value) => {
+        stopStream();
+        setListening(false);
+        setLiveText("");
+        pending.current = null;
+        resolve(value);
+      };
+      if (!recorder || recorder.state === "inactive") {
+        done(elapsed < MIN_HOLD_MS ? { tooShort: true } : null);
+        return;
+      }
+      recorder.onstop = () => {
+        const type = recorder.mimeType || "audio/webm";
+        const blob = new Blob(chunks.current, { type });
+        if (elapsed < MIN_HOLD_MS) {
+          done({ tooShort: true });
+          return;
+        }
+        if (!blob.size) {
+          setMicMessage("No audio recorded.");
+          done(null);
+          return;
+        }
+        done({ tooShort: false, audio: blob, transcript: transcript.current.trim() });
+      };
+      try {
+        recorder.stop();
+      } catch {
+        setMicMessage("No audio recorded.");
+        done(null);
+      }
+    });
+    return pending.current;
+  };
+
+  return { listening, liveText, micMessage, setMicMessage, begin, finish };
+}

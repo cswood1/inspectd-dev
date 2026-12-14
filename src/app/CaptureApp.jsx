@@ -16,6 +16,10 @@ import {
 } from "./model.js";
 import SectionFlow from "./SectionFlow.jsx";
 import { emptyBag, laterCount } from "./sectionsData.js";
+import { isSectionOneId, newNoteId, shotImage, useCaptureLibrary } from "./captureStore.js";
+import { useHoldTalk } from "./holdTalk.js";
+import { ShotCamera } from "./ShotCamera.jsx";
+import { NoteList } from "./NoteList.jsx";
 import {
   BatteryIcon,
   IconBack,
@@ -23,7 +27,6 @@ import {
   IconCheck,
   IconChevron,
   IconMic,
-  IconTarget,
   SignalIcon,
 } from "./icons.jsx";
 
@@ -212,8 +215,11 @@ export default function CaptureApp() {
   const [sheet, setSheet] = useState(null);
   const [severity, setSeverity] = useState("minor");
   const [toast, setToast] = useState("");
-  const [listening, setListening] = useState("");
   const toastTimer = useRef(0);
+  const library = useCaptureLibrary();
+  const doneRef = useRef(done);
+  const hydrated = useRef(false);
+  doneRef.current = done;
 
   const showToast = (message) => {
     setToast(message);
@@ -222,6 +228,27 @@ export default function CaptureApp() {
   };
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  useEffect(() => {
+    if (!library.ready || hydrated.current) return;
+    hydrated.current = true;
+    const ids = Object.keys(library.photoUrls);
+    if (!ids.length) return;
+    setDone((prev) => {
+      const next = new Set(prev);
+      ids.forEach((id) => {
+        if (isSectionOneId(id)) next.add(id);
+      });
+      return next;
+    });
+    setBag((prev) => {
+      const photos = { ...prev.photos };
+      ids.forEach((id) => {
+        if (!isSectionOneId(id)) photos[id] = true;
+      });
+      return { ...prev, photos };
+    });
+  }, [library.ready, library.photoUrls]);
 
   const captured = done.size;
   const overall = Math.min(100, ((captured + laterCount(bag)) / INSPECTION_WEIGHT) * 100);
@@ -235,8 +262,9 @@ export default function CaptureApp() {
   };
 
   const capture = (shot) => {
-    const nextDone = new Set(done);
+    const nextDone = new Set(doneRef.current);
     nextDone.add(shot.id);
+    doneRef.current = nextDone;
     setDone(nextDone);
     const group = groupOf(shot);
     const index = group.findIndex((item) => item.id === shot.id);
@@ -249,20 +277,6 @@ export default function CaptureApp() {
     setActive(null);
     setScreen("section");
     if (shot.id !== "id-vin") showToast("Photo saved");
-  };
-
-  const logIssue = (shot, text) => {
-    setIssues((prev) => [
-      ...prev,
-      {
-        id: `${shot.id}-${prev.length + 1}`,
-        shotId: shot.id,
-        label: shot.caption,
-        text,
-        severity: "minor",
-      },
-    ]);
-    showToast("Issue logged");
   };
 
   const saveSheet = () => {
@@ -279,6 +293,28 @@ export default function CaptureApp() {
     ]);
     setSheet(null);
     showToast("Issue logged");
+  };
+
+  const saveShotNote = async (shot, result) => {
+    if (!result || result.tooShort || !result.audio) return;
+    await library.putNote({
+      id: newNoteId(),
+      targetId: shot.id,
+      label: shot.caption,
+      transcript: result.transcript || "",
+      createdAt: Date.now(),
+      audio: result.audio,
+    });
+    showToast("Note saved");
+  };
+
+  const clearCaptured = async () => {
+    await library.clearAll();
+    const empty = new Set();
+    doneRef.current = empty;
+    setDone(empty);
+    setBag((prev) => ({ ...prev, photos: {} }));
+    showToast("Captured data cleared");
   };
 
   const stub = SECTIONS.find((section) => section.id === stubId);
@@ -325,6 +361,9 @@ export default function CaptureApp() {
               done={done}
               issues={issues}
               sectionPct={sectionPct}
+              photoUrls={library.photoUrls}
+              notes={library.notes.filter((note) => isSectionOneId(note.targetId))}
+              onDeleteNote={library.deleteNote}
               onBack={() => setScreen("sections")}
               onOpen={openCamera}
             />
@@ -333,15 +372,17 @@ export default function CaptureApp() {
             <Camera
               shot={active}
               done={done}
+              photoUrls={library.photoUrls}
               onBack={() => setScreen("section")}
-              onCapture={capture}
-              onHoldSave={(text) => logIssue(active, text)}
+              onAccept={async (blob) => {
+                await library.putPhoto(active.id, blob);
+                capture(active);
+              }}
+              onNote={(result) => saveShotNote(active, result)}
               onClickOpen={(text) => {
                 setSeverity("minor");
                 setSheet({ shot: active, text });
               }}
-              listening={listening}
-              setListening={setListening}
             />
           )}
           {screen === "flow" && flowId && (
@@ -350,6 +391,8 @@ export default function CaptureApp() {
               bag={bag}
               setBag={setBag}
               target={target}
+              library={library}
+              onClearCaptures={clearCaptured}
               onBack={() => {
                 setTarget(null);
                 setScreen("sections");
@@ -508,7 +551,7 @@ function SectionList({ overall, section1Done, gateOf, onBack, onOpen }) {
   );
 }
 
-function SectionOne({ shots, done, issues, sectionPct, onBack, onOpen }) {
+function SectionOne({ shots, done, issues, sectionPct, photoUrls, notes, onDeleteNote, onBack, onOpen }) {
   const flagged = useMemo(() => new Set(issues.map((issue) => issue.shotId)), [issues]);
   return (
     <section className="scr" data-screen="section">
@@ -533,17 +576,24 @@ function SectionOne({ shots, done, issues, sectionPct, onBack, onOpen }) {
             <b>Vehicle ID</b>
           </div>
           <div className="named-grid w3">
-            {ID_SHOTS.map((shot) => (
-              <button
-                key={shot.id}
-                type="button"
-                className={"named" + (done.has(shot.id) ? " d" : "") + (flagged.has(shot.id) ? " issue" : "")}
-                onClick={() => onOpen(shot)}
-              >
-                {shot.label}
-                {shot.id === "id-vin" && done.has(shot.id) && <small>VIN plate captured</small>}
-              </button>
-            ))}
+            {ID_SHOTS.map((shot) => {
+              const src = shotImage(shot.id, photoUrls);
+              return (
+                <button
+                  key={shot.id}
+                  type="button"
+                  data-shot={shot.id}
+                  className={"named" + (done.has(shot.id) ? " d" : "") + (src ? " has-photo" : "") + (flagged.has(shot.id) ? " issue" : "")}
+                  onClick={() => onOpen(shot)}
+                >
+                  {src ? <img className="thumb" src={src} alt="" /> : null}
+                  <span className="nm-label">
+                    {shot.label}
+                    {shot.id === "id-vin" && done.has(shot.id) && <small>VIN plate captured</small>}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
         <div className="card grp">
@@ -551,17 +601,21 @@ function SectionOne({ shots, done, issues, sectionPct, onBack, onOpen }) {
             <b>360 · doors closed</b>
           </div>
           <div className="ang-grid">
-            {shots.map((shot) => (
-              <button
-                key={shot.id}
-                type="button"
-                className={"ang" + (done.has(shot.id) ? " d" : "") + (flagged.has(shot.id) ? " issue" : "")}
-                aria-label={`${shot.caption}${done.has(shot.id) ? ", captured" : ""}`}
-                onClick={() => onOpen(shot)}
-              >
-                {done.has(shot.id) ? <IconCheck /> : shot.index + 1}
-              </button>
-            ))}
+            {shots.map((shot) => {
+              const src = shotImage(shot.id, photoUrls);
+              return (
+                <button
+                  key={shot.id}
+                  type="button"
+                  data-shot={shot.id}
+                  className={"ang" + (done.has(shot.id) ? " d" : "") + (src ? " has-photo" : "") + (flagged.has(shot.id) ? " issue" : "")}
+                  aria-label={`${shot.caption}${done.has(shot.id) ? ", captured" : ""}`}
+                  onClick={() => onOpen(shot)}
+                >
+                  {src ? <img className="thumb" src={src} alt="" /> : done.has(shot.id) ? <IconCheck /> : shot.index + 1}
+                </button>
+              );
+            })}
           </div>
         </div>
         <div className="card grp">
@@ -569,18 +623,24 @@ function SectionOne({ shots, done, issues, sectionPct, onBack, onOpen }) {
             <b>Wheels and tires</b>
           </div>
           <div className="named-grid w4">
-            {WHEEL_SHOTS.map((shot) => (
-              <button
-                key={shot.id}
-                type="button"
-                className={"named" + (done.has(shot.id) ? " d" : "") + (flagged.has(shot.id) ? " issue" : "")}
-                onClick={() => onOpen(shot)}
-              >
-                {shot.label}
-              </button>
-            ))}
+            {WHEEL_SHOTS.map((shot) => {
+              const src = shotImage(shot.id, photoUrls);
+              return (
+                <button
+                  key={shot.id}
+                  type="button"
+                  data-shot={shot.id}
+                  className={"named" + (done.has(shot.id) ? " d" : "") + (src ? " has-photo" : "") + (flagged.has(shot.id) ? " issue" : "")}
+                  onClick={() => onOpen(shot)}
+                >
+                  {src ? <img className="thumb" src={src} alt="" /> : null}
+                  <span className="nm-label">{shot.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
+        <NoteList notes={notes} onDelete={onDeleteNote} />
         {issues.length > 0 && (
           <div className="card grp issue-list">
             <div className="gh">
@@ -597,64 +657,40 @@ function SectionOne({ shots, done, issues, sectionPct, onBack, onOpen }) {
             ))}
           </div>
         )}
-        <p className="note">Tap a shot. One tap captures it and moves to the next one.</p>
+        <p className="note">Tap a shot. The camera opens. Hold the mic to record a note.</p>
       </div>
       <HomeInd />
     </section>
   );
 }
 
-function Camera({ shot, done, onBack, onCapture, onHoldSave, onClickOpen, listening, setListening }) {
-  const [flash, setFlash] = useState(false);
-  const lock = useRef(false);
-  const hold = useRef({ on: false, started: 0, timer: 0, text: "" });
+function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }) {
+  const talk = useHoldTalk();
+  const noteLock = useRef(false);
   const group = groupOf(shot);
   const index = group.findIndex((item) => item.id === shot.id);
   const last = [...group.slice(0, index)].reverse().find((item) => done.has(item.id));
+  const demo = photoUrl(shot.id);
 
-  useEffect(() => () => window.clearInterval(hold.current.timer), [shot.id]);
-
-  const take = () => {
-    if (lock.current) return;
-    lock.current = true;
-    setFlash(true);
-    window.setTimeout(() => {
-      lock.current = false;
-      onCapture(shot);
-    }, 220);
-  };
-
-  const words = issueLine(shot).split(" ");
-
-  const pointerDown = (event) => {
-    event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    hold.current.on = true;
-    hold.current.started = Date.now();
-    hold.current.text = "";
-    setListening("");
-    let step = 0;
-    hold.current.timer = window.setInterval(() => {
-      step += 1;
-      hold.current.text = words.slice(0, step).join(" ");
-      setListening(hold.current.text);
-      if (step >= words.length) window.clearInterval(hold.current.timer);
-    }, 110);
-  };
-
-  const pointerUp = () => {
-    if (!hold.current.on) return;
-    hold.current.on = false;
-    window.clearInterval(hold.current.timer);
-    const elapsed = Date.now() - hold.current.started;
-    const text = hold.current.text || words.join(" ");
-    setListening("");
-    if (elapsed < 380) onClickOpen(words.join(" "));
-    else onHoldSave(text);
+  const pointerUp = async () => {
+    if (noteLock.current) return;
+    noteLock.current = true;
+    try {
+      const result = await talk.finish();
+      if (!result) return;
+      if (result.tooShort) {
+        talk.setMicMessage("");
+        onClickOpen(issueLine(shot));
+        return;
+      }
+      await onNote(result);
+    } finally {
+      noteLock.current = false;
+    }
   };
 
   return (
-    <section className="scr dark cam" data-screen="camera">
+    <section className="scr dark cam" data-screen="camera" data-shot={shot.id}>
       <StatusBar dark />
       <div className="hd">
         <button className="back" type="button" aria-label="Back" onClick={onBack}>
@@ -673,68 +709,54 @@ function Camera({ shot, done, onBack, onCapture, onHoldSave, onClickOpen, listen
           <i key={item.id} className={done.has(item.id) ? "d" : dot === index ? "c" : ""} />
         ))}
       </div>
-      <div className="vf">
-        {photoUrl(shot.id) ? (
-          <img className="scene" src={photoUrl(shot.id)} alt="" />
-        ) : (
+      <ShotCamera
+        shotKey={shot.id}
+        hint={shot.hint}
+        caption={shot.caption}
+        placeholder={demo ? <img className="scene" src={demo} alt="" /> : (
           <>
             {shot.kind === "car" && <LotScene />}
             {shot.kind === "wheel" && <WheelScene />}
             {shot.kind === "id" && <IdScene />}
           </>
         )}
-        <Overlay shot={shot} />
-        <div className="hint">
-          <IconTarget />
-          <span>{shot.hint}</span>
-        </div>
-        <div className="capchip">
-          <span>
-            <small>Caption · automatic</small>
-            <b>{shot.caption}</b>
-          </span>
-        </div>
-        {flash && (
-          <div className="pill tl">
-            <IconCheck /> Photo saved
-          </div>
-        )}
-        <div className={"flash" + (flash ? " go" : "")} />
-      </div>
-      {listening && (
-        <div className="listen">
-          <small>Listening</small>
-          {listening}
-        </div>
-      )}
-      <div className="ctl">
-        <div className="live">
+        overlay={<Overlay shot={shot} />}
+        onAccept={onAccept}
+        left={(
           <div className="last" aria-hidden="true">
-            {last ? <MiniShot shot={last} /> : null}
+            {last ? <MiniShot shot={last} src={shotImage(last.id, photoUrls)} /> : null}
             <em>Last</em>
           </div>
-          <button className="shutter" type="button" aria-label="Take photo" onClick={take}>
-            <i />
-          </button>
+        )}
+        right={(
           <button
-            className={"log-btn" + (listening ? " rec" : "")}
+            className={"log-btn" + (talk.listening ? " rec" : "")}
             type="button"
-            aria-label="Log issue"
-            onPointerDown={pointerDown}
+            aria-label="Hold to talk"
+            onPointerDown={talk.begin}
             onPointerUp={pointerUp}
             onPointerCancel={pointerUp}
+            onLostPointerCapture={pointerUp}
+            onContextMenu={(event) => event.preventDefault()}
           >
-            <span className="mic">{listening ? <Wave /> : <IconMic />}</span>
-            <em>{listening ? "Listening" : "Log issue"}</em>
+            <span className="mic">{talk.listening ? <Wave /> : <IconMic />}</span>
+            <em>{talk.listening ? "Listening" : "Hold to talk"}</em>
           </button>
-        </div>
-      </div>
+        )}
+        banner={(talk.listening || talk.micMessage) ? (
+          <div className="listen">
+            <small>{talk.micMessage ? "Microphone" : "Listening"}</small>
+            {talk.micMessage || talk.liveText || "Recording"}
+          </div>
+        ) : null}
+      />
       <HomeInd />
     </section>
   );
 }
 
-function MiniShot({ shot }) {
+function MiniShot({ shot, src }) {
+  if (src) return <img className="mini" src={src} alt="" />;
   const d = shot.kind === "car" ? silhouette(shot.angle) : "";
   return (
     <svg className="mini" viewBox="0 0 390 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
