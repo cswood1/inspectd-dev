@@ -175,10 +175,10 @@ export function CopyVinBtn({ vin }){
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
   if (!vin) return null;
-  const onCopy = async (e) => {
+  const onCopy = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    await copyText(vin);
+    copyText(vin);
     setCopied(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), 1500);
@@ -202,24 +202,34 @@ export function CopyVinBtn({ vin }){
  */
 export function ActionTip({ label, children }){
   const hostRef = useRef(null);
+  const dismissedRef = useRef(false);
   const [pos, setPos] = useState(null);
 
   const show = () => {
-    if (!hostRef.current) return;
+    if (dismissedRef.current || !hostRef.current) return;
     const r = hostRef.current.getBoundingClientRect();
     const left = Math.min(Math.max(r.left + r.width / 2, 72), window.innerWidth - 72);
     setPos({ left, top: r.top - 7 });
   };
   const hide = () => setPos(null);
+  const dismiss = () => { dismissedRef.current = true; setPos(null); };
+
+  useEffect(() => {
+    if (!pos) return;
+    window.addEventListener("blur", dismiss);
+    return () => window.removeEventListener("blur", dismiss);
+  }, [pos]);
 
   return (
     <span
       ref={hostRef}
       className="act-tip-host"
-      onMouseEnter={show}
-      onMouseLeave={hide}
-      onFocus={show}
+      onMouseEnter={() => { dismissedRef.current = false; show(); }}
+      onMouseLeave={() => { dismissedRef.current = false; hide(); }}
+      onFocus={e => { if (e.target?.matches?.(":focus-visible")) show(); }}
       onBlur={hide}
+      onPointerDown={dismiss}
+      onClick={dismiss}
     >
       {children}
       {pos && label && typeof document !== "undefined" ? createDomPortal(
@@ -315,8 +325,9 @@ export function SkelRows({ n = 5, cols = 5 }){
 
 /* ---- notices and the dialog ------------------------------------------- */
 
-const NoticeCtx = createContext(null);
-export const useNotices = () => useContext(NoticeCtx);
+const NOOP_NOTICES = { notify: () => {}, progressToast: () => ({ set: () => {}, done: () => {} }), ask: async () => null };
+const NoticeCtx = createContext(NOOP_NOTICES);
+export const useNotices = () => useContext(NoticeCtx) || NOOP_NOTICES;
 let seq = 0;
 
 /** The stacked notices (notify, progressToast) and the portal's own dialog (ask). */

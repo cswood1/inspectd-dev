@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, ArrowLeft, Shield } from "lucide-react";
 import "./tokens.css";
 import "./portal.css";
 import { usePlatform } from "./PlatformStore.jsx";
@@ -33,9 +33,8 @@ const match = path => ROUTES.find(([re]) => re.test(path));
 // kept between visits to the tab: the page, and whether this page load has fetched the account yet
 let lastPath = "/", booted = false, pending = null;
 
-/** Open the portal at a page, as the console's links do: a report opens in the workspace it is kept in
- *  (a consumer's, in Inspectd Consumers), switching to it as Kavin's switcher would, with a reload. */
-export function portalAt(path, { report = null } = {}){ pending = {path, report}; }
+/** Open the portal at a page, as the console's links do: a report or View as Client switches workspace cleanly. */
+export function portalAt(path, { report = null, orgId = null } = {}){ pending = {path, report, orgId}; }
 
 const SIDE_COLLAPSED_KEY = "inspectd_portal_side_collapsed";
 function readSideCollapsed(){
@@ -169,7 +168,7 @@ function Sidebar({ active, me, ctx, collapsed, onToggleCollapse, onSwitch, onRol
 
 /* ---- the shell --------------------------------------------------------- */
 
-function Shell({ onExit, onReload }){
+function Shell({ onExit, onReload, impersonating = false, onReturnToOps = null }){
   const { portal, rows } = usePlatform();
   const [path0, setPath] = useState(lastPath);
   const [meReady, setMeReady] = useState(booted);
@@ -247,8 +246,30 @@ function Shell({ onExit, onReload }){
     : page === "report" ? <ReportPage key={bare} id={id} tab={tab} ctx={ctx} />
     : page === "account" ? <Account key={bare} ctx={ctx} tab={tab} />
     : <Jobs key={bare} ctx={ctx} />;
+  const effRole = currentRole === "SUPER" ? "OWNER" : (currentRole || "OWNER");
   return (
-    <div className={`ipp${collapsed ? " side-collapsed" : ""}`} ref={pane}>
+    <div className={`ipp${collapsed ? " side-collapsed" : ""}${impersonating ? " has-godbar" : ""}`} ref={pane}>
+      {impersonating ? (
+        <div className="ops-godbar" id="opsGodModeBar" role="region" aria-label="Ops God Mode">
+          <div className="gb-left">
+            <span className="gb-badge"><Shield size={12} strokeWidth={2.4} />OPS GOD MODE</span>
+            <span className="gb-who">Viewing as <b>{account?.name || "Client Workspace"}</b></span>
+          </div>
+          <div className="gb-right">
+            <div className="gb-roles" role="group" aria-label="Preview role">
+              {[["OWNER", "Owner"], ["ADMIN", "Admin"], ["USER", "User"]].map(([r, lbl]) => (
+                <button key={r} type="button" className={effRole === r ? "on" : ""} data-god-role={r} onClick={() => switchRole(r)}>
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="gb-return" id="returnToOpsBtn" onClick={onReturnToOps}>
+              <ArrowLeft size={13} strokeWidth={2.2} />
+              <span>Return to Ops</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
       <NoticeProvider>
         <PaneCtx.Provider value={{ scroller, pane }}>
           <div className="ipp-scroll" ref={scroller}>
@@ -279,16 +300,16 @@ function ReportPage({ id, tab, ctx }){
   return <ReportView id={id} tab={tab} ctx={ctx} row={() => portal.report(id)} />;
 }
 
-export function Portal({ onExit = () => {} }){
+export function Portal({ onExit = () => {}, impersonating = false, onReturnToOps = null }){
   const { portal } = usePlatform();
   // a reload, as after switching workspace: the shell starts over on the same page
   const [gen, setGen] = useState(0), [ready, setReady] = useState(!pending);
   useLayoutEffect(() => {   // the console's hand-off: the workspace first, then the page
     if (!pending) return;
-    const { path, report } = pending; pending = null;
-    const org = report && portal.reportOrg(report);
-    if (org && org !== portal.me().account.id) { portal.chooseWorkspace(org); booted = false; }
+    const { path, report, orgId } = pending; pending = null;
+    const targetOrg = orgId || (report && portal.reportOrg(report));
+    if (targetOrg && targetOrg !== portal.me().account.id) { portal.chooseWorkspace(targetOrg); booted = false; }
     lastPath = path; setReady(true); setGen(g => g + 1);
   }, []);
-  return ready ? <Shell key={gen} onExit={onExit} onReload={() => setGen(g => g + 1)} /> : null;
+  return ready ? <Shell key={gen} onExit={onExit} onReload={() => setGen(g => g + 1)} impersonating={impersonating} onReturnToOps={onReturnToOps} /> : null;
 }

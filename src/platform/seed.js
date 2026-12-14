@@ -10,7 +10,7 @@
  */
 import { DEALER } from "../dealer.js";
 import { REPORT_INDEX } from "./reportIndex.js";
-import { payoutFor, costFor, STATUS_LABELS } from "./jobModel.js";
+import { payoutFor, costFor, STATUS_LABELS, isConsumer } from "./jobModel.js";
 import { newRef, newLiveRef, replaceRowRef, stampSequentialRefs } from "./jobRef.js";
 import { demoDay } from "./demoDay.js";
 import { vehicleName } from "./vehicleName.js";
@@ -171,14 +171,37 @@ const METROS = ["75201", "30303", "37203", "80202", "84101"].map(zip => ({zip, .
 const METRO_OF_STATE = Object.fromEntries(METROS.map(m => [m.state, m.city]));
 // each metro's center (its downtown ZIP), for the Inspectd AI overview's "By location" (within 60 miles of one)
 export const METRO_CENTERS = METROS.map(m => ({name: m.city, state: m.state, lat: m.lat, lon: m.lon}));
-// the Providers tab's blocks: the four launch metros, Salt Lake City, then the national network
-export const PROVIDER_METROS = ["Denver", "Dallas", "Atlanta", "Nashville", "Salt Lake City", "National"];
+// the Providers tab's region blocks: launch metros, national network, and rural/independent coverage
+export const PROVIDER_METROS = ["Denver", "Dallas", "Atlanta", "Nashville", "Salt Lake City", "National", "Rural / Independent"];
 const PROVIDER_ZIP = new Map(PROVIDERS.map(p => [p.website.toLowerCase(), p.zip]));
-/** Which block a provider the searches found sits in: its seed metro, "National" for Lemon Squad, else "Other". */
+/** Which region block a provider sits in: explicit metro/region, seed metro, "National" for Lemon Squad, else "Rural / Independent". */
 export function providerMetro(shop){
-  if ((shop.name || "").trim().toLowerCase() === LEMON_SQUAD.name.toLowerCase()) return "National";
-  const zip = PROVIDER_ZIP.get(String(shop.website || "").toLowerCase()) || PROVIDERS.find(p => p.name === shop.name)?.zip;
-  return (zip && METRO_OF_STATE[ZIPS[zip].state]) || "Other";
+  if (shop?.metro) return shop.metro;
+  if ((shop?.name || "").trim().toLowerCase() === LEMON_SQUAD.name.toLowerCase()) return "National";
+  const zip = shop?.baseLocation?.zip || PROVIDER_ZIP.get(String(shop?.website || "").toLowerCase()) || PROVIDERS.find(p => p.name === shop?.name)?.zip;
+  return (zip && ZIPS[zip] && METRO_OF_STATE[ZIPS[zip].state]) || "Rural / Independent";
+}
+/** Base location (address, city, state, zip) for any provider, anchored to ZIP rather than fixed metro. */
+export function providerBaseLocation(shop){
+  if (shop?.baseLocation && (shop.baseLocation.city || shop.baseLocation.zip || shop.baseLocation.address)) {
+    return {
+      address: shop.baseLocation.address || "",
+      city: shop.baseLocation.city || "",
+      state: (shop.baseLocation.state || "").toUpperCase(),
+      zip: shop.baseLocation.zip || "",
+    };
+  }
+  const hit = PROVIDERS.find(p => p.name === shop?.name) || PROVIDERS.find(p => p.website.toLowerCase() === String(shop?.website || "").toLowerCase());
+  const zip = hit?.zip || "";
+  const z = zip && ZIPS[zip];
+  if (z) {
+    const street = hit?.address ? hit.address.split(",")[0].trim() : "";
+    return { address: street, city: z.city, state: z.state, zip };
+  }
+  if ((shop?.name || "").trim().toLowerCase() === LEMON_SQUAD.name.toLowerCase()) {
+    return { address: "", city: "Nationwide", state: "", zip: "" };
+  }
+  return { address: shop?.address || "", city: "", state: "", zip: "" };
 }
 // approximate geographic center of each state, for a ZIP that us-zips doesn't know
 const STATE_CENTERS = {AL: [32.8, -86.8], AK: [61.4, -152.3], AZ: [34.2, -111.7], AR: [34.9, -92.4], CA: [37.2, -119.5], CO: [39.0, -105.5], CT: [41.6, -72.7],
@@ -223,9 +246,9 @@ export function lookupFor(row, attempt = 0, added = []){
     return {...shop, lat: shop.address ? at.lat : null, lon: shop.address ? at.lon : null, miles: m, distance: m === null ? shop.distance : `${m} mi`};
   }).sort((a, b) => (a.miles === null) - (b.miles === null) || (a.miles ?? 0) - (b.miles ?? 0));
   const metroName = local ? METRO_OF_STATE[local] : metro.city;
-  for (const p of added) if (p.source === "manual" && (p.metro === metroName || p.metro === "National"))
-    shops.push({name: p.name, address: "", phone: p.phone || "", website: p.website || "", email: "", hours: "", services: "", rating: "",
-                distance: p.metro === "National" ? "Mobile, nationwide" : `Mobile, covers the ${p.metro} area`, notes: "", mobile: true, sources: [], lat: null, lon: null, miles: null});
+  for (const p of added) if ((p.source === "manual" || p.source === "applicant") && (p.status || "active") === "active" && (p.metro === metroName || p.metro === "National"))
+    shops.push({name: p.name, address: "", phone: p.phone || "", website: p.website || "", email: p.contact?.email || "", hours: "", services: p.vetting?.experience || "", rating: "",
+                distance: p.metro === "National" ? "Mobile, nationwide" : `Mobile, covers the ${p.metro} area`, notes: p.notes || "", mobile: true, sources: [], lat: null, lon: null, miles: null});
   const mobile = shops.filter(s => s.mobile).length;
   const here = [f.city, (f.state || "").toUpperCase()].filter(Boolean).join(", ") || `ZIP ${f.zip}`;
   const how = mobile === shops.length ? "All of them are mobile and come to the vehicle." : `${mobile} ${mobile === 1 ? "is" : "are"} mobile and ${mobile === 1 ? "comes" : "come"} to the vehicle; ${shops.length - mobile} ${shops.length - mobile === 1 ? "works" : "work"} from a shop and will also travel.`;
@@ -243,7 +266,7 @@ export function lookupFor(row, attempt = 0, added = []){
 
 /* ---- people ------------------------------------------------------- */
 
-export const SEED_VERSION = 22;   // bump when the seed changes shape: a stored older seed is replaced
+export const SEED_VERSION = 26;   // bump when the seed changes shape: a stored older seed is replaced
 export const PORTAL = "https://portal.inspectd.com";
 // The links the demo hands out (an inspector's job link) are built on the page's own origin, so a copied link opens
 // inside the demo, on localhost, a preview or staging alike. Invitation links stay on PORTAL: the demo has no invite page.
@@ -510,14 +533,19 @@ export function buildSeed(now = Date.now()){
       mail(row.form.email, mailSubject("claimed", veh, row.ref), claimAt, {kind: "claimed"});
       if (status === "prism_processing") {
         t = Math.min(now - 30 * 60e3, Date.parse(claimAt) + 18 * HOUR);
-        step(0, "prism_processing");
+        const pAt = step(0, "prism_processing");
+        m.report_processing = {phase: n % 2 === 0 ? "ready" : "processing", filename: `${make.replace(/\W/g, "")}_${row.form.vin.slice(-6)}_field.pdf`, updated_at: pAt};
+        m.report_delivery = {status: "pending", recipient: row.form.email, created_at: pAt};
       }
       if (status === "complete") {
         t = slot.getTime() + 1.5 * HOUR;
         step(0, "prism_processing");
         t = slot.getTime() + 3 * HOUR;
         const at = step(0, "complete");
-        m.report = {id: reportId(at, id12()), at, filename: `${make.replace(/\W/g, "")}_${row.form.vin.slice(-6)}_inspection.pdf`, shop: shopCard(s)};
+        const repId = reportId(at, id12());
+        m.report = {id: repId, at, filename: `${make.replace(/\W/g, "")}_${row.form.vin.slice(-6)}_inspection.pdf`, shop: shopCard(s)};
+        m.report_processing = {phase: "ready", filename: m.report.filename, updated_at: at};
+        m.report_delivery = {status: "delivered", method: "magic_link_email", report_id: repId, recipient: row.form.email, approved_by: cam.name, approved_at: at, sent_at: at};
         mail(row.form.email, mailSubject("complete", veh, row.ref), at, {kind: "complete"});
       }
     }
@@ -533,13 +561,12 @@ export function buildSeed(now = Date.now()){
     return row;
   });
 
-  stampSequentialRefs(rows);   // INS-1001 is the oldest; the newest record holds the highest number
-  // Clairvo uses the live INS-YYMM-XXXX inspection ID format (e.g., INS-2612-8E8B)
+  // Standardize ALL seeded orders across every workspace to live INS-E-YYMM-XXXX (Enterprise) / INS-C-YYMM-XXXX (Consumer) IDs
+  const orderedForRefs = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at) || String(a.id).localeCompare(String(b.id)));
   const liveRand = rng(20261212), liveTaken = new Set();
-  for (const row of rows) {
-    if (row.org.id === orgs.clairvo.id) {
-      replaceRowRef(row, newLiveRef(liveTaken, row.created_at, liveRand));
-    }
+  for (const row of orderedForRefs) {
+    const kind = isConsumer(row) ? "C" : "E";
+    replaceRowRef(row, newLiveRef(liveTaken, row.created_at, liveRand, kind));
   }
   rows.sort((a, b) => b.created_at.localeCompare(a.created_at));   // the list comes newest first
   // the customer's own reference on some business jobs: a fleet's unit number on most of Meridian's open jobs and a
@@ -551,9 +578,112 @@ export function buildSeed(now = Date.now()){
     if (row.org.id === orgs.crestview.id && (open || h % 3 === 0)) row.form.customer_ref = `Stock 24-${unique(1000, h, 9000)}`;
   }
   const auth = buildAuth(now, orgs, users, cam);
+  const seededApplicants = [
+    {
+      key: "apexmobileinspect.example",
+      source: "applicant",
+      status: "pending_approval",
+      name: "Apex Mobile Auto Inspections",
+      metro: "Dallas",
+      baseLocation: { address: "2140 S Lamar Blvd", city: "Austin", state: "TX", zip: "78704" },
+      phone: "(512) 555-0194",
+      assignmentSmsPhone: "(512) 555-0194",
+      assignmentSmsSameAsCell: true,
+      website: "https://apexmobileinspect.example",
+      coverageRadius: "50 mi",
+      contact: { name: "Marcus Delgado", email: "marcus@apexmobileinspect.example", cell: "(512) 555-0194" },
+      secondaryContact: { name: "Elena Delgado", role: "Dispatch Coordinator", email: "dispatch@apexmobileinspect.example", phone: "(512) 555-0199" },
+      vetting: {
+        experience: "ASE Master Certified · 12 yrs luxury, German & EV pre-purchase diagnostics",
+        aseCertified: true,
+        insurance: true,
+        w9: true,
+      },
+      documents: [
+        { id: "doc-apex-w9", type: "w9", filename: "Apex_Mobile_W9_2026.pdf", sizeLabel: "148 KB", uploadedAt: new Date(now - 0.8 * DAY).toISOString() },
+        { id: "doc-apex-coi", type: "coi", filename: "Apex_Garagekeepers_COI_2026.pdf", sizeLabel: "312 KB", uploadedAt: new Date(now - 0.8 * DAY).toISOString() },
+        { id: "doc-apex-ase", type: "ase", filename: "Marcus_Delgado_ASE_Master.pdf", sizeLabel: "224 KB", uploadedAt: new Date(now - 0.8 * DAY).toISOString() },
+      ],
+      metrics: { completedJobs: 0 },
+      notes: "",
+      notesLog: [
+        { id: "nl-apex-1", timestamp: new Date(now - 0.75 * DAY).toISOString(), author: "Cam Wood", sentiment: "positive", text: "Carries Autel MaxiSYS Ultra + digital paint thickness gauge. Verified COI limits ($1M/$2M).", jobRef: "" },
+      ],
+      added_at: new Date(now - 0.8 * DAY).toISOString(),
+      added_by: "Self-service application",
+      log: [{ at: new Date(now - 0.8 * DAY).toISOString(), by: "Applicant", what: "Application submitted", detail: "Austin, TX 78704 · 50 mi radius" }],
+    },
+    {
+      key: "summitfielddiag.example",
+      source: "applicant",
+      status: "pending_approval",
+      name: "Summit Field Diagnostics",
+      metro: "Rural / Independent",
+      baseLocation: { address: "", city: "Grand Junction", state: "CO", zip: "81501" },
+      phone: "(970) 555-0148",
+      assignmentSmsPhone: "(970) 555-0148",
+      assignmentSmsSameAsCell: true,
+      website: "https://summitfielddiag.example",
+      coverageRadius: "75 mi",
+      contact: { name: "Rachel Kim", email: "rachel@summitfielddiag.example", cell: "(970) 555-0148" },
+      secondaryContact: { name: "", role: "", email: "", phone: "" },
+      vetting: {
+        experience: "9 yrs dealer master technician · Subaru, Toyota & Western Slope rural AWD specialist",
+        aseCertified: true,
+        insurance: true,
+        w9: true,
+      },
+      documents: [
+        { id: "doc-sum-w9", type: "w9", filename: "Summit_Field_W9.pdf", sizeLabel: "132 KB", uploadedAt: new Date(now - 1.6 * DAY).toISOString() },
+        { id: "doc-sum-coi", type: "coi", filename: "Summit_COI_2026.pdf", sizeLabel: "285 KB", uploadedAt: new Date(now - 1.6 * DAY).toISOString() },
+        { id: "doc-sum-ase", type: "ase", filename: "Rachel_Kim_ASE_Certs.pdf", sizeLabel: "198 KB", uploadedAt: new Date(now - 1.6 * DAY).toISOString() },
+      ],
+      metrics: { completedJobs: 0 },
+      notes: "",
+      notesLog: [
+        { id: "nl-sum-1", timestamp: new Date(now - 1.4 * DAY).toISOString(), author: "Cam Wood", sentiment: "neutral", text: "Covers Grand Junction, Montrose, and Glenwood Springs corridor (75 mi rural radius).", jobRef: "" },
+      ],
+      added_at: new Date(now - 1.6 * DAY).toISOString(),
+      added_by: "Self-service application",
+      log: [{ at: new Date(now - 1.6 * DAY).toISOString(), by: "Applicant", what: "Application submitted", detail: "Grand Junction, CO 81501 · 75 mi · Rural" }],
+    },
+    {
+      key: "lonestarppi.example",
+      source: "applicant",
+      status: "pending_approval",
+      name: "Lone Star Pre-Purchase LLC",
+      metro: "Dallas",
+      baseLocation: { address: "1820 Commerce St", city: "Dallas", state: "TX", zip: "75201" },
+      phone: "(214) 555-0173",
+      assignmentSmsPhone: "(214) 555-0179",
+      assignmentSmsSameAsCell: false,
+      website: "https://lonestarppi.example",
+      coverageRadius: "60 mi",
+      contact: { name: "Devon Brooks", email: "devon@lonestarppi.example", cell: "(214) 555-0173" },
+      secondaryContact: { name: "Tanya Brooks", role: "Billing & Scheduling", email: "billing@lonestarppi.example", phone: "(214) 555-0179" },
+      vetting: {
+        experience: "7 yrs fleet & light-duty truck inspection · OBD-II + digital paint meter",
+        aseCertified: true,
+        insurance: true,
+        w9: false,
+      },
+      documents: [
+        { id: "doc-ls-coi", type: "coi", filename: "LoneStar_COI_Liability.pdf", sizeLabel: "274 KB", uploadedAt: new Date(now - 2.3 * DAY).toISOString() },
+        { id: "doc-ls-ase", type: "ase", filename: "Devon_Brooks_ASE.pdf", sizeLabel: "164 KB", uploadedAt: new Date(now - 2.3 * DAY).toISOString() },
+      ],
+      metrics: { completedJobs: 0 },
+      notes: "",
+      notesLog: [
+        { id: "nl-ls-1", timestamp: new Date(now - 2.1 * DAY).toISOString(), author: "Cam Wood", sentiment: "caution", text: "Strong DFW fleet references. Waiting on signed W-9 PDF before first payout.", jobRef: "" },
+      ],
+      added_at: new Date(now - 2.3 * DAY).toISOString(),
+      added_by: "Self-service application",
+      log: [{ at: new Date(now - 2.3 * DAY).toISOString(), by: "Applicant", what: "Application submitted", detail: "Dallas, TX 75201 · 60 mi radius" }],
+    },
+  ];
   return {version: SEED_VERSION, seededAt: new Date(now).toISOString(), rows, ...auth, meta: META,
           reports: buildReports(rows, orgs.inspectd.id), portal: {orgId: orgs.clairvo.id, viewRole: null},
-          providers: []};   // provider records (contacts, hand-added providers): PlatformStore.jsx; none to start
+          providers: seededApplicants};
 }
 
 /* ---- accounts, workspaces, roles and invitations (apps/auth/store.py) ---- */
@@ -562,7 +692,7 @@ export function buildSeed(now = Date.now()){
 export const META = {
   agent_enabled: true, mail_enabled: true, mail_from: "Inspectd <jobs@inspectd.com>", mail_test_sender: false,
   storage: "postgres", payments_enabled: true, support_email: "support@inspectd.com", google_enabled: true,
-  reports_url: PORTAL, portal_url: PORTAL,
+  reports_url: PORTAL, portal_url: PORTAL, require_prism_qa: true,
 };
 // AUTH_SUPER_EMAILS: addresses the server grants team access to on sight, so it cannot be revoked here
 export const SUPER_EMAILS = ["kavin@inspectd.com"];
@@ -642,6 +772,34 @@ const ORG_PROFILES = {
   },
 };
 
+const DEFAULT_ORG_CONFIG = {
+  defaultInspectorInstructions: [],
+  featureFlags: {
+    showListingUrl: true,
+    allowScopeDeselect: true,
+    enableBulkUpload: true,
+    showPassThroughCost: true,
+    vinscanPreview: true,
+    prismQaPolicy: "inherit",
+  },
+};
+
+const ORG_CONFIGS = {
+  clairvo: {
+    defaultInspectorInstructions: [
+      "Do not discuss offer price, valuation, or buyer identity with the seller.",
+    ],
+    featureFlags: {
+      showListingUrl: true,
+      allowScopeDeselect: true,
+      enableBulkUpload: true,
+      showPassThroughCost: true,
+      vinscanPreview: true,
+      prismQaPolicy: "inherit",
+    },
+  },
+};
+
 function buildAuth(now, jobOrgs, jobUsers, cam){
   const r = rng(20261105), id12 = () => pick(r, HEX, 12), DAY = 864e5;
   // a time of day of their own for each person, so a member list doesn't read as one batch
@@ -652,8 +810,14 @@ function buildAuth(now, jobOrgs, jobUsers, cam){
   for (const [k, people] of Object.entries(TEAM)) {
     const oldest = Math.max(...people.map(p => p[5]));
     const [, , , type, location] = ORGS.find(o => o[0] === k);
-    const prof = ORG_PROFILES[k] || {primaryContactName: "", contactEmail: "", companyAddress: location || "", billingSameAsCompany: true, billingAddress: location || ""};
-    const org = {id: jobOrgs[k].id, name: ORG_NAMES[k], slug: slugify(ORG_NAMES[k]), type, location, profile: {...prof}, created_at: at(oldest + 0.4), created_by: null};
+    const prof = ORG_PROFILES[k] || {companyPhone: "", primaryContactName: "", primaryContactPhone: "", contactEmail: "", companyAddress: location || "", billingSameAsCompany: true, billingAddress: location || ""};
+    const cfg = ORG_CONFIGS[k] || DEFAULT_ORG_CONFIG;
+    const org = {
+      id: jobOrgs[k].id, name: ORG_NAMES[k], slug: slugify(ORG_NAMES[k]), type, location,
+      profile: {...prof},
+      config: {defaultInspectorInstructions: [...cfg.defaultInspectorInstructions], featureFlags: {...DEFAULT_ORG_CONFIG.featureFlags, ...cfg.featureFlags}},
+      created_at: at(oldest + 0.4), created_by: null,
+    };
     orgs.push(org);
     for (const [key, name, email, role, signin, days] of people) {
       let u = byKey[key];
@@ -706,6 +870,8 @@ function reportFlow(row, x, created, k){
   k.setT(visit.getTime() + 3 * k.HOUR);
   const at = k.step(0, "complete");
   m.report = {id: rep.id, at, filename: rep.filename, shop: shopCard(shop)};
+  m.report_processing = {phase: "ready", filename: rep.filename, updated_at: at};
+  m.report_delivery = {status: "delivered", method: "magic_link_email", report_id: rep.id, recipient: row.form.email, approved_by: k.cam.name, approved_at: at, sent_at: at};
   k.mail(row.form.email, mailSubject("complete", k.veh, row.ref), at, {kind: "complete"});
   return row;
 }

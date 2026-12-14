@@ -101,21 +101,29 @@ export function classifyClass(v){
 // Operations console says "Received". Every other status reads the same everywhere. Every surface takes its words
 // from here (docs/platform/decisions.md, "Job statuses").
 export const STATUS_LABELS = {
-  console:  {new: "Received",  dispatching: "Dispatching", claimed: "Claimed", prism_processing: "Prism Processing", complete: "Complete", canceled: "Canceled"},
+  console:  {new: "Submitted", dispatching: "Dispatching", claimed: "Inspecting", prism_processing: "Prism Review", complete: "Complete", canceled: "Canceled"},
   customer: {new: "Submitted", dispatching: "Dispatching", claimed: "Inspecting", prism_processing: "Prism Processing", complete: "Complete", canceled: "Canceled"},
+};
+/** Unified 6-status color palette shared across Client Portal & Operations Console. */
+export const UNIFIED_STATUS_THEME = {
+  new:              { soft: "#CFFAFE", text: "#0E7490", border: "#22D3EE", solid: "#0891B2", pill: "st-submitted" },
+  dispatching:      { soft: "#DBEAFE", text: "#1E40AF", border: "#60A5FA", solid: "#0B63F6", pill: "st-dispatching" },
+  claimed:          { soft: "#FEF3C7", text: "#92400E", border: "#F59E0B", solid: "#D97706", pill: "st-progress" },
+  prism_processing: { soft: "#E0E7FF", text: "#3730A3", border: "#818CF8", solid: "#4F46E5", pill: "st-prism" },
+  complete:         { soft: "#D1FAE5", text: "#065F46", border: "#34D399", solid: "#059669", pill: "st-complete" },
+  canceled:         { soft: "#E5E7EB", text: "#374151", border: "#9CA3AF", solid: "#4B5563", pill: "st-canceled" },
 };
 /** A status's word for an audience ("console" or "customer"). */
 export const statusLabel = (key, audience = "console") => STATUS_LABELS[audience]?.[key] || key;
 
-// [stored key, the console's label, pill hue]. Stages are neutral; only Complete and Canceled carry a color.
-// What each means: docs/platform/decisions.md, "Job statuses".
+// [stored key, the console's label, unified status pill class]
 export const STATUSES = [
-  ["new", STATUS_LABELS.console.new, "gray"],
-  ["dispatching", STATUS_LABELS.console.dispatching, "gray"],
-  ["claimed", STATUS_LABELS.console.claimed, "gray"],
-  ["prism_processing", STATUS_LABELS.console.prism_processing, "blue"],
-  ["complete", STATUS_LABELS.console.complete, "green"],
-  ["canceled", STATUS_LABELS.console.canceled, "red"],
+  ["new", STATUS_LABELS.console.new, UNIFIED_STATUS_THEME.new.pill],
+  ["dispatching", STATUS_LABELS.console.dispatching, UNIFIED_STATUS_THEME.dispatching.pill],
+  ["claimed", STATUS_LABELS.console.claimed, UNIFIED_STATUS_THEME.claimed.pill],
+  ["prism_processing", STATUS_LABELS.console.prism_processing, UNIFIED_STATUS_THEME.prism_processing.pill],
+  ["complete", STATUS_LABELS.console.complete, UNIFIED_STATUS_THEME.complete.pill],
+  ["canceled", STATUS_LABELS.console.canceled, UNIFIED_STATUS_THEME.canceled.pill],
 ];
 export const STATUS = Object.fromEntries(STATUSES.map(([k, label, hue]) => [k, [hue, label]]));
 export const OPEN_STATUSES = ["new", "dispatching", "claimed", "prism_processing"];

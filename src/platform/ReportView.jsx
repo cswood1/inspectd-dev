@@ -44,11 +44,20 @@ const stay = e => e.preventDefault();
 
 /** The document for a report row: its report.json, with the row's own fields over it (as the store returns it). */
 export async function reportDoc(row){
-  const res = await fetch(`/portal/reports/${row.id}/report.json`);
+  const assetId = row.source_report_id || row.id;
+  const res = await fetch(`/portal/reports/${assetId}/report.json`);
   if (!res.ok) throw new Error("No such report");
   const doc = await res.json();
   const {raw_text, ...content} = doc;
-  return {...content, ...row, inspection: {...content.inspection, ...row.inspection}, images: content.images, findings: content.findings, insight: content.insight};
+  return {
+    ...content,
+    ...row,
+    vehicle: {...content.vehicle, ...row.vehicle},
+    inspection: {...content.inspection, ...row.inspection},
+    images: content.images,
+    findings: content.findings,
+    insight: content.insight,
+  };
 }
 
 export function ReportView({ id, row: getRow, ctx, isPublic = false, tab = "" }){
@@ -84,8 +93,8 @@ export function ReportView({ id, row: getRow, ctx, isPublic = false, tab = "" })
   const total = Math.max(current?.photo_count || 0, ims.length), partial = total > ims.length;
   const ROLE = {hero: "Exterior", interior: "Interior", issue: "Issue"};
   const photoLabel = (im, n) => im.caption || ROLE[im.role] || `Photo ${n + 1}`;
-  const imgUrl = im => `/portal/reports/${current.id}/images/${im.filename}`;
-  const thumbUrl = im => im.thumb ? `/portal/reports/${current.id}/images/${im.thumb}` : imgUrl(im);
+  const imgUrl = im => `/portal/reports/${current.source_report_id || current.id}/images/${im.filename}`;
+  const thumbUrl = im => im.thumb ? `/portal/reports/${current.source_report_id || current.id}/images/${im.thumb}` : imgUrl(im);
   // the header photo: the one picked as the hero for a demo report, else the first one shot in landscape and big
   // enough to fill it
   const pic = ims.find(im => im.role === "hero") || ims.find(im => im.width >= im.height && im.width >= 640) || ims.find(im => im.width >= 640) || null;

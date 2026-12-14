@@ -6,7 +6,7 @@
  */
 
 export const REF_START = 1001;
-export const REF_RE = /^INS-(?:[1-9]\d{3}|\d{4}-[A-Z0-9]{4})$/;
+export const REF_RE = /^INS-(?:[1-9]\d{3}|(?:[EC]-)?\d{4}-[A-Z0-9]{4})$/;
 const LIVE_HEX = "0123456789ABCDEF";
 
 /** INS-1001 for 1001. */
@@ -24,12 +24,14 @@ export function newRef(taken){
   return ref;
 }
 
-/** Generate a live inspection reference in INS-YYMM-XXXX format (e.g., INS-2612-8E8B). */
-export function newLiveRef(taken, isoDate = null, rand = null){
+/** Generate a live inspection reference in INS-E-YYMM-XXXX (Enterprise) or INS-C-YYMM-XXXX (Consumer) format. */
+export function newLiveRef(taken, isoDate = null, rand = null, kind = "E"){
   const d = isoDate ? new Date(isoDate) : new Date();
   const valid = !isNaN(d.getTime()) ? d : new Date();
   const yy = String(valid.getUTCFullYear()).slice(-2);
   const mm = String(valid.getUTCMonth() + 1).padStart(2, "0");
+  const k = String(kind || "E").toUpperCase();
+  const prefix = k === "C" || k === "CONSUMER" ? "C" : "E";
   const nextHex4 = () => {
     if (typeof rand === "function") {
       return Array.from({length: 4}, () => LIVE_HEX[Math.floor(rand() * 16)]).join("");
@@ -40,16 +42,18 @@ export function newLiveRef(taken, isoDate = null, rand = null){
   };
   let ref = "";
   for (let i = 0; i < 64; i++) {
-    ref = `INS-${yy}${mm}-${nextHex4()}`;
+    ref = `INS-${prefix}-${yy}${mm}-${nextHex4()}`;
     if (!taken || !taken.has(ref)) break;
   }
   taken?.add(ref);
   return ref;
 }
 
-/** A reference as typed, in any case, with or without dashes ("ins26128e8b", "INS-2612-8E8B", "ins1001"), as stored, or null. */
+/** A reference as typed, in any case, with or without dashes ("inse26128e8b", "INS-E-2612-8E8B", "ins1001"), as stored, or null. */
 export function normRef(s){
   const k = String(s || "").trim().toUpperCase().replace(/[\s-]/g, "");
+  const typed = k.match(/^INS([EC])(\d{4})([A-Z0-9]{4})$/);
+  if (typed) return `INS-${typed[1]}-${typed[2]}-${typed[3]}`;
   const live = k.match(/^INS(\d{4})([A-Z0-9]{4})$/);
   if (live) return `INS-${live[1]}-${live[2]}`;
   const seq = k.match(/^INS(\d{4})$/);

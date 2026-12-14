@@ -181,7 +181,7 @@ const CHEV = <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke=
 let openSelect = null;   // one menu open at a time, across every select on the page
 export const anySelectOpen = () => !!openSelect;
 
-export function CSelect({ value, options, onChange, className = "", label, disabled = false }){
+export function CSelect({ id, value, options, onChange, className = "", label, disabled = false }){
   const [open, setOpen] = useState(false), [up, setUp] = useState(false), [act, setAct] = useState(-1);
   const root = useRef(null), btn = useRef(null), menu = useRef(null);
   const sel = Math.max(0, options.findIndex(o => o.value === value));
@@ -217,7 +217,7 @@ export function CSelect({ value, options, onChange, className = "", label, disab
   useEffect(() => { if (open) menu.current?.querySelector(".copt.act")?.scrollIntoView({ block: "nearest" }); }, [act, open]);
   return (
     <span className="csel-wrap" ref={root}>
-      <button type="button" ref={btn} aria-haspopup="listbox" aria-expanded={open ? "true" : "false"} aria-label={label}
+      <button id={id} type="button" ref={btn} aria-haspopup="listbox" aria-expanded={open ? "true" : "false"} aria-label={label}
         className={`csel ${className}`.trim()} disabled={disabled}
         onClick={e => { e.stopPropagation(); open ? close() : doOpen(); }} onKeyDown={onKeyDown}>
         <span className="csel-t">{options[sel]?.label ?? ""}</span>{CHEV}

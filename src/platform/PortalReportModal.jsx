@@ -12,7 +12,7 @@ import { ReportView } from "./ReportView.jsx";
  * Supports loading a hosted external report URL (https://www.inspectd.com/report/...) in an <iframe>
  * in production, or rendering the local ReportView seamlessly in demo mode.
  */
-export function PortalReportModal({ job, onClose }){
+export function PortalReportModal({ job, onClose, resolveReport = null, onNotify = null, onApproveReport = null, scoped = false }){
   const { portal } = usePlatform();
   const { notify } = useNotices();
   const [copied, setCopied] = useState(false);
@@ -27,24 +27,33 @@ export function PortalReportModal({ job, onClose }){
     const onKey = e => {
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       }
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [job, onClose]);
 
-  if (!job || !job.report) return null;
+  if (!job || !(job.report || job.meta?.report)) return null;
 
-  const rep = job.report;
-  const shareUrl = reportShareUrl(rep);
+  const rawRep = job.report || job.meta?.report;
+  const resolvedDoc = resolveReport ? resolveReport(rawRep.id) : null;
+  const rep = {
+    ...rawRep,
+    share_token: rawRep.share_token || resolvedDoc?.share?.token || "",
+    external_url: rawRep.external_url || resolvedDoc?.external_url || "",
+  };
+  const shareUrl = rep.external_url || reportShareUrl(rep);
   const externalIframeUrl = rep.external_url && /^https?:\/\//i.test(rep.external_url) ? rep.external_url : "";
   const title = vehicleOf(job.form);
+  const inPrismReview = !!onApproveReport && job.status === "prism_processing" && job.meta?.report_delivery?.status !== "delivered";
 
   const handleCopy = async () => {
     await copyText(shareUrl);
     setCopied(true);
-    notify("Shareable report link copied", shareUrl, "teal", 3500);
+    if (onNotify) onNotify("Shareable report link copied");
+    else notify("Shareable report link copied", shareUrl, "teal", 3500);
     clearTimeout(copyTimer.current);
     copyTimer.current = setTimeout(() => setCopied(false), 1500);
   };
@@ -62,8 +71,20 @@ export function PortalReportModal({ job, onClose }){
             <strong className="rvm-title">{title}</strong>
             <span className="rvm-sep" aria-hidden="true">·</span>
             <span className="rvm-ref mono">{job.ref}</span>
+            {inPrismReview ? <span className="rvm-prism-pill" id="rvmPrismPill">Prism Review</span> : null}
           </div>
           <div className="rvm-bar-actions">
+            {inPrismReview ? (
+              <button
+                type="button"
+                className="rvm-btn rvm-approve"
+                id="rvmApproveBtn"
+                onClick={() => onApproveReport(job)}
+              >
+                <Check size={14} strokeWidth={2.4} />
+                <span>Approve &amp; Send to Client</span>
+              </button>
+            ) : null}
             <a
               className="rvm-btn"
               id="rvmOpenNewTab"
@@ -107,12 +128,12 @@ export function PortalReportModal({ job, onClose }){
             />
           ) : (
             <PaneCtx.Provider value={{ scroller, pane: frame }}>
-              <div className="rvm-inline">
+              <div className={`rvm-inline${scoped ? " ipp rvm-report-scope" : ""}`}>
                 <ReportView
                   id={rep.id}
                   isPublic
                   ctx={{ navigate() {}, refreshCounts() {} }}
-                  row={() => portal.report(rep.id)}
+                  row={() => (resolveReport ? resolveReport(rep.id) : portal.report(rep.id))}
                 />
               </div>
             </PaneCtx.Provider>
