@@ -103,8 +103,9 @@
   --map-state:rgba(11,42,91,.15); --map-county:rgba(11,42,91,.22); --map-road:rgba(11,42,91,.40);
   --map-city:#334155; --map-label:#0B2A5B; --map-state-label:rgba(11,42,91,.58);
   --map-leader:rgba(11,42,91,.45); --map-leader-dot:rgba(11,42,91,.72);
-  --map-received:#0B63F6;      /* Inspectd cobalt; white numerals are about 5:1 */
-  --map-dispatching:#D97706;   /* amber, distinct from cobalt */
-  --map-claimed:#0B2A5B;       /* royal navy, distinct from cobalt #0B63F6 */
-  --map-received-glow:rgba(11,99,246,.32); --map-dispatching-glow:rgba(217,119,6,.30); --map-claimed-glow:rgba(11,42,91,.30);
+  --map-received:#0891B2;      /* Submitted cyan */
+  --map-dispatching:#0B63F6;   /* Dispatching cobalt */
+  --map-claimed:#D97706;       /* Inspecting amber */
+  --map-prism:#4F46E5;         /* Prism Review indigo */
+  --map-received-glow:rgba(8,145,178,.32); --map-dispatching-glow:rgba(11,99,246,.32); --map-claimed-glow:rgba(217,119,6,.30); --map-prism-glow:rgba(79,70,229,.34);
 }

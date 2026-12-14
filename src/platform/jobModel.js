@@ -101,33 +101,43 @@ export function classifyClass(v){
 // Operations console says "Received". Every other status reads the same everywhere. Every surface takes its words
 // from here (docs/platform/decisions.md, "Job statuses").
 export const STATUS_LABELS = {
-  console:  {new: "Received",  dispatching: "Dispatching", claimed: "Claimed", complete: "Complete", canceled: "Canceled"},
-  customer: {new: "Submitted", dispatching: "Dispatching", claimed: "Claimed", complete: "Complete", canceled: "Canceled"},
+  console:  {new: "Submitted", dispatching: "Dispatching", claimed: "Inspecting", prism_processing: "Prism Review", complete: "Complete", canceled: "Canceled"},
+  customer: {new: "Submitted", dispatching: "Dispatching", claimed: "Inspecting", prism_processing: "Prism Processing", complete: "Complete", canceled: "Canceled"},
+};
+/** Unified 6-status color palette shared across Client Portal & Operations Console. */
+export const UNIFIED_STATUS_THEME = {
+  new:              { soft: "#CFFAFE", text: "#0E7490", border: "#22D3EE", solid: "#0891B2", pill: "st-submitted" },
+  dispatching:      { soft: "#DBEAFE", text: "#1E40AF", border: "#60A5FA", solid: "#0B63F6", pill: "st-dispatching" },
+  claimed:          { soft: "#FEF3C7", text: "#92400E", border: "#F59E0B", solid: "#D97706", pill: "st-progress" },
+  prism_processing: { soft: "#E0E7FF", text: "#3730A3", border: "#818CF8", solid: "#4F46E5", pill: "st-prism" },
+  complete:         { soft: "#D1FAE5", text: "#065F46", border: "#34D399", solid: "#059669", pill: "st-complete" },
+  canceled:         { soft: "#E5E7EB", text: "#374151", border: "#9CA3AF", solid: "#4B5563", pill: "st-canceled" },
 };
 /** A status's word for an audience ("console" or "customer"). */
 export const statusLabel = (key, audience = "console") => STATUS_LABELS[audience]?.[key] || key;
 
-// [stored key, the console's label, pill hue]. Stages are neutral; only Complete and Canceled carry a color.
-// What each means: docs/platform/decisions.md, "Job statuses".
+// [stored key, the console's label, unified status pill class]
 export const STATUSES = [
-  ["new", STATUS_LABELS.console.new, "gray"],
-  ["dispatching", STATUS_LABELS.console.dispatching, "gray"],
-  ["claimed", STATUS_LABELS.console.claimed, "gray"],
-  ["complete", STATUS_LABELS.console.complete, "green"],
-  ["canceled", STATUS_LABELS.console.canceled, "red"],
+  ["new", STATUS_LABELS.console.new, UNIFIED_STATUS_THEME.new.pill],
+  ["dispatching", STATUS_LABELS.console.dispatching, UNIFIED_STATUS_THEME.dispatching.pill],
+  ["claimed", STATUS_LABELS.console.claimed, UNIFIED_STATUS_THEME.claimed.pill],
+  ["prism_processing", STATUS_LABELS.console.prism_processing, UNIFIED_STATUS_THEME.prism_processing.pill],
+  ["complete", STATUS_LABELS.console.complete, UNIFIED_STATUS_THEME.complete.pill],
+  ["canceled", STATUS_LABELS.console.canceled, UNIFIED_STATUS_THEME.canceled.pill],
 ];
 export const STATUS = Object.fromEntries(STATUSES.map(([k, label, hue]) => [k, [hue, label]]));
-export const OPEN_STATUSES = ["new", "dispatching", "claimed"];
+export const OPEN_STATUSES = ["new", "dispatching", "claimed", "prism_processing"];
 export const CLOSED_STATUSES = ["complete", "canceled"];
 export const isClosed = r => CLOSED_STATUSES.includes(r.status);
 // the button on a job's row: its next step
 // the board's one button per row (Board.jsx): Dispatch a Received job, Open any other, Reopen a canceled one
-export const NEXT_STEP = {new: "Dispatch", dispatching: "Open", claimed: "Open", complete: "Open", canceled: "Reopen"};
+export const NEXT_STEP = {new: "Dispatch", dispatching: "Open", claimed: "Open", prism_processing: "Open", complete: "Open", canceled: "Reopen"};
 
 /* ---- provider payout ---------------------------------------------------- */
 
 // Made up for now; real pricing replaces this one function.
 const PAYOUT_BY_TIER = {1: 10500, 2: 11500, 3: 13000, 4: 14500, 5: 16000};
+const CLIENT_PRICE_BY_TIER = {1: 18900, 2: 19900, 3: 21900, 4: 23900, 5: 26900};
 const CLASS_ADD = {standard: 0, ev: 1000, exotic: 2500};
 export const PAYOUT_CAP = 18500;
 export const DEFAULT_TIER = 2;   // a ZIP with no known price tier
@@ -135,6 +145,11 @@ export const DEFAULT_TIER = 2;   // a ZIP with no known price tier
 export function payoutFor(tier, vehicleClass){
   const base = PAYOUT_BY_TIER[tier] ?? PAYOUT_BY_TIER[DEFAULT_TIER];
   return Math.min(base + (CLASS_ADD[vehicleClass] || 0), PAYOUT_CAP);
+}
+/** Pass-through inspection cost in cents charged to a client workspace for a ZIP tier and vehicle class. */
+export function costFor(tier, vehicleClass){
+  const base = CLIENT_PRICE_BY_TIER[tier] ?? CLIENT_PRICE_BY_TIER[DEFAULT_TIER];
+  return base + (CLASS_ADD[vehicleClass] || 0);
 }
 export const dollars = cents => "$" + Math.round((cents || 0) / 100).toLocaleString("en-US");
 

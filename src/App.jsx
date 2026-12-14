@@ -166,6 +166,8 @@ function Homepage({ onGo }) {
 
 export default function App({ initialView = "platform-ops" } = {}) {
   const [view, setView] = useState(initialView);   // a deep link (/reports/<id>) opens the client portal
+  const [opsImpersonating, setOpsImpersonating] = useState(false);
+  const [opsSection, setOpsSection] = useState("jobs");
   const [vehicle, setVehicle] = useState(INVENTORY[0]);
   const [dnVehicle, setDnVehicle] = useState(DN_INVENTORY[0]);
   const [tab, setTab] = useState(null); // null | { context, step, orderId? }
@@ -190,6 +192,7 @@ export default function App({ initialView = "platform-ops" } = {}) {
   useEffect(() => () => clearTimeout(hideChrome.current), []);
 
   const go = (nextView) => {
+    if (nextView !== "platform-portal") setOpsImpersonating(false);
     setView(nextView);
     setTab(null);
   };
@@ -290,8 +293,36 @@ export default function App({ initialView = "platform-ops" } = {}) {
         <div className="h-full overflow-auto">
           {view === "home" && <Homepage onGo={go} />}
           {view === "capture-app" && <CaptureApp />}
-          {view === "platform-ops" && <Console onOpenPortal={(path, opts) => { if (path) portalAt(path, opts); go("platform-portal"); }} onExit={() => go("home")} />}
-          {view === "platform-portal" && <ClientPortal onExit={() => go("home")} />}
+          {view === "platform-ops" && (
+            <Console
+              initialSection={opsSection}
+              onOpenPortal={(path, opts) => {
+                setOpsImpersonating(false);
+                if (path) portalAt(path, opts);
+                go("platform-portal");
+              }}
+              onViewAsClient={(orgId) => {
+                setOpsSection("customers");
+                setOpsImpersonating(true);
+                portalAt("/jobs", { orgId });
+                setView("platform-portal");
+                setTab(null);
+              }}
+              onExit={() => go("home")}
+            />
+          )}
+          {view === "platform-portal" && (
+            <ClientPortal
+              impersonating={opsImpersonating}
+              onReturnToOps={() => {
+                setOpsImpersonating(false);
+                setOpsSection("customers");
+                setView("platform-ops");
+                setTab(null);
+              }}
+              onExit={() => go("home")}
+            />
+          )}
           {view === "platform-enterprise" && <EnterprisePortal onExit={() => go("home")} />}
           {view === "platform-provider" && <ProviderPortal onExit={() => go("home")} />}
           {view === "platform-internal" && <InternalRequests />}

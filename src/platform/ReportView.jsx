@@ -44,11 +44,20 @@ const stay = e => e.preventDefault();
 
 /** The document for a report row: its report.json, with the row's own fields over it (as the store returns it). */
 export async function reportDoc(row){
-  const res = await fetch(`/portal/reports/${row.id}/report.json`);
+  const assetId = row.source_report_id || row.id;
+  const res = await fetch(`/portal/reports/${assetId}/report.json`);
   if (!res.ok) throw new Error("No such report");
   const doc = await res.json();
   const {raw_text, ...content} = doc;
-  return {...content, ...row, inspection: {...content.inspection, ...row.inspection}, images: content.images, findings: content.findings, insight: content.insight};
+  return {
+    ...content,
+    ...row,
+    vehicle: {...content.vehicle, ...row.vehicle},
+    inspection: {...content.inspection, ...row.inspection},
+    images: content.images,
+    findings: content.findings,
+    insight: content.insight,
+  };
 }
 
 export function ReportView({ id, row: getRow, ctx, isPublic = false, tab = "" }){
@@ -84,8 +93,8 @@ export function ReportView({ id, row: getRow, ctx, isPublic = false, tab = "" })
   const total = Math.max(current?.photo_count || 0, ims.length), partial = total > ims.length;
   const ROLE = {hero: "Exterior", interior: "Interior", issue: "Issue"};
   const photoLabel = (im, n) => im.caption || ROLE[im.role] || `Photo ${n + 1}`;
-  const imgUrl = im => `/portal/reports/${current.id}/images/${im.filename}`;
-  const thumbUrl = im => im.thumb ? `/portal/reports/${current.id}/images/${im.thumb}` : imgUrl(im);
+  const imgUrl = im => `/portal/reports/${current.source_report_id || current.id}/images/${im.filename}`;
+  const thumbUrl = im => im.thumb ? `/portal/reports/${current.source_report_id || current.id}/images/${im.thumb}` : imgUrl(im);
   // the header photo: the one picked as the hero for a demo report, else the first one shot in landscape and big
   // enough to fill it
   const pic = ims.find(im => im.role === "hero") || ims.find(im => im.width >= im.height && im.width >= 640) || ims.find(im => im.width >= 640) || null;
@@ -249,7 +258,7 @@ export function ReportView({ id, row: getRow, ctx, isPublic = false, tab = "" })
       <header className={`cr-hero${r ? (pic ? " img" : " noimg") : ""}`} id="hero" ref={heroEl} style={r && pic ? { backgroundImage: `url("${imgUrl(pic)}")` } : undefined}>
         <div className="cr-hero-in pad">
           <div className="cr-hero-top">
-            {!isPublic ? <a className="backlink" href="/reports" id="dBack" onClick={e => { stay(e); ctx.navigate("/reports"); }}><Svg src='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg>' />All reports</a> : null}
+            {!isPublic ? <a className="backlink" href="/jobs" id="dBack" onClick={e => { stay(e); ctx.navigate("/jobs"); }}><Svg src='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg>' />All inspections</a> : null}
           </div>
           <h1 id="dTitle">{missing ? "Report not found" : r ? title(r) : ""}</h1>
           <p className="cr-sub" id="dSub">{missing && isPublic ? <>{"This link isn't valid or was withdrawn. "}<a href="/find-my-report" onClick={stay}>Lost your link? Get it again</a>.</> : r ? [v.trim, v.engine, v.transmission, v.drivetrain, v.fuel].filter(Boolean).join(" · ") : ""}</p>
