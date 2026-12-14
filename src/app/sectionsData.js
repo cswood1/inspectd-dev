@@ -1,5 +1,5 @@
 /* Swap this for the hosted Cold Start sample report. No report payload lives in the app. */
-export const SAMPLE_REPORT_URL = "https://www.inspectd.com";
+export const SAMPLE_REPORT_URL = "https://www.inspectd.com/report/partner/coldstart/0478d0ec97b23857f015d67e4220c06ad1c54d6c81a1457a19ce7d5dfa5352a3";
 
 const photo = (id, t, hint) => ({ id, kind: "photo", t, hint });
 const check = (id, t, prompt) => ({ id, kind: "check", t, prompt });
