@@ -5,42 +5,38 @@
  */
 
 import { normRef } from "./jobRef.js";
+import { canViewPricing } from "./workspaceConfig.js";
 
-// path -> sidebar item and page; the same table as nav.js ROUTES
+// path -> sidebar item and page
 export const ROUTES = [
-  [/^\/reports$/, "reports", "reports"],
-  [/^\/reports\/([0-9]{8}-[0-9]{6}-[a-f0-9]{6})$/, "reports", "report"],
   [/^\/jobs$/, "jobs", "jobs"],
   [/^\/jobs\/new$/, "jobs", "new"],
   [/^\/jobs\/bulk$/, "jobs", "bulk"],
-  [/^\/jobs\/(INS-[1-9]\d{3})$/, "jobs", "job"],   // an inspection's URL is its reference (jobRef.js)
-  [/^\/intelligence$/, "intelligence", "intelligence"],   // business workspaces only (resolve sends others to their landing page)
-  [/^\/team$/, "team", "team"],
-  [/^\/settings$/, "settings", "settings"],
+  [/^\/jobs\/(INS-(?:[1-9]\d{3}|\d{4}-[A-Z0-9]{4}))$/, "jobs", "job"],   // an inspection's URL is its reference (jobRef.js)
+  [/^\/reports\/([0-9]{8}-[0-9]{6}-[a-f0-9]{6})$/, "jobs", "report"],   // report viewer opened from Inspections
+  [/^\/account$/, "account", "account"],                                // Owner / Admin unified Account hub
 ];
-// a business (fleet or dealer) works from its reports; a consumer workspace and a marketplace's shoppers from their jobs
 export const isBusiness = type => type === "fleet" || type === "dealer";
 const asAccount = account => (account && typeof account === "object" ? account : {type: account || "", slug: ""});
-/** Inspection Intelligence stays on fleet and dealer workspaces. Clairvo is a fleet client with no history yet, so it is omitted there only. */
-export const showsIntelligence = account => { const a = asAccount(account); return isBusiness(a.type) && a.slug !== "clairvo"; };
-export const landing = account => { const a = asAccount(account); return a.slug === "clairvo" ? "/jobs" : isBusiness(a.type) ? "/reports" : "/jobs"; };
+export const showsIntelligence = () => false;
+export const landing = () => "/jobs";
+
 /**
- * Where a path really goes: the landing page for "/" (and anything unknown), and the pages folded into others. A job
- * goes by its reference: one typed in another case or without the dash is tidied, and an old link by internal id
- * (/jobs/<12 hex>) is sent on to the reference, which `refOf(id)` looks up ("" when the job isn't the account's).
+ * Resolve incoming portal path, enforcing Owner/Admin gating on /account and redirecting legacy paths cleanly.
  */
-export function resolve(path, type, refOf = () => "", account = null){
-  const bare = path.split("#")[0];
+export function resolve(path, type, refOf = () => "", account = null, role = "OWNER"){
+  const [bare, hash = ""] = String(path || "/").split("#");
+  const isManager = canViewPricing(role);
   const job = bare.match(/^\/jobs\/([^/]+)$/);
   if (job && !["new", "bulk"].includes(job[1])) {
     const ref = normRef(job[1]) || (/^[0-9a-f]{12}$/.test(job[1]) ? refOf(job[1]) : "");
     return ref ? `/jobs/${ref}` : "/jobs";
   }
-  // Inspection Intelligence is a business workspace's (fleet, dealer), except Clairvo; the old Inspectd AI page goes there too
-  const who = account || type;
-  if (bare === "/intelligence") return showsIntelligence(who) ? path : landing(who);
-  if (bare === "/ai") return showsIntelligence(who) ? "/intelligence" : "/reports";
-  if (bare === "/vehicles") return "/reports";
-  if (bare === "/invoices") return "/settings#billing";
-  return ROUTES.some(([re]) => re.test(bare)) ? path : landing(type);
+  if (bare === "/account") return isManager ? (hash ? `/account#${hash}` : "/account") : "/jobs";
+  if (bare === "/team") return isManager ? "/account#team" : "/jobs";
+  if (bare === "/settings") return isManager ? (hash === "billing" ? "/account#billing" : "/account#profile") : "/jobs";
+  if (bare === "/invoices") return isManager ? "/account#billing" : "/jobs";
+  if (bare === "/reports" || bare === "/vehicles" || bare === "/intelligence" || bare === "/ai") return "/jobs";
+  void type; void account;
+  return ROUTES.some(([re]) => re.test(bare)) ? path : landing();
 }

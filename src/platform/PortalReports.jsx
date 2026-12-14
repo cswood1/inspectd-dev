@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { usePlatform } from "./PlatformStore.jsx";
 import { PageDock, paged } from "./ui.jsx";
-import { Svg, I, title, SkelRows, ReportRows, useLoaded, FLAG_TONE, isBusiness } from "./portalUi.jsx";
+import { Svg, I, title, SkelRows, ReportRows, useLoaded, useNotices, reportShareUrl, copyText, FLAG_TONE, isBusiness } from "./portalUi.jsx";
 import { workspaceData, overview, select, filterTitle } from "./aiOverview.js";
 import { refHay } from "./jobRef.js";
 
@@ -13,6 +13,7 @@ import { refHay } from "./jobRef.js";
 
 export function Reports({ ctx }){
   const { portal } = usePlatform();
+  const { notify } = useNotices();
   const loaded = useLoaded();
   const me = portal.me(), business = isBusiness(me.account?.type);
   const all = loaded ? portal.reports().reports : null;
@@ -32,8 +33,24 @@ export function Reports({ ctx }){
   const on = f => !!filter && JSON.stringify(filter) === JSON.stringify(f);
   const pick = f => { setFilter(on(f) ? null : f); setPage(0); };
 
+  const handleCopyLink = async (r) => {
+    const url = reportShareUrl(r);
+    await copyText(url);
+    notify("Shareable report link copied", url, "teal", 3500);
+  };
+
   return (<>
-    <section className="pad greet"><div className="gt"><h1>Reports</h1></div></section>
+    <section className="pad greet">
+      <div className="gt">
+        <h1>Reports</h1>
+        <div className="meta">
+          <span className="reports-meta">
+            <span className="sub num" id="rcount">{all ? `${list.length} report${list.length === 1 ? "" : "s"}` : ""}</span>
+            <span className="prism-badge" id="prismBadge"><span className="pb-dot" aria-hidden="true" />Normalized by Prism™</span>
+          </span>
+        </div>
+      </div>
+    </section>
     {business && o ? (
       <section className="pad">
         <div className="flagchips" id="flagFilters" role="group" aria-label="Condition flags">
@@ -49,12 +66,11 @@ export function Reports({ ctx }){
       <div className="listbar">
         <div className="search"><Svg src={I.search} /><input id="rq" type="search" placeholder="Search VIN, make, model, reference" autoComplete="off" aria-label="Search reports"
           value={raw} onChange={e => { setRaw(e.target.value); setPage(0); }} /></div>
-        {sel ? <span className="filterlabel" id="filterLabel"><b>{filterTitle(sel)}</b><button type="button" className="linkbtn" id="clearFilter" onClick={() => { setFilter(null); setPage(0); }}>Clear</button></span>
-          : <span className="sub num" id="rcount">{all ? `${list.length} report${list.length === 1 ? "" : "s"}` : ""}</span>}
+        {sel ? <span className="filterlabel" id="filterLabel"><b>{filterTitle(sel)}</b><button type="button" className="linkbtn" id="clearFilter" onClick={() => { setFilter(null); setPage(0); }}>Clear</button></span> : null}
       </div>
     </section>
     <div id="reportsTable">{!all ? <SkelRows n={6} /> : list.length
-      ? <ReportRows rows={pg.slice} flags={business} onOpen={id => ctx.navigate(`/reports/${id}`)} />
+      ? <ReportRows rows={pg.slice} flags={business} onOpen={id => ctx.navigate(`/reports/${id}`)} onCopyLink={handleCopyLink} />
       : <div className="placeholder inset"><b>{all.length ? "No reports match" : "No reports yet"}</b>{all.length ? "" : "When an inspector finishes a job, their report lands here."}</div>}</div>
     <PageDock pg={all && list.length && pg.pages > 1 ? pg : null} rowSelector="#reportsTable tbody tr.row" onChange={d => setPage(pg.page + d)} />
   </>);

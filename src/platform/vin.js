@@ -47,6 +47,7 @@ const KNOWN = {
   "1FMCU9G6": ["Ford", "Escape"], "1G1FY6S0": ["Chevrolet", "Bolt EV"], "1FA6P8TH": ["Ford", "Mustang"], "5NPEG4JA": ["Hyundai", "Sonata"], "3N1AB8CV": ["Nissan", "Sentra"],
   "4T1G11AK": ["Toyota", "Camry"], "1C4PJMDX": ["Jeep", "Cherokee"], "KNDJ23AU": ["Kia", "Soul"], "5TDGZRBH": ["Toyota", "Highlander"],
   "1HGCV2F3": ["Honda", "Accord"], "1HGCM826": ["Honda", "Accord"],
+  "JF2GTACC": ["Subaru", "Crosstrek"], "JF2GTHMC": ["Subaru", "Crosstrek"], "2T3W1RFV": ["Toyota", "RAV4"], "1FTEW1EP": ["Ford", "F-150"],
 };
 
 const EXOTIC_MAKES = new Set(["lamborghini", "ferrari", "porsche", "mclaren", "bentley", "rolls-royce", "rolls royce", "aston martin", "maserati", "bugatti", "lotus", "pagani"]);

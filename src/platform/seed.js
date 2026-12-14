@@ -10,8 +10,8 @@
  */
 import { DEALER } from "../dealer.js";
 import { REPORT_INDEX } from "./reportIndex.js";
-import { payoutFor, STATUS_LABELS } from "./jobModel.js";
-import { newRef, stampSequentialRefs } from "./jobRef.js";
+import { payoutFor, costFor, STATUS_LABELS } from "./jobModel.js";
+import { newRef, newLiveRef, replaceRowRef, stampSequentialRefs } from "./jobRef.js";
 import { demoDay } from "./demoDay.js";
 import { vehicleName } from "./vehicleName.js";
 import { REPORT_ZIPS, REPORT_PEOPLE, MORE_REPORT_JOBS } from "./reportJobs.js";
@@ -112,6 +112,8 @@ export function quote(zip, partnerShareBps = 0){
 }
 /** The provider's payout for a job at this ZIP, by its price tier and the vehicle's class (jobModel.payoutFor). */
 export const payoutAt = (zip, vehicleClass) => payoutFor(ZIPS[zip]?.tier, vehicleClass);
+/** Pass-through client cost for a job at this ZIP and vehicle class. */
+export const costAt = (zip, vehicleClass) => costFor(ZIPS[zip]?.tier, vehicleClass);
 const miles = (a, b) => { const R = 3958.8, rad = d => d * Math.PI / 180, dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 
@@ -241,12 +243,13 @@ export function lookupFor(row, attempt = 0, added = []){
 
 /* ---- people ------------------------------------------------------- */
 
-export const SEED_VERSION = 18;   // bump when the seed changes shape: a stored older seed is replaced
+export const SEED_VERSION = 22;   // bump when the seed changes shape: a stored older seed is replaced
 export const PORTAL = "https://portal.inspectd.com";
 // The links the demo hands out (an inspector's job link) are built on the page's own origin, so a copied link opens
 // inside the demo, on localhost, a preview or staging alike. Invitation links stay on PORTAL: the demo has no invite page.
 export const linkOrigin = () => (typeof window !== "undefined" && window.location?.origin) || PORTAL;
 export const inspectLink = token => `${linkOrigin()}/inspect/${token}`;
+export const shareLink = token => `${linkOrigin()}/r/${token}`;
 export const PROVIDER_TERMS_VERSION = "1";   // booking.provider_terms(): what a claim records
 // a customer email's subject: the job's status, the vehicle and the job's reference (docs/platform/decisions.md)
 // `status` is the stored key; the subject uses the customer's word for it (jobModel STATUS_LABELS.customer)
@@ -349,10 +352,13 @@ const J = [
   ["nicole", "30030", "250 E Ponce de Leon Ave", [2022, "Honda", "CR-V", "7FARW2H5", "E"], PRE, "standard", "new", "done", 3.0, {contacted: [0], inotes: "Left voicemail with two. Decatur Square said they can do it this week."}],
   ["marcus", "75201", "2525 McKinnon St", [2019, "Lexus", "RX 350", "2T2BZMCA", "C"], POST, "standard", "new", "done", 2.2, {notes: "Bought it last week. I want to know what I'm dealing with before the return window closes."}],
   ["marcus", "75034", "4800 Main St", [2020, "Honda", "Accord", "1HGCV1F3", "A"], PRE, "standard", "new", "done", 1.9, {held: true, name: "Marc Hale", notes: "Second car I'm looking at. Seller is free after 5pm."}],
-  // Clairvo's open work: one just submitted, two already out to inspectors. ZIPs are in ZIPS, so the map can place them.
-  ["nia", "35611", "715 US Hwy 72 E", [2024, "Honda", "Accord", "1HGCV2F3", "A"], FLEET, "standard", "new", null, 0.25, {notes: "Fleet unit in Athens. Keys are with the front desk."}],
-  ["nia", "94709", "2100 Shattuck Ave", [2023, "Toyota", "RAV4", "2T3W1RFV", "W"], FLEET, "standard", "dispatching", "done", 1.2, {notes: "Berkeley pool car. Please look at a scrape on the front bumper."}],
+  // Clairvo's open & recent work across all 6 portal states (Submitted, Dispatching, In Progress, Prism Processing, Complete, Canceled).
+  ["nia", "35611", "715 US Hwy 72 E", [2024, "Honda", "Accord", "1HGCV2F3", "A"], FLEET, "standard", "new", null, 0.25, {notes: "Fleet unit in Athens. Keys are with the front desk.", specific_requests: "Confirm no warning lights and verify spare key is present."}],
+  ["nia", "94709", "2100 Shattuck Ave", [2023, "Toyota", "RAV4", "2T3W1RFV", "W"], FLEET, "standard", "dispatching", "done", 1.2, {notes: "Berkeley pool car. Seller prefers afternoons.", specific_requests: "Check scrape on front bumper and measure tire tread depth."}],
   ["nia", "10467", "1 E Fordham Rd", [2022, "Ford", "F-150", "1FTEW1EP", "F"], LEASE, "standard", "dispatching", "done", 1.8, {contacted: [0], notes: "Lease return. Bronx garage, level 2."}],
+  ["nia", "80202", "2450 Blake St", [2022, "Subaru", "Crosstrek", "JF2GTACC", "8"], GENERAL, "standard", "claimed", "done", 1.4, {notes: "Car is in driveway; keys with seller. Weekends or Mon/Thu/Fri work best.", specific_requests: "Rear-end collision—verify no frame damage, check rear bumper alignment, paintwork, or undercarriage rust."}],
+  ["nia", "94533", "1820 Pennsylvania Ave", [2023, "Mazda", "CX-5", "JM3KFBCM", "0"], GENERAL, "standard", "prism_processing", "done", 2.3, {notes: "Lot attendant knows inspector is coming. Keys at reception.", specific_requests: "Verify brake pad life, AC cooling performance, and clean OBD-II scan."}],
+  ["nia", "30303", "420 Marietta St NW", [2021, "Honda", "CR-V", "7FARW2H5", "E"], GENERAL, "standard", "canceled", "done", 6.2, {reason: "Seller withdrew vehicle from sale prior to dispatch"}],
   ["logan", "84106", "2280 S 1300 E", [2019, "Toyota", "Tacoma", "3TMCZ5AN", "M"], PRE, "standard", "new", "done", 0.8, {partner: REBUILT, notes: "Rebuilt title. I'd like to know the frame is straight before I put money down.",
     listing: {id: "RB-51877", mileage: 68420, lot: ["Sugar House Motors", "Kent Ashby", "(801) 555-0108"], damage: [{date: "2023-09-02", type: "collision", areas: ["rear", "left_rear"], severity: "moderate", airbags_deployed: false, odometer_at_damage: 54210, notes: "Bed and rear bumper replaced; state rebuilt inspection passed."}]}}],
   // dispatching: the job link is live
@@ -436,10 +442,11 @@ export function buildSeed(now = Date.now()){
     const created = batches[x.batch] ?? (now - days * DAY - (n % 5) * 7 * 60e3);
     if (x.batch) batches[x.batch] = created;
     const row = {
-      id: id12(), ref: newRef(refs, refRand), created_at: iso(created), updated_at: iso(created), status, search: null, notes: x.inotes || "", payout_cents: payoutAt(zip, vehicle_class), ordered_by: org.type,
+      id: id12(), ref: newRef(refs, refRand), created_at: iso(created), updated_at: iso(created), status, search: null, notes: x.inotes || "", payout_cents: payoutAt(zip, vehicle_class), cost_cents: costAt(zip, vehicle_class), ordered_by: org.type,
       form: {name: u ? u.name : (x.name || w[0]), email: u ? u.email : w[1], phone: u ? u.phone : w[2], year: String(year), make, model,
              vin: x.vin || vin(prefix, year, plant, String(100000 + Math.floor(r() * 899999))), vehicle_class, inspection_type: type, inspection_subtype: subtype,
-             address: street, city: place.city, state: place.state, zip, notes: x.notes || "", customer_ref: ""},
+             service_tier: "vinsight",
+             address: street, city: place.city, state: place.state, zip, notes: x.notes || "", specific_requests: x.specific_requests || "", customer_ref: "", listing_url: x.listing_url || "", reference_photos: x.reference_photos || []},
       // a business files from the client portal, one car or a list; a consumer pays on the public form, a shopper in the partner's embed
       result: null, meta: {emails: [], history: [{stage: "new", at: iso(created)}], source: u ? (x.batch ? "portal-bulk" : "portal") : p ? "embed" : "public"},
       org_id: org.id, user_id: u ? u.id : null, org: {...org},
@@ -490,10 +497,10 @@ export function buildSeed(now = Date.now()){
       });
     }
 
-    if (status === "claimed" || status === "complete") {
+    if (status === "claimed" || status === "prism_processing" || status === "complete") {
       const s = shops[0];
       const linked = step(status === "complete" ? 20 : 26, "dispatching");
-      const visit = status === "complete" ? t + 46 * HOUR : now + (1 + n % 3) * DAY;
+      const visit = status === "complete" ? t + 46 * HOUR : status === "prism_processing" ? now - 3 * HOUR : now + (1 + n % 3) * DAY;
       const slot = new Date(visit); slot.setHours([9, 10, 13, 15][n % 4], n % 2 ? 30 : 0, 0, 0);
       m.scheduled_at = when(slot.getTime());   // the visit time the seed's bookings had; nothing sets one now
       m.link = newLink(r, linked, cam);
@@ -501,7 +508,13 @@ export function buildSeed(now = Date.now()){
       seedViews(m.link, r, Date.parse(linked), Date.parse(claimAt), views, iso);
       m.link.claim = claimOf(m.link, claimAt, INSPECTORS[n % INSPECTORS.length], s.name, s.phone, n % 2 ? s.email : "", slot.getTime());
       mail(row.form.email, mailSubject("claimed", veh, row.ref), claimAt, {kind: "claimed"});
+      if (status === "prism_processing") {
+        t = Math.min(now - 30 * 60e3, Date.parse(claimAt) + 18 * HOUR);
+        step(0, "prism_processing");
+      }
       if (status === "complete") {
+        t = slot.getTime() + 1.5 * HOUR;
+        step(0, "prism_processing");
         t = slot.getTime() + 3 * HOUR;
         const at = step(0, "complete");
         m.report = {id: reportId(at, id12()), at, filename: `${make.replace(/\W/g, "")}_${row.form.vin.slice(-6)}_inspection.pdf`, shop: shopCard(s)};
@@ -521,6 +534,13 @@ export function buildSeed(now = Date.now()){
   });
 
   stampSequentialRefs(rows);   // INS-1001 is the oldest; the newest record holds the highest number
+  // Clairvo uses the live INS-YYMM-XXXX inspection ID format (e.g., INS-2612-8E8B)
+  const liveRand = rng(20261212), liveTaken = new Set();
+  for (const row of rows) {
+    if (row.org.id === orgs.clairvo.id) {
+      replaceRowRef(row, newLiveRef(liveTaken, row.created_at, liveRand));
+    }
+  }
   rows.sort((a, b) => b.created_at.localeCompare(a.created_at));   // the list comes newest first
   // the customer's own reference on some business jobs: a fleet's unit number on most of Meridian's open jobs and a
   // handful of its finished ones, a dealer's stock number on some of Crestview's (form.customer_ref, "Your reference")
@@ -532,7 +552,7 @@ export function buildSeed(now = Date.now()){
   }
   const auth = buildAuth(now, orgs, users, cam);
   return {version: SEED_VERSION, seededAt: new Date(now).toISOString(), rows, ...auth, meta: META,
-          reports: buildReports(rows, orgs.inspectd.id), portal: {orgId: orgs.meridian.id},
+          reports: buildReports(rows, orgs.inspectd.id), portal: {orgId: orgs.clairvo.id, viewRole: null},
           providers: []};   // provider records (contacts, hand-added providers): PlatformStore.jsx; none to start
 }
 
@@ -561,8 +581,8 @@ const TEAM = {
   crestview: [["mark", "Mark Delaney", "mdelaney", "OWNER", "both", 140], ["tom", null, null, "ADMIN", "password", 138], ["jen", "Jen Ortiz", "jortiz", "USER", "", 9]],
   rebuilt: [["whitney", "Whitney Sorensen", "whitney", "OWNER", "google", 120], ["caleb", "Caleb Durant", "caleb", "ADMIN", "password", 96],
             ["ivy", "Ivy Tran", "ivy", "USER", "google", 22]],
-  // Cam already belongs to Inspectd. Nia files Clairvo's requests.
-  clairvo: [["cam", null, null, "OWNER", "google", 360], ["nia", null, null, "ADMIN", "password", 40]],
+  // Cam already belongs to Inspectd. Nia and Alex operate Clairvo's workspace.
+  clairvo: [["cam", null, null, "OWNER", "google", 360], ["nia", null, null, "ADMIN", "password", 40], ["alex", "Alex Rivera", "alex.rivera", "USER", "password", 18]],
 };
 // [workspace, email, role, inviter key, sent days ago, team invitation]
 const INVITES = [
@@ -574,6 +594,54 @@ const INVITES = [
   ["crestview", "service@crestviewautogroup.com", "USER", "mark", 1.7, false],
 ];
 
+const ORG_PROFILES = {
+  clairvo: {
+    companyPhone: "(555) 200-4100",
+    primaryContactName: "Nia Okonkwo",
+    primaryContactPhone: "(555) 310-8842",
+    contactEmail: "nia.okonkwo@clairvo.com",
+    companyAddress: "1700 Lincoln St, Suite 2200, Denver, CO 80203",
+    billingSameAsCompany: true,
+    billingAddress: "1700 Lincoln St, Suite 2200, Denver, CO 80203",
+  },
+  meridian: {
+    companyPhone: "(555) 214-8900",
+    primaryContactName: "Greg Halvorsen",
+    primaryContactPhone: "(555) 214-8912",
+    contactEmail: "greg.halvorsen@meridianfleet.com",
+    companyAddress: "2100 Ross Ave, Suite 1400, Dallas, TX 75201",
+    billingSameAsCompany: true,
+    billingAddress: "2100 Ross Ave, Suite 1400, Dallas, TX 75201",
+  },
+  crestview: {
+    companyPhone: "(555) 303-7400",
+    primaryContactName: "Mark Delaney",
+    primaryContactPhone: "(555) 303-7419",
+    contactEmail: `mdelaney@${DEALER.url}`,
+    companyAddress: `${DEALER.address}, ${DEALER.city}, ${DEALER.state} 80011`,
+    billingSameAsCompany: true,
+    billingAddress: `${DEALER.address}, ${DEALER.city}, ${DEALER.state} 80011`,
+  },
+  rebuilt: {
+    companyPhone: "(555) 801-6200",
+    primaryContactName: "Whitney Sorensen",
+    primaryContactPhone: "(555) 801-6215",
+    contactEmail: "whitney@rebuiltautos.example",
+    companyAddress: "222 S Main St, Suite 500, Salt Lake City, UT 84101",
+    billingSameAsCompany: true,
+    billingAddress: "222 S Main St, Suite 500, Salt Lake City, UT 84101",
+  },
+  inspectd: {
+    companyPhone: "(555) 303-1100",
+    primaryContactName: "Cam Wood",
+    primaryContactPhone: "(555) 303-1104",
+    contactEmail: "cam@inspectd.com",
+    companyAddress: "1600 Wynkoop St, Denver, CO 80202",
+    billingSameAsCompany: true,
+    billingAddress: "1600 Wynkoop St, Denver, CO 80202",
+  },
+};
+
 function buildAuth(now, jobOrgs, jobUsers, cam){
   const r = rng(20261105), id12 = () => pick(r, HEX, 12), DAY = 864e5;
   // a time of day of their own for each person, so a member list doesn't read as one batch
@@ -584,7 +652,8 @@ function buildAuth(now, jobOrgs, jobUsers, cam){
   for (const [k, people] of Object.entries(TEAM)) {
     const oldest = Math.max(...people.map(p => p[5]));
     const [, , , type, location] = ORGS.find(o => o[0] === k);
-    const org = {id: jobOrgs[k].id, name: ORG_NAMES[k], slug: slugify(ORG_NAMES[k]), type, location, created_at: at(oldest + 0.4), created_by: null};
+    const prof = ORG_PROFILES[k] || {primaryContactName: "", contactEmail: "", companyAddress: location || "", billingSameAsCompany: true, billingAddress: location || ""};
+    const org = {id: jobOrgs[k].id, name: ORG_NAMES[k], slug: slugify(ORG_NAMES[k]), type, location, profile: {...prof}, created_at: at(oldest + 0.4), created_by: null};
     orgs.push(org);
     for (const [key, name, email, role, signin, days] of people) {
       let u = byKey[key];
@@ -632,6 +701,8 @@ function reportFlow(row, x, created, k){
   // Lemon Squad claims through its dispatcher; no phone or email of theirs is invented here
   m.link.claim = claimOf(m.link, claimAt, INSPECTORS[hashStr(rep.id) % INSPECTORS.length], LEMON_SQUAD.name, "", "", visit.getTime());
   k.mail(row.form.email, mailSubject("claimed", k.veh, row.ref), claimAt, {kind: "claimed"});
+  k.setT(visit.getTime() + 1.5 * k.HOUR);
+  k.step(0, "prism_processing");
   k.setT(visit.getTime() + 3 * k.HOUR);
   const at = k.step(0, "complete");
   m.report = {id: rep.id, at, filename: rep.filename, shop: shopCard(shop)};

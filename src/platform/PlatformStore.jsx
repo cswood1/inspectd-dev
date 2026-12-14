@@ -243,8 +243,8 @@ export function PlatformStoreProvider({ children }){
     const write = name => (...args) => { const { state: next, out } = createPortal(live.current)[name](...args); commit(() => next); return out; };
     return {
       me: read("me"), reports: read("reports"), listJobs: read("listJobs"), getJob: read("getJob"),
-      report: read("report"), reportOrg: read("reportOrg"), shared: read("shared"), team: read("team"), inspection: read("inspection"),
-      chooseWorkspace: write("chooseWorkspace"), cancelJob: write("cancelJob"), deleteReport: write("deleteReport"),
+      report: read("report"), reportOrg: read("reportOrg"), shared: read("shared"), team: read("team"), billing: read("billing"), inspection: read("inspection"),
+      chooseWorkspace: write("chooseWorkspace"), setViewRole: write("setViewRole"), cancelJob: write("cancelJob"), deleteReport: write("deleteReport"),
       teamWrite: (name, ...args) => write("teamWrite")(name, ...args), rename: write("rename"),
       view: write("view"), claim: write("claim"), reject: write("reject"),
       createJob: body => { const out = write("createJob")(body); fulfill(out.id, "Automatic"); return out; },
