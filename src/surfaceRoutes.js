@@ -39,21 +39,6 @@ const OPS_SECTIONS = {
   "/dashboard/settings": "settings",
 };
 
-export const SURFACE_MENU = [
-  { group: "Surfaces", view: "home", label: "Platform" },
-  { group: "Surfaces", view: "capture-app", label: "App" },
-  { group: "Surfaces", view: "platform-portal", label: "Client portal" },
-  { group: "Surfaces", view: "platform-ops", label: "Operations" },
-  { group: "More", view: "platform-enterprise", label: "Enterprise" },
-  { group: "More", view: "platform-provider", label: "Provider" },
-  { group: "More", view: "platform-internal", label: "Internal" },
-  { group: "More", view: "search", label: "Dealer SRP" },
-  { group: "More", view: "vdp", label: "Dealer VDP" },
-  { group: "More", view: "dn-srp", label: "SRP v2" },
-  { group: "More", view: "dn-vdp", label: "VDP v2" },
-  { group: "More", view: "wholesale", label: "Auction" },
-];
-
 export function normalizePath(pathname) {
   const raw = String(pathname || "/").split("?")[0].split("#")[0];
   if (raw.length > 1 && raw.endsWith("/")) return raw.slice(0, -1);
