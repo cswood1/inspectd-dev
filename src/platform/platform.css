@@ -1392,7 +1392,7 @@
   .ip .side.collapsed .side-head{flex-direction:row;justify-content:space-between;margin-bottom:4px}
   .ip .side-toggle{display:none}
   .ip #opsSidenav,.ip .side.collapsed #opsSidenav{flex-direction:row;flex-wrap:wrap;gap:4px}
-  .ip .side .navitem,.ip .side.collapsed .navitem{width:auto;height:auto;padding:6px 10px;font-size:13px}
+  .ip .side .navitem,.ip .side.collapsed .navitem{width:auto;min-height:44px;height:auto;padding:6px 12px;font-size:13px}
   .ip .side.collapsed .side-foot{align-items:stretch;padding-top:8px}
   .ip .side.collapsed .usertile{flex-direction:row;align-items:center;padding:6px 4px 0}
   .ip .pagedock,.ip.side-collapsed .pagedock{left:0}

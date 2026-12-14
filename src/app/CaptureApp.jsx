@@ -216,6 +216,7 @@ export default function CaptureApp() {
   const [severity, setSeverity] = useState("minor");
   const [toast, setToast] = useState("");
   const toastTimer = useRef(0);
+  const sheetGuard = useRef(0);
   const library = useCaptureLibrary();
   const doneRef = useRef(done);
   const hydrated = useRef(false);
@@ -380,8 +381,14 @@ export default function CaptureApp() {
               }}
               onNote={(result) => saveShotNote(active, result)}
               onClickOpen={(text) => {
-                setSeverity("minor");
-                setSheet({ shot: active, text });
+                const payload = { shot: active, text };
+                // The tap that ends the hold also synthesizes a click. Open on the next turn
+                // so that click cannot land on the sheet and dismiss or save it.
+                window.setTimeout(() => {
+                  sheetGuard.current = Date.now();
+                  setSeverity("minor");
+                  setSheet(payload);
+                }, 0);
               }}
             />
           )}
@@ -413,7 +420,10 @@ export default function CaptureApp() {
               sheet={sheet}
               severity={severity}
               onSeverity={setSeverity}
-              onClose={() => setSheet(null)}
+              onClose={() => {
+                if (Date.now() - sheetGuard.current < 500) return;
+                setSheet(null);
+              }}
               onSave={saveSheet}
             />
           )}
@@ -666,27 +676,27 @@ function SectionOne({ shots, done, issues, sectionPct, photoUrls, notes, onDelet
 
 function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }) {
   const talk = useHoldTalk();
-  const noteLock = useRef(false);
+  const ended = useRef(false);
   const group = groupOf(shot);
   const index = group.findIndex((item) => item.id === shot.id);
   const last = [...group.slice(0, index)].reverse().find((item) => done.has(item.id));
   const demo = photoUrl(shot.id);
 
+  const pointerDown = (event) => {
+    ended.current = false;
+    talk.begin(event);
+  };
   const pointerUp = async () => {
-    if (noteLock.current) return;
-    noteLock.current = true;
-    try {
-      const result = await talk.finish();
-      if (!result) return;
-      if (result.tooShort) {
-        talk.setMicMessage("");
-        onClickOpen(issueLine(shot));
-        return;
-      }
-      await onNote(result);
-    } finally {
-      noteLock.current = false;
+    if (ended.current) return;
+    ended.current = true;
+    const result = await talk.finish();
+    if (!result) return;
+    if (result.tooShort) {
+      talk.setMicMessage("");
+      onClickOpen(issueLine(shot));
+      return;
     }
+    await onNote(result);
   };
 
   return (
@@ -733,7 +743,7 @@ function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }
             className={"log-btn" + (talk.listening ? " rec" : "")}
             type="button"
             aria-label="Hold to talk"
-            onPointerDown={talk.begin}
+            onPointerDown={pointerDown}
             onPointerUp={pointerUp}
             onPointerCancel={pointerUp}
             onLostPointerCapture={pointerUp}
@@ -795,6 +805,11 @@ function Stub({ section, onBack }) {
 }
 
 function IssueSheet({ sheet, severity, onSeverity, onClose, onSave }) {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLive(true), 450);
+    return () => window.clearTimeout(timer);
+  }, []);
   const options = [
     ["minor", "#0da2e7", "#f3fbfe", "Minor", "Small or cosmetic. Works as intended."],
     ["moderate", "#f59f0a", "#fff8eb", "Moderate", "Works partly, or not as intended."],
@@ -802,8 +817,8 @@ function IssueSheet({ sheet, severity, onSeverity, onClose, onSave }) {
   ];
   return (
     <>
-      <button className="sheet-bg" type="button" aria-label="Close" onClick={onClose} />
-      <div className="sheet" role="dialog" aria-label="Log issue">
+      <button className="sheet-bg" type="button" aria-label="Close" onClick={onClose} style={{ pointerEvents: live ? "auto" : "none" }} />
+      <div className="sheet" role="dialog" aria-label="Log issue" style={{ pointerEvents: live ? "auto" : "none" }}>
         <div className="grab" />
         <h3>Log issue</h3>
         <p>{sheet.shot.caption}</p>
