@@ -14,6 +14,8 @@ import {
   sectionGate,
   silhouette,
 } from "./model.js";
+import SectionFlow from "./SectionFlow.jsx";
+import { emptyBag, laterCount } from "./sectionsData.js";
 import {
   BatteryIcon,
   IconBack,
@@ -200,7 +202,10 @@ export default function CaptureApp() {
   const { narrow, scale } = usePhoneFrame();
   const [screen, setScreen] = useState("details");
   const [stubId, setStubId] = useState(null);
-  const section2Done = false;
+  const [flowId, setFlowId] = useState(null);
+  const [target, setTarget] = useState(null);
+  const [bag, setBag] = useState(emptyBag);
+  const [section2Done, setSection2Done] = useState(false);
   const [active, setActive] = useState(null);
   const [done, setDone] = useState(() => new Set());
   const [issues, setIssues] = useState([]);
@@ -219,7 +224,7 @@ export default function CaptureApp() {
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   const captured = done.size;
-  const overall = Math.min(100, (captured / INSPECTION_WEIGHT) * 100);
+  const overall = Math.min(100, ((captured + laterCount(bag)) / INSPECTION_WEIGHT) * 100);
   const sectionPct = Math.min(100, (captured / SECTION1_TOTAL) * 100);
   const section1Done = captured >= SECTION1_TOTAL;
   const started = captured > 0 || issues.length > 0;
@@ -307,8 +312,9 @@ export default function CaptureApp() {
                 }
                 if (section.id === "id360") setScreen("section");
                 else {
-                  setStubId(section.id);
-                  setScreen("stub");
+                  setTarget(null);
+                  setFlowId(section.id);
+                  setScreen("flow");
                 }
               }}
             />
@@ -336,6 +342,24 @@ export default function CaptureApp() {
               }}
               listening={listening}
               setListening={setListening}
+            />
+          )}
+          {screen === "flow" && flowId && (
+            <SectionFlow
+              sectionId={flowId}
+              bag={bag}
+              setBag={setBag}
+              target={target}
+              onBack={() => {
+                setTarget(null);
+                setScreen("sections");
+              }}
+              onColdDone={() => setSection2Done(true)}
+              onGoto={(id, item) => {
+                setFlowId(id);
+                setTarget(item);
+                setScreen("flow");
+              }}
             />
           )}
           {screen === "stub" && stub && (
