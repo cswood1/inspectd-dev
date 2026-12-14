@@ -6,12 +6,13 @@
  * for a bulk upload, the per-row errors.
  */
 import { ApiError, createAuth } from "./authServer.js";
-import { PROVIDER_TERMS_VERSION, mailSubject, payoutAt } from "./seed.js";
-import { newRef, normRef } from "./jobRef.js";
+import { PROVIDER_TERMS_VERSION, mailSubject, payoutAt, costAt, shareLink } from "./seed.js";
+import { newLiveRef, normRef } from "./jobRef.js";
 import { vehicleName } from "./vehicleName.js";
 import { INSPECTION_TYPES, VEHICLE_CLASSES, classifyInspection, typesFor, consumerTypeAllowed, CONSUMER_TYPE_RULE, classifyClass, inspectionLabel, classLabel, subtypesOf,
          requirementsFor, TIME_WINDOWS, PROPOSE_DAYS, plannedLabel, DECLINE_REASONS, STATUS_LABELS } from "./jobModel.js";
 import { vinCheck } from "./vin.js";
+import { getWorkspaceConfig, canViewPricing } from "./workspaceConfig.js";
 
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, "+00:00");
 const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, "0")).join("").slice(0, n);
@@ -20,7 +21,7 @@ const alnum = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => "A
 const fail = (status, message, extra = {}) => Object.assign(new ApiError(message), {status, body: {error: message, ...extra}});
 
 // one vocabulary on every surface: the job's stored status keys, and the words for them (docs/platform/decisions.md, "Job statuses")
-export const STAGES = ["new", "dispatching", "claimed", "complete", "canceled"];
+export const STAGES = ["new", "dispatching", "claimed", "prism_processing", "complete", "canceled"];
 const STAGE_LABELS = STATUS_LABELS.customer;   // the customer's words: the first status is "Submitted"
 const ROLE_LABEL = {OWNER: "Owner", ADMIN: "Admin", USER: "User", SUPER: "Inspectd team"};
 
@@ -28,7 +29,7 @@ const ROLE_LABEL = {OWNER: "Owner", ADMIN: "Admin", USER: "User", SUPER: "Inspec
 
 const TYPE_KEYS = INSPECTION_TYPES.map(([k]) => k), CLASS_KEYS = VEHICLE_CLASSES.map(([k]) => k);
 
-const FIELDS = ["name", "email", "phone", "year", "make", "model", "vin", "vehicle_class", "inspection_type", "inspection_subtype", "address", "city", "state", "zip", "notes", "customer_ref"];
+const FIELDS = ["name", "email", "phone", "year", "make", "model", "vin", "vehicle_class", "inspection_type", "inspection_subtype", "service_tier", "address", "city", "state", "zip", "notes", "specific_requests", "customer_ref", "listing_url"];
 const REQUIRED = ["name", "address", "city", "state", "zip", "inspection_type"];
 const ZIP = /^\d{5}(-\d{4})?$/;
 // store.validate_form: the form as it is kept, or the fields that are missing or invalid
@@ -36,6 +37,9 @@ function validateForm(form){
   const c = Object.fromEntries(FIELDS.map(k => [k, String(form[k] ?? "").trim()]));
   c.email = c.email.toLowerCase(); c.state = c.state.toUpperCase(); c.zip = c.zip.replace(/ /g, "");
   c.customer_ref = c.customer_ref.slice(0, 40);   // "Your reference": a unit number, stock number or PO
+  c.listing_url = c.listing_url.slice(0, 500);
+  c.specific_requests = c.specific_requests.slice(0, 600);
+  c.service_tier = c.service_tier || "vinsight";
   const problems = REQUIRED.filter(k => !c[k]);
   if (c.zip && !ZIP.test(c.zip)) problems.push("zip");
   if (c.email && !c.email.includes("@")) problems.push("email");
@@ -87,10 +91,11 @@ function historyOf(r){
   const meta = r.meta || {}, seen = {}, stage = portalStage(r);
   for (const h of meta.history || []) if (STAGES.includes(h.stage) && h.at) seen[h.stage] = h.at;   // a reopened job: the latest time each was reached
   seen.new ??= r.created_at;
-  if ((stage === "claimed" || stage === "complete") && !seen.claimed) {
+  if ((stage === "claimed" || stage === "prism_processing" || stage === "complete") && !seen.claimed) {
     const at = meta.link?.claim?.at;
     if (at) seen.claimed = at;
   }
+  if (stage === "prism_processing" && !seen.prism_processing) seen.prism_processing = r.updated_at;
   if (stage === "complete" && !seen.complete && meta.report?.at) seen.complete = meta.report.at;
   if (stage === "canceled" && !seen.canceled && meta.canceled?.at) seen.canceled = meta.canceled.at;
   // only the stages up to where the job is now (a reset job starts over)
@@ -99,20 +104,34 @@ function historyOf(r){
 }
 // who claimed the job, as a shop card: their company, else their name
 const claimShop = r => { const c = r.meta?.link?.claim; return c ? {name: c.company || c.name, phone: c.phone, email: c.email} : null; };
-export function clientView(r, reports = []){
+export function clientView(r, reports = [], { includeCost = false } = {}){
   const shops = r.result?.shops || [], rep = r.meta?.report;
   let report = rep?.id ? {id: rep.id, at: rep.at || "", filename: rep.filename || "", shop: shopCard(rep.shop) || shopCard(claimShop(r))} : null;
   if (!report) {   // _our_reports: a report in the store the request service never heard about
     const ours = reports.filter(x => x.request_id === r.id).sort((a, b) => (b.uploaded_at || "").localeCompare(a.uploaded_at || ""))[0];
     if (ours && (!r.org_id || r.org_id === ours.org_id)) report = {id: ours.id, at: ours.uploaded_at || "", filename: ours.filename || "", from_records: true};
   }
+  const repDoc = report ? reports.find(x => x.id === report.id) : null;
+  if (report && repDoc?.share?.token) {
+    report = {
+      ...report,
+      share_token: repDoc.share.token,
+      reportUrl: shareLink(repDoc.share.token),
+      ...(repDoc.external_url ? {external_url: repDoc.external_url} : {}),
+    };
+  }
   const stage = portalStage(r);
   // a job with a report is named as its report names the car (vehicleName.js): the form carries the report's trim
-  const trim = report ? reports.find(x => x.id === report.id)?.vehicle?.trim : "";
+  const trim = repDoc?.vehicle?.trim || "";
+  const cost_cents = includeCost
+    ? (stage === "canceled" ? 0 : (r.cost_cents ?? r.meta?.order?.amount_cents ?? costAt(r.form?.zip, r.form?.vehicle_class)))
+    : undefined;
   // no planned date: the provider's proposed day stays in the Operations console (docs/platform/decisions.md)
   return {id: r.id, ref: r.ref || "", customer_ref: r.form.customer_ref || "", stage, stage_label: STAGE_LABELS[stage], created_at: r.created_at, updated_at: r.updated_at, form: trim && !r.form.trim ? {...r.form, trim} : r.form,
           org_id: r.org_id, user_id: r.user_id, shops_found: r.search?.state === "done" ? shops.length : null, lookup_pending: !r.search || r.search.state === "running",
-          report, history: historyOf(r), can_cancel: canCancel(r), canceled: r.meta?.canceled || null};
+          report, history: historyOf(r), can_cancel: canCancel(r), canceled: r.meta?.canceled || null,
+          inspector_instructions: r.meta?.inspector_instructions || [],
+          ...(includeCost ? {cost_cents} : {})};
 }
 const canCancel = r => ["new", "dispatching"].includes(r.status) && !r.meta?.report?.id;
 
@@ -133,12 +152,20 @@ export function createPortal(state){
   };
   // the current workspace: the one chosen (the workspace cookie) when it is still theirs, else the first
   const current = () => { const ws = workspaces(); return ws.find(w => w.org.id === state.portal?.orgId) || ws[0] || null; };
+  const activeRole = () => {
+    const cur = current();
+    const base = cur?.role || (me.is_super ? "SUPER" : null);
+    const preview = me.is_super && ["OWNER", "ADMIN", "USER"].includes(state.portal?.viewRole) ? state.portal.viewRole : null;
+    return preview || base;
+  };
+  const showCost = () => canViewPricing(activeRole());
   const actorRole = oid => me.is_super ? "OWNER" : state.memberships.find(m => m.org_id === oid && m.user_id === me.id)?.role || null;
   const ws = () => { const c = current(); if (!c) throw fail(409, "Choose the workspace this inspection belongs to before creating it"); return c.org; };
   const withState = patch => ({...state, ...patch});
-  // reports_service.without_urls: the inspector's name and the share token stay on the server
-  const withoutUrls = ({uploaded_by_name, share, pdf_url, raw_text, ...doc}) => {
+  // reports_service.without_urls: the inspector's name and private urls stay on the server; portal lists receive share_token for Copy link
+  const withoutUrls = ({uploaded_by_name, share, pdf_url, raw_text, ...doc}, { includeShare = false } = {}) => {
     if (doc.inspection && "inspector" in doc.inspection) { const {inspector, ...i} = doc.inspection; doc.inspection = i; }
+    if (includeShare && share?.token) doc.share_token = share.token;
     return doc;
   };
   // a report as it goes out: its job's reference (and, for the workspace, the customer's own); never the internal id
@@ -184,20 +211,26 @@ export function createPortal(state){
       } : {}),
     };
   };
-  // a new job's reference is drawn when it is created and never changes (jobRef.js); `refs` is every one in use
-  const newRow = (form, org, ts, meta, refs) => ({id: hex(12), ref: newRef(refs), created_at: ts, updated_at: ts, status: "new", search: null, notes: "",
-    payout_cents: payoutAt(form.zip, form.vehicle_class), ordered_by: org.type || "consumer", form, result: null, meta, org_id: org.id, user_id: me.id,
+  // a new job's reference uses INS-E-YYMM-XXXX (Enterprise) or INS-C-YYMM-XXXX (Consumer)
+  const newRow = (form, org, ts, meta, refs) => ({id: hex(12), ref: newLiveRef(refs, ts, null, org?.type === "consumer" ? "C" : "E"), created_at: ts, updated_at: ts, status: "new", search: null, notes: "",
+    payout_cents: payoutAt(form.zip, form.vehicle_class), cost_cents: costAt(form.zip, form.vehicle_class), ordered_by: org.type || "consumer", form, result: null, meta, org_id: org.id, user_id: me.id,
     org: {id: org.id, name: org.name, type: org.type || "consumer"}, partner: null});
 
   return {
     // GET /api/me
     me(){
-      const cur = current(), role = cur?.role || (me.is_super ? "SUPER" : null);
+      const cur = current(), role = activeRole();
       return {user: {id: me.id, name: me.name, email: me.email, role, role_label: ROLE_LABEL[role] || "", is_super: !!me.is_super, has_password: !!me.has_password, google_linked: !!me.google_linked},
-              account: cur ? {id: cur.org.id, name: cur.org.name, slug: cur.org.slug, type: cur.org.type || "consumer", plan: "pilot"} : {id: "", name: me.is_super ? "Inspectd" : "", slug: "", plan: ""},
-              role, authenticated: true,
+              account: cur ? {id: cur.org.id, name: cur.org.name, slug: cur.org.slug, type: cur.org.type || "consumer", plan: "pilot", profile: cur.org.profile || null, config: cur.org.config || null} : {id: "", name: me.is_super ? "Inspectd" : "", slug: "", plan: "", profile: null, config: null},
+              role, viewRole: state.portal?.viewRole || null, authenticated: true,
               workspaces: workspaces().map(w => ({id: w.org.id, name: w.org.name, slug: w.org.slug, role: w.role, role_label: ROLE_LABEL[w.role] || "", current: !!cur && w.org.id === cur.org.id})),
               ...(me.is_super ? {console_url: "/dashboard"} : {})};
+    },
+    // Role preview switcher for Inspectd super-accounts to verify Owner / Admin / User permissions
+    setViewRole(role){
+      if (!me.is_super) throw fail(403, "Role preview is restricted");
+      const next = ["OWNER", "ADMIN", "USER"].includes(role) ? role : null;
+      return {state: withState({portal: {...state.portal, viewRole: next}}), out: {ok: true, role: next}};
     },
     // POST /auth/workspace
     chooseWorkspace(orgId){
@@ -208,13 +241,13 @@ export function createPortal(state){
     // GET /api/reports: the chosen workspace's reports, newest first, as they go out on the wire (without_urls)
     reports(){
       const org = current()?.org;
-      return {reports: state.reports.filter(r => r.org_id === org?.id).map(d => withJob(withoutUrls(d))), llm: false, cloud: true, max_part: 4194304};
+      return {reports: state.reports.filter(r => r.org_id === org?.id).map(d => withJob(withoutUrls(d, {includeShare: true}))), llm: false, cloud: true, max_part: 4194304};
     },
     // GET /api/reports/{id}: the row the store keeps; the viewer adds the document it fetches (reportDoc)
     report(id){
       const doc = state.reports.find(r => r.id === id);
       if (!doc || !(me.is_super || doc.org_id === current()?.org.id)) throw fail(404, "No such report");
-      return withJob(withoutUrls(doc));
+      return withJob(withoutUrls(doc, {includeShare: true}));
     },
     // DELETE /api/reports/{id}: the Inspectd team only. The job keeps its link to the report (the request service is not told)
     deleteReport(id){
@@ -242,11 +275,62 @@ export function createPortal(state){
     team(){
       const org = current()?.org;
       if (!org) throw fail(404, "Your account is not in a workspace yet");
-      return {...createAuth(state).members(org.id), me: me.id};
+      const data = createAuth(state).members(org.id);
+      const effective = activeRole();
+      return {...data, role: effective === "SUPER" ? "OWNER" : effective, me: me.id};
     },
-    teamWrite(name, ...args){   // invite, revokeInvitation, setRole, removeMember, renameOrg: the auth service answers
+    // GET /api/billing: Owner / Admin spend roll-up & monthly statements (strictly forbidden for User role)
+    billing(){
       const org = current()?.org;
       if (!org) throw fail(404, "Your account is not in a workspace yet");
+      if (!showCost()) throw fail(403, "Billing and spend data is restricted to workspace Owners and Admins");
+      const completed = state.rows
+        .filter(r => r.org_id === org.id && portalStage(r) === "complete")
+        .map(r => {
+          const completedAt = r.meta?.report?.at || r.updated_at || r.created_at;
+          const cost_cents = r.cost_cents ?? r.meta?.order?.amount_cents ?? costAt(r.form?.zip, r.form?.vehicle_class);
+          return {
+            id: r.id, ref: r.ref || "", customer_ref: r.form?.customer_ref || "",
+            completed_at: completedAt, created_at: r.created_at,
+            vehicle: vehicleName(r.form || {}) || "Vehicle",
+            vin: r.form?.vin || "",
+            location: [r.form?.city, r.form?.state].filter(Boolean).join(", "),
+            vehicle_class: r.form?.vehicle_class || "standard",
+            cost_cents,
+          };
+        })
+        .sort((a, b) => b.completed_at.localeCompare(a.completed_at));
+      const completedCount = completed.length;
+      const totalSpendCents = completed.reduce((sum, item) => sum + item.cost_cents, 0);
+      const avgCostCents = completedCount ? Math.round(totalSpendCents / completedCount) : 0;
+      const now = new Date();
+      const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const byMonth = new Map();
+      for (const item of completed) {
+        const d = new Date(item.completed_at);
+        const key = isNaN(d) ? "unknown" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        if (!byMonth.has(key)) {
+          const label = isNaN(d) ? "Unknown" : d.toLocaleDateString("en-US", {month: "long", year: "numeric"});
+          byMonth.set(key, {
+            periodKey: key, label,
+            statementId: `INV-${key.replace("-", "")}`,
+            count: 0, totalCents: 0,
+            status: key === currentMonthKey ? "Current Period" : "Paid",
+            items: [],
+          });
+        }
+        const st = byMonth.get(key);
+        st.count += 1;
+        st.totalCents += item.cost_cents;
+        st.items.push(item);
+      }
+      const statements = [...byMonth.values()].sort((a, b) => b.periodKey.localeCompare(a.periodKey));
+      return {completedCount, totalSpendCents, avgCostCents, statements, lineItems: completed};
+    },
+    teamWrite(name, ...args){   // addMember, invite, revokeInvitation, setRole, removeMember, renameOrg, updateProfile
+      const org = current()?.org;
+      if (!org) throw fail(404, "Your account is not in a workspace yet");
+      if (!showCost()) throw fail(403, "Account management is restricted to workspace Owners and Admins");
       try { return createAuth(state)[name](org.id, ...args); }
       catch (e) { throw fail(e.status || 403, e.message); }
     },
@@ -320,37 +404,56 @@ export function createPortal(state){
     // GET /api/jobs
     listJobs(){
       const org = current()?.org;
+      const includeCost = showCost();
       const rows = state.rows.filter(r => r.org_id === org?.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
-      return {requests: rows.map(r => clientView(r, state.reports)), stages: STAGES};
+      return {requests: rows.map(r => clientView(r, state.reports, {includeCost})), stages: STAGES};
     },
     // GET /api/jobs/{ref}: any job of a workspace the account acts in (a SUPER account acts in all), by its reference in
     // any case, with or without the dash. An internal id is still read, so an old link can be sent on to the reference.
     getJob(key){
       const k = normRef(key), r = state.rows.find(x => k ? x.ref === k : x.id === key);
       if (!r || !r.org_id || !actorRole(r.org_id)) throw fail(404, "No such request");
-      return clientView(r, state.reports);
+      return clientView(r, state.reports, {includeCost: showCost()});
     },
     // POST /api/jobs: the gateway's checks, then portal.create_request
     createJob(body){
       const org = ws();
+      const wsConfig = getWorkspaceConfig(org);
       body = {...body};
       const vinRaw = String(body.vin || "").trim();
       if (!vinRaw) throw fail(422, "Missing or invalid: vin");
       const v = vinCheck(vinRaw);
       if (!v.ok) throw fail(422, `Invalid VIN: ${v.reason}`);
       body.vin = v.vin;
-      const specific = String(body.specific_requests || "").trim().slice(0, 400);
+      body.service_tier = "vinsight";
       const problem = intakeProblem(body, null, {emailOptional: true}) || classify(body, org?.type);
       if (problem) throw fail(422, problem);
       const form = Object.fromEntries(FIELDS.map(k => [k, body[k]]));
       form.name = form.name || me.name;   // name falls back to the signed-in person; email stays blank when they leave it off
+      if (!wsConfig.featureFlags.showListingUrl) form.listing_url = "";
       let clean;
       try { clean = validateForm(form); } catch (e) { throw fail(422, e.message); }
-      if (specific) clean.specific_requests = specific;
+      if (Array.isArray(body.reference_photos)) {
+        clean.reference_photos = body.reference_photos
+          .filter(p => p && typeof p.dataUrl === "string" && p.dataUrl.startsWith("data:image/"))
+          .slice(0, 6)
+          .map(p => ({id: String(p.id || hex(6)), name: String(p.name || "photo.jpg").slice(0, 80), dataUrl: p.dataUrl}));
+      } else {
+        clean.reference_photos = [];
+      }
+      if (wsConfig.featureFlags.allowScopeDeselect && Array.isArray(body.excluded_scope)) {
+        clean.excluded_scope = body.excluded_scope.filter(s => typeof s === "string").slice(0, 20);
+      } else {
+        clean.excluded_scope = [];
+      }
       const ts = nowIso(), row = newRow(clean, org, ts, {}, taken());
-      row.meta = {emails: [{to: clean.email, subject: mailSubject("new", vehicleName(clean) || "your vehicle", row.ref), at: ts, sent: true, id: mailId(), kind: "submitted"}],
-                  history: [{stage: "new", at: ts}], source: "portal"};
-      return {state: withState({rows: [row, ...state.rows]}), out: {...clientView(row, state.reports), auto_start: false}};
+      row.meta = {
+        emails: [{to: clean.email, subject: mailSubject("new", vehicleName(clean) || "your vehicle", row.ref), at: ts, sent: true, id: mailId(), kind: "submitted"}],
+        history: [{stage: "new", at: ts}],
+        source: "portal",
+        inspector_instructions: [...wsConfig.defaultInspectorInstructions],
+      };
+      return {state: withState({rows: [row, ...state.rows]}), out: {...clientView(row, state.reports, {includeCost: showCost()}), auto_start: false}};
     },
     // POST /api/jobs/bulk: the gateway sorts rows into kept, skipped and incomplete; portal.create_requests_bulk
     // creates the kept ones together, or nothing at all
@@ -383,13 +486,14 @@ export function createPortal(state){
       });
       if (errors.length) throw fail(422, `${errors.length} of ${keep.length} rows need attention; nothing was created`, {errors});
       // one write for the whole list: every request shares its moment of creation
-      const refs = taken(), ts = nowIso(), created = forms.map(f => newRow(f, org, ts, {source: "portal-bulk", history: [{stage: "new", at: ts}]}, refs));
+      const wsConfig = getWorkspaceConfig(org);
+      const refs = taken(), ts = nowIso(), created = forms.map(f => newRow(f, org, ts, {source: "portal-bulk", history: [{stage: "new", at: ts}], inspector_instructions: [...wsConfig.defaultInspectorInstructions]}, refs));
       const n = created.length;
       // one email for the list: the status, the first car and its reference, and how many more
       const subject = n === 1 ? mailSubject("new", vehicleName(forms[0]) || "your vehicle", created[0].ref)
         : `${STATUS_LABELS.customer.new}: ${n} vehicles · ${created[0].ref} and ${n - 1} more`;
       created[0].meta = {...created[0].meta, emails: [{to: forms[0].email, subject, at: ts, sent: true, id: mailId(), kind: "submitted"}]};
-      return {state: withState({rows: [...created, ...state.rows]}), out: {created: created.map(r => clientView(r, state.reports)), count: n, auto_start: false, fulfill_urls: [], skipped}};
+      return {state: withState({rows: [...created, ...state.rows]}), out: {created: created.map(r => clientView(r, state.reports, {includeCost: showCost()})), count: n, auto_start: false, fulfill_urls: [], skipped}};
     },
     // POST /api/jobs/{id}/cancel: only while it is still being sourced
     cancelJob(id, reason = ""){
@@ -406,7 +510,7 @@ export function createPortal(state){
         emails: [...(r.meta?.emails || []), {to: r.form.email, subject: mailSubject("canceled", vehicleName(r.form) || "your vehicle", r.ref),
                  at, sent: true, id: mailId(), kind: "refunded"}]} : {};
       const next = {...r, status: "canceled", updated_at: at, meta: {...r.meta, ...refund, canceled, history: [...(r.meta?.history || []), {stage: "canceled", at}]}};
-      return {state: withState({rows: state.rows.map(x => x.id === id ? next : x)}), out: clientView(next, state.reports)};
+      return {state: withState({rows: state.rows.map(x => x.id === id ? next : x)}), out: clientView(next, state.reports, {includeCost: showCost()})};
     },
   };
 }

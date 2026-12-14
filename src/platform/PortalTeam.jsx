@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { usePlatform } from "./PlatformStore.jsx";
 import { paged, Pager, CSelect } from "./ui.jsx";
-import { Sk, SkelRows, useNotices, useLoaded } from "./portalUi.jsx";
+import { Sk, SkelRows, Svg, I, useNotices, useLoaded } from "./portalUi.jsx";
+import { canViewPricing } from "./workspaceConfig.js";
+import { dollars } from "./jobModel.js";
 
 /*
  * Team (ui/team-client) and Settings (ui/settings-client), with Billing in Settings (Kavin's Invoices page, a
@@ -118,8 +120,41 @@ export function Team({ ctx }){
 
 /* ---- Settings ---- */
 
+const csvCell = v => {
+  const s = String(v ?? "");
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+function exportSpendCsv(orgName, billing){
+  const header = ["Statement ID", "Period", "Inspection Ref", "Customer Ref", "Completed Date", "Vehicle", "VIN", "Location", "Vehicle Class", "Pass-Through Cost (USD)"];
+  const rows = [];
+  for (const st of billing.statements || []) {
+    for (const item of st.items || []) {
+      rows.push([
+        st.statementId,
+        st.label,
+        item.ref,
+        item.customer_ref || "",
+        item.completed_at ? item.completed_at.slice(0, 10) : "",
+        item.vehicle,
+        item.vin,
+        item.location,
+        item.vehicle_class,
+        (item.cost_cents / 100).toFixed(2),
+      ]);
+    }
+  }
+  const csv = [header, ...rows].map(r => r.map(csvCell).join(",")).join("\n") + "\n";
+  const slug = String(orgName || "workspace").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "workspace";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv;charset=utf-8"}));
+  a.download = `${slug}-inspectd-spend.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 export function Settings({ ctx, tab = "" }){
-  const { portal } = usePlatform();
+  const { portal, rows: _ } = usePlatform();
   const { notify } = useNotices();
   const loaded = useLoaded();
   const [saving, setSaving] = useState({ws: false, me: false});
@@ -128,7 +163,12 @@ export function Settings({ ctx, tab = "" }){
   let team = null;
   if (loaded) { try { team = portal.team(); } catch { team = null; } }
   const u = me?.user || {}, org = team?.org || me?.account, canRename = me?.role === "OWNER" || me?.role === "SUPER";
-  // the names start as the account has them; after that the fields are the reader's
+  const showBilling = loaded && canViewPricing(me?.role);
+  let billing = null;
+  if (showBilling) {
+    try { billing = portal.billing(); } catch { billing = null; }
+  }
+
   useEffect(() => { if (!loaded) return; if (wsEl.current) wsEl.current.value = org?.name || ""; if (meEl.current) meEl.current.value = u.name || ""; }, [loaded]);
   const skel = <Sk w={120} h={12} />, show = v => loaded ? v : skel;
 
@@ -136,7 +176,6 @@ export function Settings({ ctx, tab = "" }){
     e.preventDefault(); const name = wsEl.current.value.trim();
     if (!name) { notify("Give the workspace a name", "", "amber", 3000); return; }
     setSaving(s => ({...s, ws: true}));
-    // Kavin's reloads the page 600 ms after a save; so does this (docs/platform-iteration-notes.md)
     try { const r = portal.teamWrite("renameOrg", name); notify("Workspace renamed", `It is now ${r.org.name}.`, "blue", 3000); setTimeout(ctx.reload, 600); }
     catch (x) { notify("Could not rename", x.message, "red"); setSaving(s => ({...s, ws: false})); }
   };
@@ -147,21 +186,111 @@ export function Settings({ ctx, tab = "" }){
     try { portal.rename(name); notify("Name saved", "", "blue", 2500); setTimeout(ctx.reload, 600); }
     catch (x) { notify("Could not save", x.message, "red"); setSaving(s => ({...s, me: false})); }
   };
-  // /settings#billing (and /invoices, which redirects here) brings Billing into view
-  useEffect(() => { if (loaded && tab === "billing") document.getElementById("billing")?.scrollIntoView({block: "start"}); }, [loaded, tab]);
+  const handleExportCsv = () => {
+    if (!billing) return;
+    exportSpendCsv(org?.name, billing);
+    notify("CSV statement exported", `${billing.completedCount} completed inspection${billing.completedCount === 1 ? "" : "s"} exported.`, "teal", 3500);
+  };
+
+  useEffect(() => { if (loaded && showBilling && tab === "billing") document.getElementById("billing")?.scrollIntoView({block: "start"}); }, [loaded, showBilling, tab]);
+
   return (
-    <section className="pad"><div className="greet"><div className="gt"><h1>Settings</h1></div></div>
-      <div className="cols2" id="settingsCols">
-        <div className="kv" id="wsCard"><h3>Workspace</h3>
-          <form id="wsForm" onSubmit={renameWs}><input id="wsName" ref={wsEl} aria-label="Workspace name" maxLength={80} disabled={loaded && !canRename} /><button className="btn primary sm" type="submit" id="wsSave" disabled={(loaded && !canRename) || saving.ws}>Save</button></form>
-          {loaded && !canRename ? <div className="hint" id="wsHint">Only an owner can rename the workspace.</div> : null}
-          <dl><dt>Your role</dt><dd id="wsRole">{show(u.role_label || me?.role || "")}</dd><dt>Created</dt><dd id="wsCreated">{show(fmt(org?.created_at) || "")}</dd></dl></div>
-        <div className="kv" id="meCard"><h3>Your account</h3>
-          <form id="meForm" onSubmit={renameMe}><input id="meName" ref={meEl} aria-label="Your name" maxLength={120} /><button className="btn primary sm" type="submit" id="meSave" disabled={saving.me}>Save</button></form>
-          <dl><dt>Email</dt><dd id="meEmail">{show(u.email || "")}</dd><dt>Sign-in</dt><dd id="meSignin">{show([u.has_password ? "Password" : "", u.google_linked ? "Google" : ""].filter(Boolean).join(" and ") || "Password")}</dd></dl>
-          <div className="kvact"><a className="btn" id="signOutBtn" href="/auth/logout" onClick={e => { e.preventDefault(); ctx.signOut(); }}>Sign out</a></div></div>
-        <div className="kv" id="billing"><h3>Billing</h3>
-          <p className="none">No invoices yet. Billing is set up once your first jobs complete.</p></div>
-      </div></section>
+    <section className="pad">
+      <div className="greet"><div className="gt"><h1>Settings</h1></div></div>
+      <div className="settings-grid" id="settingsCols">
+        <div className="settings-card" id="wsCard">
+          <h3>Workspace</h3>
+          <form id="wsForm" onSubmit={renameWs}>
+            <input id="wsName" ref={wsEl} aria-label="Workspace name" maxLength={80} disabled={loaded && !canRename} />
+            <button className="btn primary sm" type="submit" id="wsSave" disabled={(loaded && !canRename) || saving.ws}>Save</button>
+          </form>
+          {loaded && !canRename ? <div className="hint" id="wsHint" style={{ padding: "0 0 10px" }}>Only an owner can rename the workspace.</div> : null}
+          <dl>
+            <dt>Your role</dt><dd id="wsRole">{show(u.role_label || me?.role || "")}</dd>
+            <dt>Created</dt><dd id="wsCreated">{show(fmt(org?.created_at) || "")}</dd>
+          </dl>
+        </div>
+
+        <div className="settings-card" id="meCard">
+          <h3>Your account</h3>
+          <form id="meForm" onSubmit={renameMe}>
+            <input id="meName" ref={meEl} aria-label="Your name" maxLength={120} />
+            <button className="btn primary sm" type="submit" id="meSave" disabled={saving.me}>Save</button>
+          </form>
+          <dl>
+            <dt>Email</dt><dd id="meEmail">{show(u.email || "")}</dd>
+            <dt>Sign-in</dt><dd id="meSignin">{show([u.has_password ? "Password" : "", u.google_linked ? "Google" : ""].filter(Boolean).join(" and ") || "Password")}</dd>
+          </dl>
+          <div style={{ marginTop: 16 }}>
+            <a className="btn sm" id="signOutBtn" href="/auth/logout" onClick={e => { e.preventDefault(); ctx.signOut(); }}>Sign out</a>
+          </div>
+        </div>
+
+        {showBilling && billing ? (
+          <div className="billing-card" id="billing">
+            <div className="billing-head">
+              <div>
+                <h3>Billing &amp; Spend</h3>
+                <p>Pass-through inspection spend and monthly statements for {org?.name || "this workspace"}.</p>
+              </div>
+              <button type="button" className="btn sm" id="exportSpendCsv" disabled={!billing.completedCount} onClick={handleExportCsv}>
+                <Svg src={I.download} />Export CSV
+              </button>
+            </div>
+
+            <div className="kpi-grid">
+              <div className="kpi-card">
+                <span className="kpi-lbl">Completed Inspections</span>
+                <span className="kpi-val">{billing.completedCount.toLocaleString("en-US")}</span>
+                <span className="kpi-sub">Normalized Inspectd Condition Reports</span>
+              </div>
+              <div className="kpi-card">
+                <span className="kpi-lbl">Total Pass-Through Spend</span>
+                <span className="kpi-val">{dollars(billing.totalSpendCents)}</span>
+                <span className="kpi-sub">All completed units to date</span>
+              </div>
+              <div className="kpi-card">
+                <span className="kpi-lbl">Average Cost per Inspection</span>
+                <span className="kpi-val">{billing.completedCount ? dollars(billing.avgCostCents) : "$0"}</span>
+                <span className="kpi-sub">Across all vehicle classes &amp; metros</span>
+              </div>
+            </div>
+
+            {billing.statements.length ? (
+              <div className="billing-tablewrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Statement</th>
+                      <th>Period</th>
+                      <th className="num-r">Completed Inspections</th>
+                      <th className="num-r">Pass-Through Spend</th>
+                      <th className="r">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {billing.statements.map(st => (
+                      <tr key={st.periodKey}>
+                        <td className="mono" style={{ fontWeight: 600 }}>{st.statementId}</td>
+                        <td style={{ fontWeight: 600 }}>{st.label}</td>
+                        <td className="num-r">{st.count}</td>
+                        <td className="num-r" style={{ fontWeight: 600 }}>{dollars(st.totalCents)}</td>
+                        <td className="r">
+                          <span className={`pill st-pill ${st.status === "Paid" ? "st-complete" : "st-dispatching"}`}>
+                            {st.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="none" style={{ paddingTop: 4 }}>No completed inspections yet. Monthly statements will appear once your first inspection completes.</p>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </section>
   );
 }
