@@ -47,6 +47,14 @@ export function IconCam() {
   );
 }
 
+export function IconUpload() {
+  return (
+    <Icon>
+      <path {...stroke} d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 14v5h14v-5" />
+    </Icon>
+  );
+}
+
 export function IconMic() {
   return (
     <Icon>
