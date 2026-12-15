@@ -1475,3 +1475,6 @@
 .how-steps .ov-n { flex: none; margin: 0; }
 .how-steps b { display: block; font: 700 15px var(--head); color: var(--fg); }
 .how-steps p { margin: 3px 0 0; font-size: 14px; line-height: 1.4; color: #334155; }
+.nf .nf-text.rec { border-color: var(--danger); }
+.nf .talk { margin-top: 10px; }
+.nf-help { text-align: center; }
