@@ -106,6 +106,33 @@ function Scene({ kind }) {
   );
 }
 
+/* Wheel and tire, straight on: the tire is the line to match; the arch, rim, spokes, lugs and ground are guides. */
+const WHEEL_OVERLAY = (() => {
+  const cx = 195, cy = 262;
+  const circle = (r) => `M${cx - r},${cy} a${r},${r} 0 1,0 ${2 * r},0 a${r},${r} 0 1,0 ${-2 * r},0`;
+  const polar = (r, deg) => [cx + r * Math.cos((deg * Math.PI) / 180), cy + r * Math.sin((deg * Math.PI) / 180)];
+  const parts = [];
+  // fender arch over the tire
+  const [ax0, ay0] = polar(146, 196);
+  const [ax1, ay1] = polar(146, 344);
+  parts.push(`M${ax0.toFixed(1)},${ay0.toFixed(1)} A146,146 0 0,1 ${ax1.toFixed(1)},${ay1.toFixed(1)}`);
+  // rim lip, hub and five lugs
+  parts.push(circle(80), circle(72), circle(22));
+  for (let i = 0; i < 5; i += 1) {
+    const [lx, ly] = polar(36, -90 + i * 72);
+    parts.push(`M${(lx - 5).toFixed(1)},${ly.toFixed(1)} a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0`);
+  }
+  // five spokes, each a tapered outline from hub to rim
+  for (let i = 0; i < 5; i += 1) {
+    const mid = -54 + i * 72;
+    const pts = [polar(46, mid - 11), polar(70, mid - 7), polar(70, mid + 7), polar(46, mid + 11)];
+    parts.push(`M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L")} Z`);
+  }
+  // ground under the tire
+  parts.push(`M${cx - 150},${cy + 120} L${cx + 150},${cy + 120}`);
+  return { tire: circle(118), detail: parts.join(" ") };
+})();
+
 function Overlay({ shot }) {
   if (!shot) {
     return (
@@ -125,12 +152,12 @@ function Overlay({ shot }) {
     );
   }
   if (shot.kind === "wheel") {
+    const { tire, detail } = WHEEL_OVERLAY;
     return (
-      <svg className="ov" viewBox="0 0 390 520" preserveAspectRatio="none">
-        <circle className="halo" cx="195" cy="262" r="112" />
-        <circle className="ln" cx="195" cy="262" r="112" />
-        <circle className="halo" cx="195" cy="262" r="66" />
-        <circle className="ln" cx="195" cy="262" r="66" strokeDasharray="3 7" />
+      <svg className="ov" viewBox="0 0 390 520" preserveAspectRatio="xMidYMid meet">
+        <path className="halo" d={tire} />
+        <path className="dt" d={detail} />
+        <path className="ln" d={tire} />
       </svg>
     );
   }
