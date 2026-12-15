@@ -95,6 +95,7 @@ export function emptyBag() {
     photos: {},
     checks: {},
     notes: {},
+    findings: [],
     tread: {},
     roadTaps: {},
     roadSummary: "",

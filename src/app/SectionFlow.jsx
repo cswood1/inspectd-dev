@@ -8,6 +8,7 @@ import {
 } from "./sectionsData.js";
 import { newNoteId, shotImage } from "./captureStore.js";
 import { useHoldTalk } from "./holdTalk.js";
+import { cannedLine, PLACEHOLDER, mockPath } from "./data/captureManifest.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteList } from "./NoteList.jsx";
 
@@ -24,7 +25,7 @@ function StatusBar() {
 }
 
 function Hold({ label, targetId, targetLabel, library, onDone }) {
-  const talk = useHoldTalk();
+  const talk = useHoldTalk(cannedLine(targetId, targetLabel));
   const ended = useRef(false);
   const down = (event) => {
     ended.current = false;
@@ -36,7 +37,7 @@ function Hold({ label, targetId, targetLabel, library, onDone }) {
     const result = await talk.finish();
     if (!result) return;
     if (result.tooShort) {
-      talk.setMicMessage("Hold to record a note.");
+      if (result.transcript && onDone) onDone(result.transcript);
       return;
     }
     await library.putNote({
@@ -128,6 +129,7 @@ export default function SectionFlow({ sectionId, bag, setBag, target, library, o
   if (mode === "review" || sectionId === "review" && mode === "hub") {
     const needed = stillNeeded(bag);
     const issues = Object.entries(bag.checks).filter(([, value]) => value === "issue");
+    const findings = bag.findings || [];
     return (
       <section className="scr" data-screen="review">
         <StatusBar />
@@ -154,8 +156,20 @@ export default function SectionFlow({ sectionId, bag, setBag, target, library, o
           </div>
           <div className="card grp">
             <div className="gh"><b>Issues</b></div>
-            {issues.length === 0 && <p className="note">No issues logged yet.</p>}
-            {issues.map(([id, ]) => (
+            {issues.length === 0 && findings.length === 0 && <p className="note">No issues logged yet.</p>}
+            {findings.map((finding) => (
+              <div className="issue-row" key={finding.id}>
+                <img
+                  className="issue-example"
+                  src={mockPath(finding.exampleId)}
+                  alt=""
+                  onError={(event) => { event.currentTarget.src = PLACEHOLDER; }}
+                />
+                <b>{finding.label} · {finding.severity[0].toUpperCase() + finding.severity.slice(1)}</b>
+                <span>{finding.text}</span>
+              </div>
+            ))}
+            {issues.map(([id]) => (
               <div className="issue-row" key={id}><b>{id}</b><span>{bag.notes[id] || "Issue noted"}</span></div>
             ))}
           </div>

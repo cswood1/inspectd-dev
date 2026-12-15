@@ -10,7 +10,6 @@ import {
   WHEEL_SHOTS,
   groupOf,
   issueLine,
-  photoUrl,
   sectionGate,
   silhouette,
 } from "./model.js";
@@ -18,6 +17,7 @@ import SectionFlow from "./SectionFlow.jsx";
 import { emptyBag, laterCount } from "./sectionsData.js";
 import { isSectionOneId, newNoteId, shotImage, useCaptureLibrary } from "./captureStore.js";
 import { useHoldTalk } from "./holdTalk.js";
+import { cannedLine, issueExampleFor, PLACEHOLDER, mockPath } from "./data/captureManifest.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteList } from "./NoteList.jsx";
 import {
@@ -282,29 +282,29 @@ export default function CaptureApp() {
 
   const saveSheet = () => {
     if (!sheet) return;
-    setIssues((prev) => [
-      ...prev,
-      {
-        id: `${sheet.shot.id}-${prev.length + 1}`,
-        shotId: sheet.shot.id,
-        label: sheet.shot.caption,
-        text: sheet.text,
-        severity,
-      },
-    ]);
+    const entry = {
+      id: `${sheet.shot.id}-${issues.length + 1}`,
+      shotId: sheet.shot.id,
+      label: sheet.shot.caption,
+      text: sheet.text,
+      severity,
+      exampleId: issueExampleFor(sheet.shot),
+    };
+    setIssues((prev) => [...prev, entry]);
+    setBag((prev) => ({ ...prev, findings: [...(prev.findings || []), entry] }));
     setSheet(null);
     showToast("Issue logged");
   };
 
   const saveShotNote = async (shot, result) => {
-    if (!result || result.tooShort || !result.audio) return;
+    if (!result || result.tooShort) return;
     await library.putNote({
       id: newNoteId(),
       targetId: shot.id,
       label: shot.caption,
       transcript: result.transcript || "",
       createdAt: Date.now(),
-      audio: result.audio,
+      audio: null,
     });
     showToast("Note saved");
   };
@@ -675,12 +675,11 @@ function SectionOne({ shots, done, issues, sectionPct, photoUrls, notes, onDelet
 }
 
 function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }) {
-  const talk = useHoldTalk();
+  const talk = useHoldTalk(cannedLine(shot.id, shot.caption));
   const ended = useRef(false);
   const group = groupOf(shot);
   const index = group.findIndex((item) => item.id === shot.id);
   const last = [...group.slice(0, index)].reverse().find((item) => done.has(item.id));
-  const demo = photoUrl(shot.id);
 
   const pointerDown = (event) => {
     ended.current = false;
@@ -723,7 +722,7 @@ function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }
         shotKey={shot.id}
         hint={shot.hint}
         caption={shot.caption}
-        placeholder={demo ? <img className="scene" src={demo} alt="" /> : (
+        placeholder={(
           <>
             {shot.kind === "car" && <LotScene />}
             {shot.kind === "wheel" && <WheelScene />}
@@ -822,6 +821,12 @@ function IssueSheet({ sheet, severity, onSeverity, onClose, onSave }) {
         <div className="grab" />
         <h3>Log issue</h3>
         <p>{sheet.shot.caption}</p>
+        <img
+          className="issue-example"
+          src={mockPath(issueExampleFor(sheet.shot))}
+          alt=""
+          onError={(event) => { event.currentTarget.src = PLACEHOLDER; }}
+        />
         <div className="say">{sheet.text}</div>
         <div className="lbl">How bad is it?</div>
         <div className="sev">

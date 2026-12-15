@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { photoUrl } from "./model.js";
 
 const DB_NAME = "inspectd-capture";
 const DB_VERSION = 1;
@@ -57,10 +56,10 @@ export function isSectionOneId(id) {
   return /^(c-|id-|w-)/.test(id);
 }
 
-/* Captured blob URL wins. PHOTOS stays the demo image until a real shot exists. */
+/* Only a captured example shows in the grid. The outline art covers an empty 360 slot. */
 export function shotImage(id, photoUrls) {
   if (photoUrls && photoUrls[id]) return photoUrls[id];
-  return photoUrl(id) || "";
+  return "";
 }
 
 async function readCapture() {

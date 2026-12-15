@@ -1,18 +1,15 @@
 import closed12 from "./data/outlines12.json";
 import legacy8 from "./data/outlines.json";
+import { mockPath } from "./data/captureManifest.js";
 
-/* 12 doors-closed angles. Real photos can replace entries in PHOTOS later. */
+/* 12 doors-closed angles. The outlines stay until a file in capture-mocks replaces that slot. */
 export function silhouette(angle) {
   const key = String(angle);
   return closed12[key] || legacy8[key] || "";
 }
 
-export const PHOTOS = {
-  /* shot id -> image URL, filled in when real captures exist */
-};
-
 export function photoUrl(id) {
-  return PHOTOS[id] || "";
+  return mockPath(id);
 }
 
 export const ANGLES = [30, 0, -30, -60, -90, -120, -150, 180, 150, 120, 90, 60];
