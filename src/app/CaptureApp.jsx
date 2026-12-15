@@ -1,34 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./capture.css";
 import {
   CLOSED_SHOTS,
   ID_SHOTS,
-  INSPECTION_WEIGHT,
   JOB,
-  SECTION1_TOTAL,
+  LIGHTING,
+  SECTION1_SHOTS,
   SECTIONS,
+  SEVERITY,
+  SKIP_REASONS,
+  WEATHER,
   WHEEL_SHOTS,
   groupOf,
-  issueLine,
   photoUrl,
   sectionGate,
   silhouette,
 } from "./model.js";
-import SectionFlow from "./SectionFlow.jsx";
-import { emptyBag, laterCount } from "./sectionsData.js";
-import { isSectionOneId, newNoteId, shotImage, useCaptureLibrary } from "./captureStore.js";
-import { useHoldTalk } from "./holdTalk.js";
+import { shotImage, useCaptureLibrary } from "./captureStore.js";
+import { stampNow, useInspection } from "./inspectionStore.js";
 import { ShotCamera } from "./ShotCamera.jsx";
-import { NoteList } from "./NoteList.jsx";
-import {
-  BatteryIcon,
-  IconBack,
-  IconCam,
-  IconCheck,
-  IconChevron,
-  IconMic,
-  SignalIcon,
-} from "./icons.jsx";
+import { NoteField } from "./NoteField.jsx";
+import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, SignalIcon } from "./icons.jsx";
+
+/* ---------- frame and chrome ---------- */
 
 function measureFrame() {
   const narrow = window.innerWidth < 500;
@@ -60,9 +54,23 @@ function StatusBar({ dark = false }) {
   );
 }
 
-function HomeInd() {
-  return <div className="home-ind" />;
+const HomeInd = () => <div className="home-ind" />;
+
+function Bar({ small, title, onBack }) {
+  return (
+    <div className="bar">
+      <button className="back" type="button" aria-label="Back" onClick={onBack}>
+        <IconBack />
+      </button>
+      <div className="t">
+        <small>{small}</small>
+        <b className="wrap">{title}</b>
+      </div>
+    </div>
+  );
 }
+
+/* ---------- art ---------- */
 
 function ListingArt() {
   const d = silhouette("-90");
@@ -80,70 +88,31 @@ function ListingArt() {
         </linearGradient>
       </defs>
       <rect x="0" y="160" width="390" height="240" fill="url(#list-sky)" />
-      <ellipse cx="70" cy="190" rx="36" ry="12" fill="#fff" opacity="0.7" />
-      <ellipse cx="300" cy="200" rx="48" ry="14" fill="#fff" opacity="0.55" />
       <rect x="0" y="300" width="390" height="100" fill="url(#list-lot)" />
-      <path d="M20 318 H370" stroke="#f8fafc" strokeWidth="3" opacity="0.45" />
       <path d={d} fill="none" stroke="#0B2A5B" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }
 
-function LotScene() {
-  return (
-    <svg className="scene" viewBox="0 0 390 520" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#7eabc9" />
-          <stop offset="55%" stopColor="#c5d6e4" />
-          <stop offset="100%" stopColor="#e4edf3" />
-        </linearGradient>
-        <linearGradient id="asphalt" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#6e767f" />
-          <stop offset="100%" stopColor="#3e4650" />
-        </linearGradient>
-      </defs>
-      <rect width="390" height="520" fill="url(#sky)" />
-      <ellipse cx="78" cy="54" rx="42" ry="14" fill="#fff" opacity="0.75" />
-      <ellipse cx="108" cy="58" rx="28" ry="12" fill="#fff" opacity="0.55" />
-      <ellipse cx="286" cy="78" rx="54" ry="16" fill="#fff" opacity="0.6" />
-      <rect x="18" y="168" width="70" height="78" rx="2" fill="#8fa0b0" />
-      <rect x="96" y="150" width="54" height="96" rx="2" fill="#7d8fa0" />
-      <rect x="250" y="158" width="92" height="88" rx="2" fill="#93a4b4" />
-      <ellipse cx="40" cy="250" rx="28" ry="36" fill="#3f6b4e" />
-      <ellipse cx="168" cy="246" rx="22" ry="30" fill="#4d7b58" />
-      <ellipse cx="340" cy="242" rx="34" ry="40" fill="#3d684c" />
-      <rect y="248" width="390" height="272" fill="url(#asphalt)" />
-      <path d="M46 270 L18 520" stroke="#f4f7fa" strokeWidth="7" opacity="0.8" />
-      <path d="M210 300 H390" stroke="#f4f7fa" strokeWidth="4" opacity="0.35" />
-    </svg>
-  );
-}
-
-function WheelScene() {
-  return (
-    <svg className="scene" viewBox="0 0 390 520" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#2a3340" />
-          <stop offset="100%" stopColor="#1a212b" />
-        </linearGradient>
-        <radialGradient id="well" cx="50%" cy="48%" r="55%">
-          <stop offset="0%" stopColor="#5c6773" />
-          <stop offset="70%" stopColor="#3a434e" />
-          <stop offset="100%" stopColor="#2a313a" />
-        </radialGradient>
-      </defs>
-      <rect width="390" height="210" fill="url(#body)" />
-      <path d="M0 168 C80 120 200 150 390 110 V230 H0 Z" fill="#141a22" opacity="0.85" />
-      <rect y="190" width="390" height="330" fill="url(#well)" />
-      <path d="M0 430 H390" stroke="#d5dde6" strokeWidth="6" opacity="0.35" />
-      <rect y="448" width="390" height="72" fill="#2c333c" />
-    </svg>
-  );
-}
-
-function IdScene() {
+function Scene({ kind }) {
+  if (kind === "car") {
+    return (
+      <svg className="scene" viewBox="0 0 390 520" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#7eabc9" />
+            <stop offset="100%" stopColor="#e4edf3" />
+          </linearGradient>
+          <linearGradient id="asphalt" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#6e767f" />
+            <stop offset="100%" stopColor="#3e4650" />
+          </linearGradient>
+        </defs>
+        <rect width="390" height="520" fill="url(#sky)" />
+        <rect y="248" width="390" height="272" fill="url(#asphalt)" />
+      </svg>
+    );
+  }
   return (
     <svg className="scene" viewBox="0 0 390 520" preserveAspectRatio="none" aria-hidden="true">
       <defs>
@@ -153,12 +122,18 @@ function IdScene() {
         </radialGradient>
       </defs>
       <rect width="390" height="520" fill="url(#panel)" />
-      <rect x="28" y="36" width="334" height="448" rx="18" fill="#1c232c" opacity="0.35" />
     </svg>
   );
 }
 
 function Overlay({ shot }) {
+  if (!shot) {
+    return (
+      <div className="brackets" aria-hidden="true">
+        <i /><i /><i /><i />
+      </div>
+    );
+  }
   if (shot.kind === "car") {
     const d = silhouette(shot.angle);
     return (
@@ -190,243 +165,532 @@ function Overlay({ shot }) {
   );
 }
 
-function Wave() {
-  const heights = [10, 18, 26, 14, 22, 12, 28, 16, 24, 10, 20];
+function MiniShot({ shot, src }) {
+  if (src) return <img className="mini" src={src} alt="" />;
+  const d = shot.kind === "car" ? silhouette(shot.angle) : "";
   return (
-    <span className="wave" aria-hidden="true">
-      {heights.map((height, index) => (
-        <i key={index} style={{ height, animationDelay: `${(index % 7) * 0.09}s` }} />
-      ))}
+    <svg className="mini" viewBox="0 0 390 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="390" height="520" fill="#3a4452" />
+      {d && <path d={d} fill="none" stroke="#fff" strokeWidth="8" />}
+    </svg>
+  );
+}
+
+/* ---------- records: the cold start, the OBD scan and each function ---------- */
+
+const STEP_INFO = {
+  cold: {
+    title: "Cold start",
+    prompt: "Start it cold. Say how it cranked and caught, any smoke, smell or noise in the first minute, and how it idles.",
+    photoLabel: "Dash, key on, engine off",
+    photoHint: "Optional. Warning lights on, before the engine starts.",
+    canCouldnt: true,
+  },
+  obd: {
+    title: "OBD scan",
+    prompt: "Run the scan without clearing codes. Say or type any codes it shows.",
+    photoLabel: "Scanner screen",
+    photoHint: "A photo of the scanner, or a screenshot from your scanner app.",
+    canCouldnt: true,
+    upload: true,
+  },
+  road: {
+    title: "Road test",
+    prompt: "Steering, braking, shifting and any sounds. One note covers the drive. If you could not drive it, say why.",
+    photoLabel: "Add photo",
+    photoHint: "Optional.",
+    canCouldnt: true,
+    couldntLabel: "Couldn't drive",
+  },
+};
+
+const SAMPLE_REPORT_URL = "https://www.inspectd.com/report/partner/coldstart/0478d0ec97b23857f015d67e4220c06ad1c54d6c81a1457a19ce7d5dfa5352a3";
+const LOOP = ["exterior", "tires", "hood", "interior", "underbody"];
+const STEP_SECTION = { cold: "systems", obd: "systems", road: "road" };
+
+/* Whether a section has anything in it, for the section list and for review. */
+function sectionDone(id, insp, section1Done) {
+  if (id === "standard") return section1Done;
+  if (id === "systems") return insp.section2Done;
+  if (LOOP.includes(id)) return insp.photos.some((photo) => photo.section === id);
+  if (id === "road") return !!insp.steps.road?.status;
+  if (id === "narrative") return !!insp.narrative.trim();
+  if (id === "review") return !!insp.submittedAt;
+  return false;
+}
+
+/* The four kinds of gap. The first three need a reason before submitting; under-target is information only. */
+export function findGaps(insp, photoUrls) {
+  const gaps = [];
+  SECTION1_SHOTS.forEach((item) => {
+    if (!photoUrls[item.id] && insp.skipped[item.id]) gaps.push({ key: `skip-${item.id}`, kind: "skip", label: `${item.caption} skipped`, reason: insp.skipped[item.id], section: "standard" });
+    else if (!photoUrls[item.id]) gaps.push({ key: `miss-${item.id}`, kind: "need", label: `${item.caption} not taken`, section: "standard" });
+  });
+  ["cold", "obd", "road"].forEach((id) => {
+    if (!insp.steps[id]?.status) gaps.push({ key: `step-${id}`, kind: "need", label: `${STEP_INFO[id].title} has no answer`, section: STEP_SECTION[id] });
+  });
+  SECTIONS.filter((section) => LOOP.includes(section.id)).forEach((section) => {
+    const count = insp.photos.filter((photo) => photo.section === section.id).length;
+    if (!count) gaps.push({ key: `empty-${section.id}`, kind: "need", label: `${section.name} has no photos`, section: section.id });
+    else if (section.target && count < Math.round(section.target * 0.6)) gaps.push({ key: `under-${section.id}`, kind: "info", label: `${section.name}: ${count} photos, about ${section.target} recommended`, section: section.id });
+  });
+  if (!insp.narrative.trim()) gaps.push({ key: "narrative", kind: "need", label: "No inspector overview", section: "narrative" });
+  return gaps;
+}
+
+function statusLabel(record) {
+  if (!record || !record.status) return "";
+  if (record.status === "ok") return "OK";
+  if (record.status === "couldnt") return "Couldn't conduct";
+  const sev = SEVERITY.find(([id]) => id === record.severity);
+  return sev ? `Issue · ${sev[1]}` : "Issue";
+}
+
+function StatusDot({ record }) {
+  const status = record?.status;
+  return (
+    <span className={"st" + (status ? ` s-${status}` : "")}>
+      {status === "ok" ? <IconCheck /> : status === "issue" ? "!" : status === "couldnt" ? "–" : null}
     </span>
   );
 }
 
+/* ---------- the app ---------- */
+
 export default function CaptureApp() {
   const { narrow, scale } = usePhoneFrame();
+  const library = useCaptureLibrary();
+  const [insp, update, resetInspection] = useInspection();
   const [screen, setScreen] = useState("details");
-  const [stubId, setStubId] = useState(null);
-  const [flowId, setFlowId] = useState(null);
-  const [target, setTarget] = useState(null);
-  const [bag, setBag] = useState(emptyBag);
-  const [section2Done, setSection2Done] = useState(false);
-  const [active, setActive] = useState(null);
-  const [done, setDone] = useState(() => new Set());
-  const [issues, setIssues] = useState([]);
+  const [sectionId, setSectionId] = useState(null);
+  const [shot, setShot] = useState(null);
+  const [target, setTarget] = useState(null); // { kind: "step" | "fn", id }
   const [sheet, setSheet] = useState(null);
-  const [severity, setSeverity] = useState("minor");
   const [toast, setToast] = useState("");
   const toastTimer = useRef(0);
-  const sheetGuard = useRef(0);
-  const library = useCaptureLibrary();
-  const doneRef = useRef(done);
-  const hydrated = useRef(false);
-  doneRef.current = done;
 
   const showToast = (message) => {
     setToast(message);
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 2200);
   };
-
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
-  useEffect(() => {
-    if (!library.ready || hydrated.current) return;
-    hydrated.current = true;
-    const ids = Object.keys(library.photoUrls);
-    if (!ids.length) return;
-    setDone((prev) => {
-      const next = new Set(prev);
-      ids.forEach((id) => {
-        if (isSectionOneId(id)) next.add(id);
-      });
-      return next;
-    });
-    setBag((prev) => {
-      const photos = { ...prev.photos };
-      ids.forEach((id) => {
-        if (!isSectionOneId(id)) photos[id] = true;
-      });
-      return { ...prev, photos };
-    });
-  }, [library.ready, library.photoUrls]);
+  const captured = (id) => !!library.photoUrls[id];
+  const handled = (id) => captured(id) || !!insp.skipped[id];
+  const s1Handled = SECTION1_SHOTS.filter((item) => handled(item.id)).length;
+  const section1Done = library.ready && s1Handled === SECTION1_SHOTS.length;
+  const started = s1Handled > 0 || !!insp.conditions.weather;
+  const gateOf = (section) => sectionGate(section, { section1Done, section2Done: insp.section2Done });
 
-  const captured = done.size;
-  const overall = Math.min(100, ((captured + laterCount(bag)) / INSPECTION_WEIGHT) * 100);
-  const sectionPct = Math.min(100, (captured / SECTION1_TOTAL) * 100);
-  const section1Done = captured >= SECTION1_TOTAL;
-  const started = captured > 0 || issues.length > 0;
-
-  const openCamera = (shot) => {
-    setActive(shot);
-    setScreen("camera");
+  const getRecord = (t) => {
+    if (!t) return null;
+    if (t.kind === "step") return insp.steps[t.id] || {};
+    return insp.functions.find((fn) => fn.id === t.id) || null;
+  };
+  const patchRecord = (t, patch) => {
+    update((prev) => {
+      if (t.kind === "step") {
+        return { ...prev, steps: { ...prev.steps, [t.id]: { ...(prev.steps[t.id] || {}), ...patch } } };
+      }
+      return { ...prev, functions: prev.functions.map((fn) => (fn.id === t.id ? { ...fn, ...patch } : fn)) };
+    });
   };
 
-  const capture = (shot) => {
-    const nextDone = new Set(doneRef.current);
-    nextDone.add(shot.id);
-    doneRef.current = nextDone;
-    setDone(nextDone);
-    const group = groupOf(shot);
-    const index = group.findIndex((item) => item.id === shot.id);
-    const upcoming = group.slice(index + 1).find((item) => !nextDone.has(item.id));
-    if (shot.id === "id-vin") showToast("VIN plate captured");
-    if (upcoming) {
-      setActive(upcoming);
+  const openSection = (section) => {
+    const gate = gateOf(section);
+    if (gate === "wait-1") return showToast("Finish the standard capture first");
+    if (gate === "wait-2") return showToast("Cold start and systems check is next");
+    setSectionId(section.id);
+    if (!insp.seen[section.id] && section.id !== "review") setScreen("overview");
+    else goTo(section.id);
+  };
+
+  const goTo = (id) => {
+    if (id === "road") {
+      setTarget({ kind: "step", id: "road" });
+      setScreen("record");
+    } else if (LOOP.includes(id)) setScreen("loop");
+    else setScreen(id);
+  };
+
+  const startSection = () => {
+    update((prev) => ({ ...prev, seen: { ...prev.seen, [sectionId]: true } }));
+    if (sectionId === "standard") stampNow(); // asks for location once, ahead of the first photo
+    goTo(sectionId);
+  };
+
+  /* Section 1 camera: advance through the group, skipping shots already handled. */
+  const advance = (from, nowHandled) => {
+    const group = groupOf(from);
+    const index = group.findIndex((item) => item.id === from.id);
+    const next = group.slice(index + 1).find((item) => !nowHandled(item.id));
+    if (next) setShot(next);
+    else {
+      setShot(null);
+      setScreen("standard");
+    }
+  };
+
+  const acceptShot = async (blob) => {
+    const current = shot;
+    await library.putPhoto(current.id, blob);
+    update((prev) => {
+      const skipped = { ...prev.skipped };
+      delete skipped[current.id];
+      return { ...prev, skipped, stamps: { ...prev.stamps, [current.id]: stampNow() } };
+    });
+    if (current.id === "id-vin") showToast("VIN plate captured");
+    advance(current, (id) => id === current.id || handled(id));
+  };
+
+  const skipShot = (reason) => {
+    const current = shot;
+    update((prev) => ({ ...prev, skipped: { ...prev.skipped, [current.id]: reason } }));
+    setSheet(null);
+    showToast(`${current.label} skipped`);
+    advance(current, (id) => id === current.id || handled(id));
+  };
+
+  const acceptRecordPhoto = async (blob) => {
+    const record = getRecord(target) || {};
+    const photos = record.photos || [];
+    const id = `${target.id}-p${Date.now().toString(36)}`;
+    await library.putPhoto(id, blob);
+    patchRecord(target, { photos: [...photos, id] });
+    update((prev) => ({ ...prev, stamps: { ...prev.stamps, [id]: stampNow() } }));
+    setScreen("record");
+    showToast("Photo saved");
+  };
+
+  const decide = (status, severity) => {
+    const record = getRecord(target) || {};
+    if (status === "couldnt" && !(record.note || "").trim()) {
+      showToast("Say or type why first");
       return;
     }
-    setActive(null);
-    setScreen("section");
-    if (shot.id !== "id-vin") showToast("Photo saved");
-  };
-
-  const saveSheet = () => {
-    if (!sheet) return;
-    setIssues((prev) => [
-      ...prev,
-      {
-        id: `${sheet.shot.id}-${prev.length + 1}`,
-        shotId: sheet.shot.id,
-        label: sheet.shot.caption,
-        text: sheet.text,
-        severity,
-      },
-    ]);
+    if (target.kind === "fn" && !(record.name || "").trim()) {
+      showToast("Name what you checked first");
+      return;
+    }
+    patchRecord(target, { status, severity: severity || "" });
     setSheet(null);
-    showToast("Issue logged");
+    setScreen(target.kind === "fn" ? "functions" : target.id === "road" ? "sections" : "systems");
   };
 
-  const saveShotNote = async (shot, result) => {
-    if (!result || result.tooShort || !result.audio) return;
-    await library.putNote({
-      id: newNoteId(),
-      targetId: shot.id,
-      label: shot.caption,
-      transcript: result.transcript || "",
-      createdAt: Date.now(),
-      audio: result.audio,
-    });
-    showToast("Note saved");
+  const addFunction = () => {
+    const id = `fn-${Date.now().toString(36)}`;
+    update((prev) => ({ ...prev, functions: [...prev.functions, { id, name: "" }] }));
+    setTarget({ kind: "fn", id });
+    setScreen("record");
   };
 
-  const clearCaptured = async () => {
+  const startOver = async () => {
     await library.clearAll();
-    const empty = new Set();
-    doneRef.current = empty;
-    setDone(empty);
-    setBag((prev) => ({ ...prev, photos: {} }));
-    showToast("Captured data cleared");
+    resetInspection();
+    setScreen("details");
+    showToast("Sample inspection reset");
   };
 
-  const stub = SECTIONS.find((section) => section.id === stubId);
-  const gateOf = (section) => sectionGate(section, { section1Done, section2Done });
+  /* The photo loop in sections 3 to 7: shoot, OK or Issue, then a caption. */
+  const [captionFor, setCaptionFor] = useState(null);
+  const [editId, setEditId] = useState(null);
+  const patchPhoto = (id, patch) =>
+    update((prev) => ({ ...prev, photos: prev.photos.map((photo) => (photo.id === id ? { ...photo, ...patch } : photo)) }));
+  const acceptLoopPhoto = async (blob, status) => {
+    const id = `${sectionId}-${Date.now().toString(36)}`;
+    await library.putPhoto(id, blob);
+    update((prev) => ({
+      ...prev,
+      photos: [...prev.photos, { id, section: sectionId, status: status || "ok", severity: "", caption: "" }],
+      stamps: { ...prev.stamps, [id]: stampNow() },
+    }));
+    setCaptionFor(id);
+  };
+  const removePhoto = async (id) => {
+    await library.deletePhoto(id);
+    update((prev) => ({ ...prev, photos: prev.photos.filter((photo) => photo.id !== id) }));
+  };
+  const submit = () => {
+    update((prev) => ({ ...prev, submittedAt: new Date().toISOString() }));
+    setScreen("done");
+  };
+
+  const section = SECTIONS.find((item) => item.id === sectionId);
+  const record = getRecord(target);
+  const captionPhoto = insp.photos.find((photo) => photo.id === captionFor);
+  const editPhoto = insp.photos.find((photo) => photo.id === editId);
 
   return (
     <div className={"cap-stage" + (narrow ? " is-narrow" : "")}>
-      <div
-        className="cap-fit"
-        style={narrow ? undefined : { width: 390 * scale, height: 844 * scale }}
-      >
+      <div className="cap-fit" style={narrow ? undefined : { width: 390 * scale, height: 844 * scale }}>
         <div className="cap-phone" style={narrow ? undefined : { transform: `scale(${scale})` }}>
           {screen === "details" && (
-            <Details started={started} onStart={() => setScreen("sections")} />
+            <Details started={started} onStart={() => setScreen("sections")} onReset={startOver} />
           )}
+
           {screen === "sections" && (
             <SectionList
-              overall={overall}
+              insp={insp}
+              doneOf={(id) => sectionDone(id, insp, section1Done)}
               section1Done={section1Done}
+              s1Handled={s1Handled}
               gateOf={gateOf}
               onBack={() => setScreen("details")}
-              onOpen={(section) => {
-                const gate = gateOf(section);
-                if (gate === "wait-1") {
-                  showToast("Finish Vehicle ID and 360 capture first");
-                  return;
-                }
-                if (gate === "wait-2") {
-                  showToast("Cold start and functions is next");
-                  return;
-                }
-                if (section.id === "id360") setScreen("section");
-                else {
-                  setTarget(null);
-                  setFlowId(section.id);
-                  setScreen("flow");
-                }
-              }}
+              onOpen={openSection}
             />
           )}
-          {screen === "section" && (
-            <SectionOne
-              shots={CLOSED_SHOTS}
-              done={done}
-              issues={issues}
-              sectionPct={sectionPct}
+
+          {screen === "overview" && section && (
+            <Overview section={section} onBack={() => (insp.seen[section.id] ? goTo(section.id) : setScreen("sections"))} onStart={startSection} />
+          )}
+
+          {screen === "standard" && (
+            <StandardCapture
+              insp={insp}
+              update={update}
               photoUrls={library.photoUrls}
-              notes={library.notes.filter((note) => isSectionOneId(note.targetId))}
-              onDeleteNote={library.deleteNote}
+              handledCount={s1Handled}
               onBack={() => setScreen("sections")}
-              onOpen={openCamera}
+              onOverview={() => setScreen("overview")}
+              onOpen={(item) => {
+                setShot(item);
+                setScreen("camera");
+              }}
             />
           )}
-          {screen === "camera" && active && (
+
+          {screen === "camera" && shot && (
             <Camera
-              shot={active}
-              done={done}
+              shot={shot}
+              handled={handled}
               photoUrls={library.photoUrls}
-              onBack={() => setScreen("section")}
-              onAccept={async (blob) => {
-                await library.putPhoto(active.id, blob);
-                capture(active);
-              }}
-              onNote={(result) => saveShotNote(active, result)}
-              onClickOpen={(text) => {
-                const payload = { shot: active, text };
-                // The tap that ends the hold also synthesizes a click. Open on the next turn
-                // so that click cannot land on the sheet and dismiss or save it.
-                window.setTimeout(() => {
-                  sheetGuard.current = Date.now();
-                  setSeverity("minor");
-                  setSheet(payload);
-                }, 0);
-              }}
+              onBack={() => setScreen("standard")}
+              onAccept={acceptShot}
+              onSkip={() => setSheet({ kind: "skip" })}
             />
           )}
-          {screen === "flow" && flowId && (
-            <SectionFlow
-              sectionId={flowId}
-              bag={bag}
-              setBag={setBag}
-              target={target}
-              library={library}
-              onClearCaptures={clearCaptured}
-              onBack={() => {
-                setTarget(null);
+
+          {screen === "systems" && (
+            <Systems
+              insp={insp}
+              onBack={() => setScreen("sections")}
+              onOverview={() => {
+                setSectionId("systems");
+                setScreen("overview");
+              }}
+              onOpenStep={(id) => {
+                setTarget({ kind: "step", id });
+                setScreen("record");
+              }}
+              onFunctions={() => setScreen("functions")}
+              onDone={() => {
+                update((prev) => ({ ...prev, section2Done: true }));
                 setScreen("sections");
-              }}
-              onColdDone={() => setSection2Done(true)}
-              onGoto={(id, item) => {
-                setFlowId(id);
-                setTarget(item);
-                setScreen("flow");
+                showToast("The rest of the inspection is open");
               }}
             />
           )}
-          {screen === "stub" && stub && (
-            <Stub section={stub} onBack={() => setScreen("sections")} />
-          )}
-          {sheet && (
-            <IssueSheet
-              sheet={sheet}
-              severity={severity}
-              onSeverity={setSeverity}
-              onClose={() => {
-                if (Date.now() - sheetGuard.current < 500) return;
-                setSheet(null);
+
+          {screen === "functions" && (
+            <Functions
+              functions={insp.functions}
+              onBack={() => setScreen("systems")}
+              onOpen={(id) => {
+                setTarget({ kind: "fn", id });
+                setScreen("record");
               }}
-              onSave={saveSheet}
+              onAdd={addFunction}
             />
           )}
+
+          {screen === "record" && target && record && (
+            <RecordScreen
+              target={target}
+              record={record}
+              library={library}
+              onChange={(patch) => patchRecord(target, patch)}
+              onBack={() => {
+                if (target.kind === "fn" && !(record.name || "").trim() && !record.status) {
+                  update((prev) => ({ ...prev, functions: prev.functions.filter((fn) => fn.id !== target.id) }));
+                }
+                setScreen(target.kind === "fn" ? "functions" : target.id === "road" ? "sections" : "systems");
+              }}
+              onPhoto={() => setScreen("recordcam")}
+              onUpload={acceptRecordPhoto}
+              onOk={() => decide("ok")}
+              onIssue={() => setSheet({ kind: "severity" })}
+              onCouldnt={() => decide("couldnt")}
+            />
+          )}
+
+          {screen === "recordcam" && target && (
+            <section className="scr dark cam" data-screen="record-cam">
+              <StatusBar dark />
+              <div className="hd">
+                <button className="back" type="button" aria-label="Back" onClick={() => setScreen("record")}>
+                  <IconBack />
+                </button>
+                <div className="t">
+                  <small>{target.id === "road" ? "Road test" : "Cold start and systems check"}</small>
+                  <b>{target.kind === "step" ? STEP_INFO[target.id].photoLabel : record?.name || "Function"}</b>
+                </div>
+              </div>
+              <ShotCamera
+                shotKey={`${target.id}-cam`}
+                hint={target.kind === "step" ? STEP_INFO[target.id].photoHint : "Fill the frame with what you checked."}
+                caption={target.kind === "step" ? STEP_INFO[target.id].photoLabel : record?.name || "Function"}
+                placeholder={<Scene kind="id" />}
+                overlay={<Overlay />}
+                onAccept={acceptRecordPhoto}
+                left={<span className="last" aria-hidden="true" />}
+                right={<span className="side-spacer" aria-hidden="true" />}
+              />
+              <HomeInd />
+            </section>
+          )}
+
+          {screen === "loop" && section && (
+            <LoopSection
+              section={section}
+              photos={insp.photos.filter((photo) => photo.section === section.id)}
+              photoUrls={library.photoUrls}
+              onBack={() => setScreen("sections")}
+              onOverview={() => setScreen("overview")}
+              onCamera={() => setScreen("loopcam")}
+              onEdit={(id) => {
+                setEditId(id);
+                setScreen("photoedit");
+              }}
+            />
+          )}
+
+          {screen === "loopcam" && section && (
+            <section className="scr dark cam" data-screen="loop-cam">
+              <StatusBar dark />
+              <div className="hd">
+                <button className="back" type="button" aria-label="Back" onClick={() => setScreen("loop")}>
+                  <IconBack />
+                </button>
+                <div className="t">
+                  <small>Section {section.n}</small>
+                  <b>{section.name}</b>
+                </div>
+                <span className="cnt">{insp.photos.filter((photo) => photo.section === section.id).length} photos</span>
+              </div>
+              <ShotCamera
+                shotKey={`${section.id}-loop`}
+                hint="Take a photo, then mark it OK or Issue."
+                caption={null}
+                placeholder={<Scene kind="id" />}
+                overlay={<Overlay />}
+                onAccept={acceptLoopPhoto}
+                choices
+                left={(
+                  <div className="last" aria-hidden="true">
+                    {(() => {
+                      const mine = insp.photos.filter((photo) => photo.section === section.id);
+                      const lastPhoto = mine[mine.length - 1];
+                      return lastPhoto && library.photoUrls[lastPhoto.id] ? <img className="mini" src={library.photoUrls[lastPhoto.id]} alt="" /> : null;
+                    })()}
+                    <em>Last</em>
+                  </div>
+                )}
+                right={(
+                  <button className="log-btn skip-btn" type="button" onClick={() => setScreen("loop")}>
+                    <span className="mic">
+                      <IconCheck />
+                    </span>
+                    <em>Done</em>
+                  </button>
+                )}
+              />
+              <HomeInd />
+            </section>
+          )}
+
+          {screen === "loopcam" && captionPhoto && (
+            <CaptionSheet
+              photo={captionPhoto}
+              src={library.photoUrls[captionPhoto.id]}
+              library={library}
+              onChange={(patch) => patchPhoto(captionPhoto.id, patch)}
+              onSave={() => {
+                setCaptionFor(null);
+                showToast(captionPhoto.status === "issue" ? "Issue saved" : "Photo saved");
+              }}
+              onDiscard={async () => {
+                await removePhoto(captionPhoto.id);
+                setCaptionFor(null);
+              }}
+            />
+          )}
+
+          {screen === "photoedit" && editPhoto && (
+            <PhotoEdit
+              photo={editPhoto}
+              src={library.photoUrls[editPhoto.id]}
+              library={library}
+              onChange={(patch) => patchPhoto(editPhoto.id, patch)}
+              onBack={() => setScreen("loop")}
+              onDelete={async () => {
+                await removePhoto(editPhoto.id);
+                setScreen("loop");
+                showToast("Photo deleted");
+              }}
+            />
+          )}
+
+          {screen === "narrative" && (
+            <Narrative
+              value={insp.narrative}
+              library={library}
+              onChange={(narrative) => update((prev) => ({ ...prev, narrative }))}
+              onOverview={() => {
+                setSectionId("narrative");
+                setScreen("overview");
+              }}
+              onBack={() => setScreen("sections")}
+            />
+          )}
+
+          {screen === "review" && (
+            <Review
+              insp={insp}
+              photoUrls={library.photoUrls}
+              update={update}
+              onBack={() => setScreen("sections")}
+              onGo={(id) => {
+                setSectionId(id);
+                goTo(id);
+              }}
+              onSubmit={submit}
+            />
+          )}
+
+          {screen === "done" && <Done insp={insp} onBack={() => setScreen("sections")} />}
+
+          {sheet?.kind === "skip" && shot && (
+            <ChoiceSheet
+              title={`Skip ${shot.label.toLowerCase()}`}
+              sub="Why can this shot not be taken?"
+              options={SKIP_REASONS.map((reason) => [reason, reason])}
+              onPick={skipShot}
+              onClose={() => setSheet(null)}
+            />
+          )}
+
+          {sheet?.kind === "severity" && (
+            <ChoiceSheet
+              title="How bad is it?"
+              sub={target?.kind === "step" ? STEP_INFO[target.id].title : record?.name}
+              options={SEVERITY.map(([id, label, help]) => [id, label, help])}
+              tone
+              onPick={(severity) => decide("issue", severity)}
+              onClose={() => setSheet(null)}
+            />
+          )}
+
           {toast && <div className="toast">{toast}</div>}
         </div>
       </div>
@@ -434,7 +698,9 @@ export default function CaptureApp() {
   );
 }
 
-function Details({ started, onStart }) {
+/* ---------- screens ---------- */
+
+function Details({ started, onStart, onReset }) {
   return (
     <section className="scr" data-screen="details">
       <StatusBar />
@@ -442,7 +708,7 @@ function Details({ started, onStart }) {
         <span className="logo">
           Inspectd<i />
         </span>
-        <span className="sample">Sample data</span>
+        <span className="sample">Sample job</span>
       </div>
       <h2>Inspection details</h2>
       <div className="sub">Job {JOB.id}</div>
@@ -479,24 +745,29 @@ function Details({ started, onStart }) {
           <div className="fg">
             <div className="gl">
               <i />
-              From the client
+              From {JOB.client}
             </div>
             <ul>
-              <li>Pre-purchase inspection for Clairvo.</li>
-              <li>Mileage on the order is {JOB.miles}.</li>
+              {JOB.brief.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
             </ul>
           </div>
           <div className="fg">
             <div className="gl w">
               <i />
-              This vehicle
+              Watch for on this vehicle
             </div>
             <ul>
-              <li>Dark Gray Metallic Crosstrek, gray interior.</li>
-              <li>All-wheel drive. Listen for how it pulls away.</li>
+              {JOB.watch.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
             </ul>
           </div>
         </div>
+        <button className="clear-cap" type="button" onClick={onReset}>
+          Reset sample inspection
+        </button>
       </div>
       <div className="foot">
         <button className="btn" type="button" onClick={onStart}>
@@ -509,30 +780,25 @@ function Details({ started, onStart }) {
   );
 }
 
-function SectionList({ overall, section1Done, gateOf, onBack, onOpen }) {
+function SectionList({ insp, doneOf, section1Done, s1Handled, gateOf, onBack, onOpen }) {
+  const total = SECTION1_SHOTS.length;
+  const progress = Math.round((SECTIONS.filter((section) => doneOf(section.id)).length / SECTIONS.length) * 100);
   return (
     <section className="scr" data-screen="sections">
       <StatusBar />
-      <div className="bar">
-        <button className="back" type="button" aria-label="Back" onClick={onBack}>
-          <IconBack />
-        </button>
-        <div className="t">
-          <small>{JOB.name} · sample</small>
-          <b>Inspection</b>
-        </div>
-      </div>
+      <Bar small={`${JOB.name} · ${JOB.id}`} title="Inspection" onBack={onBack} />
       <div className="prog-wrap">
         <div className="prog" aria-hidden="true">
-          <i style={{ width: `${overall}%` }} />
+          <i style={{ width: `${progress}%` }} />
         </div>
       </div>
       <div className="scroll">
         <div className="sl">
           {SECTIONS.map((section) => {
             const gate = gateOf(section);
-            const current = section.id === "id360" ? !section1Done : gate === "open" && section.id === "cold" && section1Done;
-            const complete = section.id === "id360" && section1Done;
+            const complete = doneOf(section.id);
+            const current =
+              (section.id === "standard" && !section1Done) || (section.id === "systems" && section1Done && !insp.section2Done);
             const locked = gate !== "open";
             return (
               <button
@@ -543,12 +809,14 @@ function SectionList({ overall, section1Done, gateOf, onBack, onOpen }) {
               >
                 <span className="n">{complete ? <IconCheck /> : section.n}</span>
                 <span className="nm">
-                  <b>
-                    {section.name}
-                    {section.suggestLast && !locked ? <span className="hint-tag">Suggested last</span> : null}
-                  </b>
+                  <b>{section.name}</b>
                 </span>
                 <span className="rt">
+                  {section.id === "standard" && !section1Done && s1Handled > 0 ? (
+                    <span className="cnt-tag">
+                      {s1Handled}/{total}
+                    </span>
+                  ) : null}
                   <IconChevron />
                 </span>
               </button>
@@ -561,45 +829,86 @@ function SectionList({ overall, section1Done, gateOf, onBack, onOpen }) {
   );
 }
 
-function SectionOne({ shots, done, issues, sectionPct, photoUrls, notes, onDeleteNote, onBack, onOpen }) {
-  const flagged = useMemo(() => new Set(issues.map((issue) => issue.shotId)), [issues]);
+function Overview({ section, onBack, onStart }) {
   return (
-    <section className="scr" data-screen="section">
+    <section className="scr" data-screen="overview">
       <StatusBar />
-      <div className="bar">
-        <button className="back" type="button" aria-label="Back" onClick={onBack}>
-          <IconBack />
-        </button>
-        <div className="t">
-          <small>One shot at a time</small>
-          <b className="wrap">Vehicle ID and 360 capture</b>
+      <Bar small={`Section ${section.n}`} title={section.name} onBack={onBack} />
+      <div className="scroll">
+        <div className="card ovc">
+          <ul>
+            {section.overview.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
         </div>
       </div>
+      <div className="foot">
+        <button className="btn" type="button" onClick={onStart}>
+          <IconCam /> Start section
+        </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+function Chips({ options, value, onPick }) {
+  return (
+    <div className="chips">
+      {options.map((option) => (
+        <button key={option} type="button" className={"chip" + (value === option ? " on" : "")} onClick={() => onPick(option)}>
+          {option}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function StandardCapture({ insp, update, photoUrls, handledCount, onBack, onOverview, onOpen }) {
+  const total = SECTION1_SHOTS.length;
+  const setCondition = (key, value) =>
+    update((prev) => ({ ...prev, conditions: { ...prev.conditions, [key]: prev.conditions[key] === value ? "" : value } }));
+  const cell = (item) => {
+    const src = shotImage(item.id, photoUrls);
+    const skipped = !src && insp.skipped[item.id];
+    return { src, skipped, cls: (src ? " d has-photo" : "") + (skipped ? " sk" : "") };
+  };
+  return (
+    <section className="scr" data-screen="standard">
+      <StatusBar />
+      <Bar small="Section 1" title="Vehicle ID and standard capture" onBack={onBack} />
       <div className="prog-wrap">
         <div className="prog" aria-hidden="true">
-          <i style={{ width: `${sectionPct}%` }} />
+          <i style={{ width: `${(handledCount / total) * 100}%` }} />
         </div>
       </div>
       <div className="scroll">
+        <button className="reminder" type="button" onClick={onOverview}>
+          {SECTIONS[0].reminder} <u>Overview</u>
+        </button>
+        <div className="card grp">
+          <div className="gh">
+            <b>Conditions</b>
+          </div>
+          <div className="lbl">Weather</div>
+          <Chips options={WEATHER} value={insp.conditions.weather} onPick={(value) => setCondition("weather", value)} />
+          <div className="lbl">Lighting</div>
+          <Chips options={LIGHTING} value={insp.conditions.lighting} onPick={(value) => setCondition("lighting", value)} />
+        </div>
         <div className="card grp">
           <div className="gh">
             <b>Vehicle ID</b>
           </div>
           <div className="named-grid w3">
-            {ID_SHOTS.map((shot) => {
-              const src = shotImage(shot.id, photoUrls);
+            {ID_SHOTS.map((item) => {
+              const c = cell(item);
               return (
-                <button
-                  key={shot.id}
-                  type="button"
-                  data-shot={shot.id}
-                  className={"named" + (done.has(shot.id) ? " d" : "") + (src ? " has-photo" : "") + (flagged.has(shot.id) ? " issue" : "")}
-                  onClick={() => onOpen(shot)}
-                >
-                  {src ? <img className="thumb" src={src} alt="" /> : null}
+                <button key={item.id} type="button" data-shot={item.id} className={"named" + c.cls} onClick={() => onOpen(item)}>
+                  {c.src ? <img className="thumb" src={c.src} alt="" /> : null}
                   <span className="nm-label">
-                    {shot.label}
-                    {shot.id === "id-vin" && done.has(shot.id) && <small>VIN plate captured</small>}
+                    {item.label}
+                    {c.skipped ? <small>Skipped</small> : null}
                   </span>
                 </button>
               );
@@ -608,21 +917,21 @@ function SectionOne({ shots, done, issues, sectionPct, photoUrls, notes, onDelet
         </div>
         <div className="card grp">
           <div className="gh">
-            <b>360 · doors closed</b>
+            <b>Exterior 360 · doors closed</b>
           </div>
           <div className="ang-grid">
-            {shots.map((shot) => {
-              const src = shotImage(shot.id, photoUrls);
+            {CLOSED_SHOTS.map((item) => {
+              const c = cell(item);
               return (
                 <button
-                  key={shot.id}
+                  key={item.id}
                   type="button"
-                  data-shot={shot.id}
-                  className={"ang" + (done.has(shot.id) ? " d" : "") + (src ? " has-photo" : "") + (flagged.has(shot.id) ? " issue" : "")}
-                  aria-label={`${shot.caption}${done.has(shot.id) ? ", captured" : ""}`}
-                  onClick={() => onOpen(shot)}
+                  data-shot={item.id}
+                  className={"ang" + c.cls}
+                  aria-label={`${item.caption}${c.src ? ", captured" : c.skipped ? ", skipped" : ""}`}
+                  onClick={() => onOpen(item)}
                 >
-                  {src ? <img className="thumb" src={src} alt="" /> : done.has(shot.id) ? <IconCheck /> : shot.index + 1}
+                  {c.src ? <img className="thumb" src={c.src} alt="" /> : c.skipped ? "–" : item.index + 1}
                 </button>
               );
             })}
@@ -633,72 +942,32 @@ function SectionOne({ shots, done, issues, sectionPct, photoUrls, notes, onDelet
             <b>Wheels and tires</b>
           </div>
           <div className="named-grid w4">
-            {WHEEL_SHOTS.map((shot) => {
-              const src = shotImage(shot.id, photoUrls);
+            {WHEEL_SHOTS.map((item) => {
+              const c = cell(item);
               return (
-                <button
-                  key={shot.id}
-                  type="button"
-                  data-shot={shot.id}
-                  className={"named" + (done.has(shot.id) ? " d" : "") + (src ? " has-photo" : "") + (flagged.has(shot.id) ? " issue" : "")}
-                  onClick={() => onOpen(shot)}
-                >
-                  {src ? <img className="thumb" src={src} alt="" /> : null}
-                  <span className="nm-label">{shot.label}</span>
+                <button key={item.id} type="button" data-shot={item.id} className={"named" + c.cls} onClick={() => onOpen(item)}>
+                  {c.src ? <img className="thumb" src={c.src} alt="" /> : null}
+                  <span className="nm-label">
+                    {item.label}
+                    {c.skipped ? <small>Skipped</small> : null}
+                  </span>
                 </button>
               );
             })}
           </div>
         </div>
-        <NoteList notes={notes} onDelete={onDeleteNote} />
-        {issues.length > 0 && (
-          <div className="card grp issue-list">
-            <div className="gh">
-              <b>Issues</b>
-              <span>{issues.length}</span>
-            </div>
-            {issues.map((issue) => (
-              <div className="issue-row" key={issue.id}>
-                <b>
-                  {issue.label} · {issue.severity[0].toUpperCase() + issue.severity.slice(1)}
-                </b>
-                <span>{issue.text}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        <p className="note">Tap a shot. The camera opens. Hold the mic to record a note.</p>
       </div>
       <HomeInd />
     </section>
   );
 }
 
-function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }) {
-  const talk = useHoldTalk();
-  const ended = useRef(false);
+function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
   const group = groupOf(shot);
   const index = group.findIndex((item) => item.id === shot.id);
-  const last = [...group.slice(0, index)].reverse().find((item) => done.has(item.id));
+  const last = [...group.slice(0, index)].reverse().find((item) => photoUrls[item.id]);
   const demo = photoUrl(shot.id);
-
-  const pointerDown = (event) => {
-    ended.current = false;
-    talk.begin(event);
-  };
-  const pointerUp = async () => {
-    if (ended.current) return;
-    ended.current = true;
-    const result = await talk.finish();
-    if (!result) return;
-    if (result.tooShort) {
-      talk.setMicMessage("");
-      onClickOpen(issueLine(shot));
-      return;
-    }
-    await onNote(result);
-  };
-
+  const groupName = shot.kind === "car" ? "Exterior 360" : shot.kind === "wheel" ? "Wheels and tires" : "Vehicle ID";
   return (
     <section className="scr dark cam" data-screen="camera" data-shot={shot.id}>
       <StatusBar dark />
@@ -707,8 +976,8 @@ function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }
           <IconBack />
         </button>
         <div className="t">
-          <small>{shot.kind === "car" ? "Vehicle ID and 360 capture · 360" : "Vehicle ID and 360 capture"}</small>
-          <b>{shot.kind === "car" ? `Position ${shot.index + 1} of 12` : shot.caption}</b>
+          <small>{groupName}</small>
+          <b>{shot.kind === "car" ? `Position ${shot.index + 1} of 12` : shot.label}</b>
         </div>
         <span className="cnt">
           {index + 1} of {group.length}
@@ -716,20 +985,14 @@ function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }
       </div>
       <div className="segs" aria-hidden="true">
         {group.map((item, dot) => (
-          <i key={item.id} className={done.has(item.id) ? "d" : dot === index ? "c" : ""} />
+          <i key={item.id} className={handled(item.id) ? "d" : dot === index ? "c" : ""} />
         ))}
       </div>
       <ShotCamera
         shotKey={shot.id}
         hint={shot.hint}
         caption={shot.caption}
-        placeholder={demo ? <img className="scene" src={demo} alt="" /> : (
-          <>
-            {shot.kind === "car" && <LotScene />}
-            {shot.kind === "wheel" && <WheelScene />}
-            {shot.kind === "id" && <IdScene />}
-          </>
-        )}
+        placeholder={demo ? <img className="scene" src={demo} alt="" /> : <Scene kind={shot.kind} />}
         overlay={<Overlay shot={shot} />}
         onAccept={onAccept}
         left={(
@@ -739,64 +1002,168 @@ function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }
           </div>
         )}
         right={(
-          <button
-            className={"log-btn" + (talk.listening ? " rec" : "")}
-            type="button"
-            aria-label="Hold to talk"
-            onPointerDown={pointerDown}
-            onPointerUp={pointerUp}
-            onPointerCancel={pointerUp}
-            onLostPointerCapture={pointerUp}
-            onContextMenu={(event) => event.preventDefault()}
-          >
-            <span className="mic">{talk.listening ? <Wave /> : <IconMic />}</span>
-            <em>{talk.listening ? "Listening" : "Hold to talk"}</em>
+          <button className="log-btn skip-btn" type="button" onClick={onSkip}>
+            <span className="mic">
+              <IconChevron />
+            </span>
+            <em>Skip</em>
           </button>
         )}
-        banner={(talk.listening || talk.micMessage) ? (
-          <div className="listen">
-            <small>{talk.micMessage ? "Microphone" : "Listening"}</small>
-            {talk.micMessage || talk.liveText || "Recording"}
-          </div>
-        ) : null}
       />
       <HomeInd />
     </section>
   );
 }
 
-function MiniShot({ shot, src }) {
-  if (src) return <img className="mini" src={src} alt="" />;
-  const d = shot.kind === "car" ? silhouette(shot.angle) : "";
+function Systems({ insp, onBack, onOverview, onOpenStep, onFunctions, onDone }) {
+  const checked = insp.functions.filter((fn) => fn.status).length;
+  const issues = insp.functions.filter((fn) => fn.status === "issue").length;
+  const startersDone = insp.functions.filter((fn) => fn.starter).every((fn) => fn.status);
+  const ready = !!insp.steps.cold?.status && !!insp.steps.obd?.status;
+  const Row = ({ id }) => {
+    const record = insp.steps[id];
+    return (
+      <button className={"ck" + (record?.status ? " done" : "")} type="button" onClick={() => onOpenStep(id)}>
+        <StatusDot record={record} />
+        <span>
+          <b>{STEP_INFO[id].title}</b>
+          <span className="s">{record?.status ? [statusLabel(record), record.note].filter(Boolean).join(" · ") : "Not done yet"}</span>
+        </span>
+        <IconChevron />
+      </button>
+    );
+  };
   return (
-    <svg className="mini" viewBox="0 0 390 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <rect width="390" height="520" fill="#3a4452" />
-      {d && <path d={d} fill="none" stroke="#fff" strokeWidth="8" />}
-      {shot.kind === "wheel" && <circle cx="195" cy="262" r="90" fill="none" stroke="#fff" strokeWidth="10" />}
-      {shot.kind === "id" && <rect x="70" y="180" width="250" height="140" rx="16" fill="none" stroke="#fff" strokeWidth="10" />}
-    </svg>
+    <section className="scr" data-screen="systems">
+      <StatusBar />
+      <Bar small="Section 2" title="Cold start and systems check" onBack={onBack} />
+      <div className="scroll">
+        <button className="reminder" type="button" onClick={onOverview}>
+          {SECTIONS[1].reminder} <u>Overview</u>
+        </button>
+        <div className="card grp">
+          <Row id="cold" />
+          <Row id="obd" />
+          <button className={"ck" + (startersDone ? " done" : "")} type="button" onClick={onFunctions}>
+            <span className={"st" + (startersDone ? " s-ok" : "")}>{startersDone ? <IconCheck /> : null}</span>
+            <span>
+              <b>Functions check</b>
+              <span className="s">
+                {checked} of {insp.functions.length} checked{issues ? ` · ${issues} ${issues === 1 ? "issue" : "issues"}` : ""}
+              </span>
+            </span>
+            <IconChevron />
+          </button>
+        </div>
+      </div>
+      <div className="foot">
+        <button className="btn" type="button" disabled={!ready} onClick={onDone}>
+          <IconCheck /> {ready ? "Done, open the rest" : "Cold start and OBD scan first"}
+        </button>
+      </div>
+      <HomeInd />
+    </section>
   );
 }
 
-function Stub({ section, onBack }) {
+function Functions({ functions, onBack, onOpen, onAdd }) {
   return (
-    <section className="scr" data-screen="stub">
+    <section className="scr" data-screen="functions">
       <StatusBar />
-      <div className="bar">
-        <button className="back" type="button" aria-label="Back" onClick={onBack}>
-          <IconBack />
-        </button>
-        <div className="t">
-          <small>Inspection</small>
-          <b className="wrap">{section.name}</b>
-        </div>
-      </div>
+      <Bar small="Cold start and systems check" title="Functions check" onBack={onBack} />
       <div className="scroll">
-        <div className="card stub">
-          <p>
-            {section.name} is next in the inspection. Walk through Vehicle ID and 360 capture first. This section is
-            in place so the full order is visible.
-          </p>
+        <p className="reminder static">Check these on every car. Add anything else you test.</p>
+        <div className="card grp">
+          {functions.map((fn) => (
+            <button key={fn.id} className={"ck" + (fn.status ? " done" : "")} type="button" onClick={() => onOpen(fn.id)}>
+              <StatusDot record={fn} />
+              <span>
+                <b>{fn.name || "Unnamed"}</b>
+                {fn.status ? <span className="s">{[statusLabel(fn), fn.note].filter(Boolean).join(" · ")}</span> : null}
+              </span>
+              <IconChevron />
+            </button>
+          ))}
+        </div>
+        <button className="add-row" type="button" onClick={onAdd}>
+          + Add another
+        </button>
+      </div>
+      <div className="foot">
+        <button className="btn" type="button" onClick={onBack}>
+          <IconCheck /> Back to the section
+        </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUpload, onOk, onIssue, onCouldnt }) {
+  const step = target.kind === "step" ? STEP_INFO[target.id] : null;
+  const fileRef = useRef(null);
+  const title = step ? step.title : record.name || "Add a function";
+  const photos = record.photos || [];
+  const onFile = (event) => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (file && (!file.type || file.type.startsWith("image/"))) onUpload(file);
+  };
+  return (
+    <section className="scr" data-screen="record">
+      <StatusBar />
+      <Bar small={target.id === "road" ? "Section 8" : step ? "Cold start and systems check" : "Functions check"} title={title} onBack={onBack} />
+      <div className="scroll">
+        {step ? (
+          <p className="reminder static">{step.prompt}</p>
+        ) : record.starter ? (
+          <p className="reminder static">Check it, then mark it OK or Issue. Talk through anything worth noting.</p>
+        ) : (
+          <input
+            className="fn-name"
+            value={record.name || ""}
+            placeholder="What did you check? For example, sunroof"
+            onChange={(event) => onChange({ name: event.target.value })}
+          />
+        )}
+        <NoteField
+          value={record.note || ""}
+          onChange={(note) => onChange({ note })}
+          placeholder={step ? "Your notes appear here as you talk." : "Optional note"}
+          targetId={target.id}
+          targetLabel={title}
+          library={library}
+        />
+        <div className="ph-strip">
+          {photos.map((id) =>
+            library.photoUrls[id] ? <img key={id} src={library.photoUrls[id]} alt="" /> : null,
+          )}
+          <button type="button" className="ph-add" onClick={onPhoto}>
+            <IconCam />
+            <span>{photos.length || !step ? "Add photo" : step.photoLabel}</span>
+          </button>
+          {step?.upload ? (
+            <button type="button" className="ph-add" onClick={() => fileRef.current?.click()}>
+              <span>Upload screenshot</span>
+            </button>
+          ) : null}
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
+        </div>
+        {record.status ? <p className="note">Saved as {statusLabel(record)}. Choose again to change it.</p> : null}
+      </div>
+      <div className="kbtns">
+        <button className="works" type="button" onClick={onOk}>
+          <IconCheck /> OK
+        </button>
+        <div className={step?.canCouldnt ? "two" : "one"}>
+          <button className="iss" type="button" onClick={onIssue}>
+            Issue
+          </button>
+          {step?.canCouldnt ? (
+            <button className="una" type="button" onClick={onCouldnt}>
+              {step.couldntLabel || "Couldn't conduct"}
+            </button>
+          ) : null}
         </div>
       </div>
       <HomeInd />
@@ -804,44 +1171,353 @@ function Stub({ section, onBack }) {
   );
 }
 
-function IssueSheet({ sheet, severity, onSeverity, onClose, onSave }) {
+function ChoiceSheet({ title, sub, options, tone, onPick, onClose }) {
   const [live, setLive] = useState(false);
   useEffect(() => {
-    const timer = window.setTimeout(() => setLive(true), 450);
+    const timer = window.setTimeout(() => setLive(true), 300);
     return () => window.clearTimeout(timer);
   }, []);
-  const options = [
-    ["minor", "#0da2e7", "#f3fbfe", "Minor", "Small or cosmetic. Works as intended."],
-    ["moderate", "#f59f0a", "#fff8eb", "Moderate", "Works partly, or not as intended."],
-    ["major", "#ef4444", "#fff5f5", "Major", "Not working or badly impaired."],
-  ];
+  const colors = { minor: ["#0da2e7", "#f3fbfe"], moderate: ["#f59f0a", "#fff8eb"], major: ["#ef4444", "#fff5f5"] };
   return (
     <>
       <button className="sheet-bg" type="button" aria-label="Close" onClick={onClose} style={{ pointerEvents: live ? "auto" : "none" }} />
-      <div className="sheet" role="dialog" aria-label="Log issue" style={{ pointerEvents: live ? "auto" : "none" }}>
+      <div className="sheet" role="dialog" aria-label={title} style={{ pointerEvents: live ? "auto" : "none" }}>
         <div className="grab" />
-        <h3>Log issue</h3>
-        <p>{sheet.shot.caption}</p>
-        <div className="say">{sheet.text}</div>
-        <div className="lbl">How bad is it?</div>
-        <div className="sev">
-          {options.map(([id, color, tint, label, help]) => (
+        <h3>{title}</h3>
+        {sub ? <p>{sub}</p> : null}
+        <div className={tone ? "sev" : "sev list"}>
+          {options.map(([id, label, help]) => (
             <button
               key={id}
               type="button"
-              className={"sv3" + (severity === id ? " sel" : "")}
-              style={{ "--c": color, "--tint": tint }}
-              onClick={() => onSeverity(id)}
+              className="sv3"
+              style={tone && colors[id] ? { "--c": colors[id][0], "--tint": colors[id][1] } : { "--c": "#64748b", "--tint": "#f8fafc" }}
+              onClick={() => onPick(id)}
             >
               <b>{label}</b>
-              <span>{help}</span>
+              {help ? <span>{help}</span> : null}
             </button>
           ))}
         </div>
-        <button className="btn" type="button" onClick={onSave}>
-          <IconCheck /> Save issue
-        </button>
       </div>
     </>
+  );
+}
+
+
+/* ---------- sections 3 to 7: the photo loop ---------- */
+
+function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera, onEdit }) {
+  const issues = photos.filter((photo) => photo.status === "issue").length;
+  return (
+    <section className="scr" data-screen="loop">
+      <StatusBar />
+      <Bar small={`Section ${section.n}`} title={section.name} onBack={onBack} />
+      <div className="scroll">
+        <button className="reminder" type="button" onClick={onOverview}>
+          {section.overview[section.overview.length - 1]} <u>Overview</u>
+        </button>
+        {photos.length ? (
+          <div className="card grp">
+            <div className="gh">
+              <b>Photos</b>
+              <span>
+                {photos.length}
+                {issues ? ` · ${issues} ${issues === 1 ? "issue" : "issues"}` : ""}
+              </span>
+            </div>
+            <div className="loop-grid">
+              {photos.map((photo) => (
+                <button key={photo.id} type="button" className={"lp" + (photo.status === "issue" ? " is" : "")} onClick={() => onEdit(photo.id)}>
+                  {photoUrls[photo.id] ? <img src={photoUrls[photo.id]} alt="" /> : <span className="lp-ph" />}
+                  <span className="lp-cap">
+                    {photo.status === "issue" ? <i>{photo.severity ? photo.severity : "Issue"}</i> : null}
+                    {photo.caption || "No caption yet"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="card stub">
+            <p>No photos yet. Open the camera and work through the section in your own order.</p>
+          </div>
+        )}
+      </div>
+      <div className="foot">
+        <button className="btn" type="button" onClick={onCamera}>
+          <IconCam /> {photos.length ? "Keep shooting" : "Open camera"}
+        </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+function guessSeverity(text) {
+  const t = (text || "").toLowerCase();
+  if (/\bmajor\b|\bsevere\b|\bheavy\b/.test(t)) return "major";
+  if (/\bmoderate\b|\bmedium\b/.test(t)) return "moderate";
+  if (/\bminor\b|\bsmall\b|\blight\b/.test(t)) return "minor";
+  return "";
+}
+
+function SeverityChips({ value, onPick }) {
+  return (
+    <div className="chips sev-chips">
+      {SEVERITY.map(([id, label]) => (
+        <button key={id} type="button" className={`chip s-${id}` + (value === id ? " on" : "")} onClick={() => onPick(id)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CaptionFields({ photo, library, onChange }) {
+  const issue = photo.status === "issue";
+  return (
+    <>
+      <NoteField
+        value={photo.caption || ""}
+        onChange={(caption) => {
+          const patch = { caption };
+          if (issue && !photo.severity) {
+            const guess = guessSeverity(caption);
+            if (guess) patch.severity = guess;
+          }
+          onChange(patch);
+        }}
+        placeholder={issue ? "Part, problem and how bad. For example, driver door, dent, moderate." : "What is this? For example, windshield."}
+        targetId={photo.id}
+        targetLabel={issue ? "Issue" : "Caption"}
+        library={library}
+      />
+      {issue ? (
+        <>
+          <div className="lbl">How bad is it?</div>
+          <SeverityChips value={photo.severity} onPick={(severity) => onChange({ severity })} />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function CaptionSheet({ photo, src, library, onChange, onSave, onDiscard }) {
+  const issue = photo.status === "issue";
+  const ready = (photo.caption || "").trim() && (!issue || photo.severity);
+  return (
+    <>
+      <div className="sheet-bg" aria-hidden="true" />
+      <div className="sheet cap-sheet" role="dialog" aria-label={issue ? "Describe the issue" : "Caption the photo"}>
+        <div className="grab" />
+        <div className="cap-head">
+          {src ? <img src={src} alt="" /> : null}
+          <div>
+            <h3>{issue ? "Describe the issue" : "What is this?"}</h3>
+            <p>{issue ? "Hold the mic and say the part, the problem and how bad." : "Hold the mic and name it. A word or two is enough."}</p>
+          </div>
+        </div>
+        <CaptionFields photo={photo} library={library} onChange={onChange} />
+        <div className="cap-actions">
+          <button className="side-btn light" type="button" onClick={onDiscard}>
+            Discard
+          </button>
+          <button className="btn" type="button" disabled={!ready} onClick={onSave}>
+            <IconCheck /> Save, next photo
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function PhotoEdit({ photo, src, library, onChange, onBack, onDelete }) {
+  return (
+    <section className="scr" data-screen="photo-edit">
+      <StatusBar />
+      <Bar small="Photo" title={photo.caption || "No caption yet"} onBack={onBack} />
+      <div className="scroll">
+        {src ? <img className="edit-img" src={src} alt="" /> : null}
+        <div className="seg2">
+          <button type="button" className={photo.status !== "issue" ? "on" : ""} onClick={() => onChange({ status: "ok", severity: "" })}>
+            OK
+          </button>
+          <button type="button" className={photo.status === "issue" ? "on" : ""} onClick={() => onChange({ status: "issue" })}>
+            Issue
+          </button>
+        </div>
+        <CaptionFields photo={photo} library={library} onChange={onChange} />
+        <button className="clear-cap" type="button" onClick={onDelete}>
+          Delete photo
+        </button>
+      </div>
+      <div className="foot">
+        <button className="btn" type="button" onClick={onBack}>
+          <IconCheck /> Done
+        </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+/* ---------- 9, 10 and after ---------- */
+
+function Narrative({ value, library, onChange, onOverview, onBack }) {
+  return (
+    <section className="scr" data-screen="narrative">
+      <StatusBar />
+      <Bar small="Section 9" title="Inspector overview" onBack={onBack} />
+      <div className="scroll">
+        <button className="reminder" type="button" onClick={onOverview}>
+          Your summary and overall assessment, in your own words. <u>Overview</u>
+        </button>
+        <NoteField
+          value={value}
+          onChange={onChange}
+          placeholder="Hold the mic and talk through the vehicle as you would to the buyer."
+          targetId="narrative"
+          targetLabel="Inspector overview"
+          library={library}
+        />
+      </div>
+      <div className="foot">
+        <button className="btn" type="button" onClick={onBack}>
+          <IconCheck /> Save
+        </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+function allIssues(insp) {
+  const lines = [];
+  ["cold", "obd", "road"].forEach((id) => {
+    const r = insp.steps[id];
+    if (r?.status === "issue") lines.push({ key: id, where: STEP_INFO[id].title, text: r.note, severity: r.severity });
+  });
+  insp.functions.forEach((fn) => {
+    if (fn.status === "issue") lines.push({ key: fn.id, where: fn.name, text: fn.note, severity: fn.severity });
+  });
+  insp.photos.forEach((photo) => {
+    if (photo.status === "issue") {
+      const sec = SECTIONS.find((item) => item.id === photo.section);
+      lines.push({ key: photo.id, where: sec ? sec.name : "", text: photo.caption, severity: photo.severity });
+    }
+  });
+  return lines;
+}
+
+function Review({ insp, photoUrls, update, onBack, onGo, onSubmit }) {
+  const gaps = findGaps(insp, photoUrls);
+  const needs = gaps.filter((gap) => gap.kind === "need");
+  const open = needs.filter((gap) => !(insp.gapReasons[gap.key] || "").trim());
+  const issues = allIssues(insp);
+  const photoCount = Object.keys(photoUrls).length;
+  const setReason = (key, value) => update((prev) => ({ ...prev, gapReasons: { ...prev.gapReasons, [key]: value } }));
+  const submitted = !!insp.submittedAt;
+  return (
+    <section className="scr" data-screen="review">
+      <StatusBar />
+      <Bar small="Section 10" title="Review and submit" onBack={onBack} />
+      <div className="scroll">
+        <div className="card grp">
+          <div className="gh">
+            <b>This inspection</b>
+          </div>
+          <dl className="kv tight">
+            <dt>Photos</dt>
+            <dd>{photoCount}</dd>
+            <dt>Issues</dt>
+            <dd>{issues.length}</dd>
+            <dt>Conditions</dt>
+            <dd>{[insp.conditions.weather, insp.conditions.lighting].filter(Boolean).join(" · ") || "Not set"}</dd>
+          </dl>
+        </div>
+        <div className={"card grp" + (gaps.length ? "" : " good")}>
+          <div className="gh">
+            <b>{gaps.length ? "Gaps" : "No gaps"}</b>
+            {needs.length ? <span>{open.length ? `${open.length} need a reason` : "All explained"}</span> : null}
+          </div>
+          {gaps.map((gap) => (
+            <div className={"gap" + (gap.kind === "info" ? " info" : "")} key={gap.key}>
+              <button type="button" className="gap-go" onClick={() => onGo(gap.section)}>
+                <b>{gap.label}</b>
+                {gap.kind === "skip" ? <small>Reason: {gap.reason}</small> : null}
+                {gap.kind === "info" ? <small>For information. Fewer photos can be right.</small> : null}
+              </button>
+              {gap.kind === "need" ? (
+                <input
+                  className="gap-why"
+                  value={insp.gapReasons[gap.key] || ""}
+                  placeholder="Why? A few words"
+                  onChange={(event) => setReason(gap.key, event.target.value)}
+                />
+              ) : null}
+            </div>
+          ))}
+          {!gaps.length ? <p className="note">Every section has an answer.</p> : null}
+        </div>
+        {issues.length ? (
+          <div className="card grp issue-list">
+            <div className="gh">
+              <b>Issues</b>
+              <span>{issues.length}</span>
+            </div>
+            {issues.map((line) => (
+              <div className="issue-row" key={line.key}>
+                <b>
+                  {line.where}
+                  {line.severity ? ` · ${line.severity[0].toUpperCase()}${line.severity.slice(1)}` : ""}
+                </b>
+                <span>{line.text || "No note"}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <button
+          className={"attest" + (insp.attested ? " on" : "")}
+          type="button"
+          onClick={() => update((prev) => ({ ...prev, attested: !prev.attested }))}
+        >
+          <span className="bx">{insp.attested ? <IconCheck /> : null}</span>
+          <span>I inspected this vehicle in person, and the photos and notes are mine.</span>
+        </button>
+      </div>
+      <div className="foot">
+        <button className="btn" type="button" disabled={submitted || open.length > 0 || !insp.attested} onClick={onSubmit}>
+          <IconCheck /> {submitted ? "Submitted" : open.length ? `${open.length} gaps need a reason` : !insp.attested ? "Confirm to submit" : "Submit inspection"}
+        </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+function Done({ insp, onBack }) {
+  const when = insp.submittedAt ? new Date(insp.submittedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  return (
+    <section className="scr done-scr" data-screen="done">
+      <StatusBar />
+      <div className="done-body">
+        <div className="done-mark">
+          <IconCheck />
+        </div>
+        <h2>Inspection submitted</h2>
+        <p>
+          {JOB.name} · {JOB.id}
+          {when ? ` · ${when}` : ""}. Inspectd builds the condition report from here.
+        </p>
+        <a className="btn" href={SAMPLE_REPORT_URL} target="_blank" rel="noreferrer">
+          See a finished condition report
+        </a>
+        <button className="clear-cap plain" type="button" onClick={onBack}>
+          Back to the inspection
+        </button>
+      </div>
+      <HomeInd />
+    </section>
   );
 }

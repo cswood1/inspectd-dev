@@ -8,6 +8,9 @@ async function openEnvironmentCamera() {
     throw error;
   }
   const attempts = [
+    // Ask for full resolution. Without a size most phones hand back 640x480, too low for a report or for CV.
+    { video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false },
+    { video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
     { video: { facingMode: { ideal: "environment" } }, audio: false },
     { video: true, audio: false },
   ];
@@ -33,11 +36,11 @@ function grabFrame(video) {
   if (!ctx) return Promise.resolve(null);
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve) => {
-    canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.86);
+    canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.9);
   });
 }
 
-export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAccept, left, right, banner }) {
+export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAccept, left, right, banner, choices }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const previewRef = useRef("");
@@ -128,12 +131,12 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
     setPhase(streamRef.current ? "live" : "fallback");
   };
 
-  const accept = async () => {
+  const accept = async (meta) => {
     const blob = blobRef.current;
     if (!blob || busy) return;
     setBusy(true);
     try {
-      await onAccept(blob);
+      await onAccept(blob, meta);
       retake();
     } finally {
       setBusy(false);
@@ -167,21 +170,33 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
           <IconTarget />
           <span>{phase === "fallback" ? "Camera unavailable. Choose a photo." : hint}</span>
         </div>
-        <div className="capchip">
-          <span>
-            <small>Caption · automatic</small>
-            <b>{caption}</b>
-          </span>
-        </div>
+        {caption ? (
+          <div className="capchip">
+            <span>
+              <small>Caption · automatic</small>
+              <b>{caption}</b>
+            </span>
+          </div>
+        ) : null}
         <div className={"flash" + (flash ? " go" : "")} />
       </div>
       {banner}
       <div className="ctl">
         <div className="live">
-          {phase === "preview" ? (
+          {phase === "preview" && choices ? (
+            <div className="choice-row">
+              <button className="side-btn" type="button" onClick={retake}>Retake</button>
+              <button className="pick ok" type="button" onClick={() => accept("ok")} disabled={busy}>
+                <IconCheck /> OK
+              </button>
+              <button className="pick issue" type="button" onClick={() => accept("issue")} disabled={busy}>
+                Issue
+              </button>
+            </div>
+          ) : phase === "preview" ? (
             <>
               <button className="side-btn" type="button" onClick={retake}>Retake</button>
-              <button className="shutter ok-shot" type="button" aria-label="OK" onClick={accept} disabled={busy}>
+              <button className="shutter ok-shot" type="button" aria-label="OK" onClick={() => accept()} disabled={busy}>
                 <IconCheck />
               </button>
               <span className="side-spacer" aria-hidden="true" />

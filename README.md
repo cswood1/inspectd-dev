@@ -56,6 +56,21 @@ The top bar (**INSPECTD DEV+STAGING**) switches between sections. Apart from
 | Provider | `ProviderPortal.jsx` | Inspector workspace: job board (list + map + filters), job details, active claimed jobs, upload data, completed reports. |
 | Internal | `InternalRequests.jsx` | Ops console: incoming requests, provider research by area, notes/outcomes, duplicate detection, and **Dispatch**, which turns a job into a shareable provider link. |
 
+### Capture app: `/app`
+
+`src/app/` is the inspector's guided capture flow on a sample job (2018 Crosstrek, Lockport, IL). It uses the
+real camera and microphone and keeps everything on the phone: inspection state in `localStorage`
+(`inspectd_capture_v1`), photos and voice notes in IndexedDB (`inspectd-capture`). Nothing is uploaded yet.
+
+- 1, Vehicle ID and standard capture: weather and lighting, 19 guided shots with overlays, skip with a reason,
+  automatic captions, and a time and location stamp on every photo.
+- 2, Cold start and systems check: cold start, OBD scan (photo or screenshot), functions check.
+- 3 to 7: the photo loop. Shoot, mark OK or Issue, then say or type the caption (and severity for an issue).
+- 8, Road test. 9, Inspector overview. 10, Review and submit: gaps need a reason, never block.
+- Each section opens with an overview card. **Reset sample inspection** on the job screen starts over.
+
+The design notes behind it live in the Capture app flow spec doc.
+
 ### External surfaces
 
 | Area / tab | File | What it is |

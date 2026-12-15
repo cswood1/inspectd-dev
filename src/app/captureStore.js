@@ -83,6 +83,12 @@ async function writePhoto(id, blob) {
   });
 }
 
+async function removePhoto(id) {
+  await withStore(["photos"], "readwrite", (tx) => {
+    tx.objectStore("photos").delete(id);
+  });
+}
+
 async function writeNote(note) {
   await withStore(["notes"], "readwrite", (tx) => {
     tx.objectStore("notes").put(note);
@@ -177,6 +183,23 @@ export function useCaptureLibrary() {
     }
   }, []);
 
+  const deletePhoto = useCallback(async (id) => {
+    if (urls.current[id]) {
+      URL.revokeObjectURL(urls.current[id]);
+      delete urls.current[id];
+    }
+    setPhotoUrls((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    try {
+      await removePhoto(id);
+    } catch {
+      /* Already gone from the screen. */
+    }
+  }, []);
+
   const putNote = useCallback(async (note) => {
     const audioUrl = note.audio instanceof Blob ? URL.createObjectURL(note.audio) : "";
     if (audioUrl) urls.current[`note:${note.id}`] = audioUrl;
@@ -229,5 +252,5 @@ export function useCaptureLibrary() {
     }
   }, []);
 
-  return { photoUrls, notes, ready, putPhoto, putNote, deleteNote, clearAll };
+  return { photoUrls, notes, ready, putPhoto, deletePhoto, putNote, deleteNote, clearAll };
 }
