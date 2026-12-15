@@ -20,7 +20,7 @@ import { shotImage, useCaptureLibrary } from "./captureStore.js";
 import { stampNow, useInspection } from "./inspectionStore.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteField } from "./NoteField.jsx";
-import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconUpload, SignalIcon } from "./icons.jsx";
+import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconTrash, IconUpload, SignalIcon } from "./icons.jsx";
 
 /* ---------- frame and chrome ---------- */
 
@@ -1240,6 +1240,12 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
     if (file && (!file.type || file.type.startsWith("image/"))) onUpload(file);
   };
   const pick = (value) => onChange({ status: value, severity: value === "issue" ? record.severity || "" : "" });
+  const [viewing, setViewing] = useState(null);
+  const removePhoto = async (id) => {
+    onChange({ photos: photos.filter((item) => item !== id) });
+    setViewing(null);
+    await library.deletePhoto(id);
+  };
   return (
     <section className="scr" data-screen="record">
       <StatusBar />
@@ -1285,7 +1291,13 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
             />
             {info.photo ? (
               <div className="ph-strip">
-                {photos.map((id) => (library.photoUrls[id] ? <img key={id} src={library.photoUrls[id]} alt="" /> : null))}
+                {photos.map((id) =>
+                  library.photoUrls[id] ? (
+                    <button key={id} type="button" className="ph-thumb" aria-label="Open photo" onClick={() => setViewing(id)}>
+                      <img src={library.photoUrls[id]} alt="" />
+                    </button>
+                  ) : null,
+                )}
                 <button type="button" className="ph-add" onClick={onPhoto}>
                   <IconCam />
                   <span>Take photo</span>
@@ -1305,6 +1317,19 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
           <IconCheck /> Save
         </button>
       </div>
+      {viewing && library.photoUrls[viewing] ? (
+        <div className="viewer photo-viewer" role="dialog" aria-label="Photo">
+          <img src={library.photoUrls[viewing]} alt="" />
+          <div className="pv-actions">
+            <button type="button" className="pv-btn" onClick={() => setViewing(null)}>
+              Close
+            </button>
+            <button type="button" className="pv-btn danger" onClick={() => removePhoto(viewing)}>
+              <IconTrash /> Delete
+            </button>
+          </div>
+        </div>
+      ) : null}
       <HomeInd />
     </section>
   );

@@ -55,6 +55,14 @@ export function IconUpload() {
   );
 }
 
+export function IconTrash() {
+  return (
+    <Icon>
+      <path {...stroke} d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5" />
+    </Icon>
+  );
+}
+
 export function IconMic() {
   return (
     <Icon>
