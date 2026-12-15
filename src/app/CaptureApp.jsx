@@ -181,30 +181,67 @@ function MiniShot({ shot, src }) {
 
 /* ---------- records: the cold start, the OBD scan and each function ---------- */
 
+/* Each check asks for one answer first, then the note. answers: [status, label, what it means]. */
 const STEP_INFO = {
   cold: {
     title: "Cold start",
-    prompt: "Start it cold. Say how it cranked and caught, any smoke, smell or noise in the first minute, and how it idles.",
-    photoLabel: "Dash, key on, engine off",
-    photoHint: "Optional. Warning lights on, before the engine starts.",
-    canCouldnt: true,
+    prompt: "Do the cold start and tell us what you noticed, if anything.",
+    answers: [
+      ["ok", "OK", "Started and idled normally"],
+      ["issue", "Issue", "Something was off"],
+      ["couldnt", "Couldn't conduct", "Engine was already warm, or it would not start"],
+    ],
+    notes: {
+      ok: "Anything worth noting? Optional.",
+      issue: "What was off? Cranking, smoke, smell, noise, idle.",
+      couldnt: "Why could it not be done?",
+    },
   },
   obd: {
     title: "OBD scan",
-    prompt: "Run the scan without clearing codes. Say or type any codes it shows.",
+    prompt: "Run the scan without clearing codes, and tell us what it shows.",
+    answers: [
+      ["ok", "OK", "No codes"],
+      ["issue", "Issue", "Codes or readiness problems"],
+      ["couldnt", "Couldn't conduct", "No port access, or the scanner would not connect"],
+    ],
+    notes: {
+      ok: "Anything worth noting? Optional.",
+      issue: "Say or type each code, such as P0420.",
+      couldnt: "Why could it not be done?",
+    },
+    photo: true,
     photoLabel: "Scanner screen",
     photoHint: "A photo of the scanner, or a screenshot from your scanner app.",
-    canCouldnt: true,
     upload: true,
   },
   road: {
     title: "Road test",
-    prompt: "Steering, braking, shifting and any sounds. One note covers the drive. If you could not drive it, say why.",
+    prompt: "Drive it and tell us how it steers, brakes, shifts and sounds.",
+    answers: [
+      ["ok", "OK", "Drove normally"],
+      ["issue", "Issue", "Something was off"],
+      ["couldnt", "Couldn't drive", "Not safe, or the seller did not allow it"],
+    ],
+    notes: {
+      ok: "Anything worth noting? Optional.",
+      issue: "What was off, and when did it happen?",
+      couldnt: "Why could it not be driven?",
+    },
+    photo: true,
     photoLabel: "Add photo",
     photoHint: "Optional.",
-    canCouldnt: true,
-    couldntLabel: "Couldn't drive",
   },
+};
+
+const FUNCTION_INFO = {
+  answers: [
+    ["ok", "OK", "Works as it should"],
+    ["issue", "Issue", "Not working right"],
+  ],
+  notes: { ok: "Anything worth noting? Optional.", issue: "What is wrong with it?" },
+  photo: true,
+  photoLabel: "Add photo",
 };
 
 const SAMPLE_REPORT_URL = "https://www.inspectd.com/report/partner/coldstart/0478d0ec97b23857f015d67e4220c06ad1c54d6c81a1457a19ce7d5dfa5352a3";
@@ -379,18 +416,12 @@ export default function CaptureApp() {
     showToast("Photo saved");
   };
 
-  const decide = (status, severity) => {
+  const saveRecord = () => {
     const record = getRecord(target) || {};
-    if (status === "couldnt" && !(record.note || "").trim()) {
-      showToast("Say or type why first");
-      return;
-    }
-    if (target.kind === "fn" && !(record.name || "").trim()) {
-      showToast("Name what you checked first");
-      return;
-    }
-    patchRecord(target, { status, severity: severity || "" });
-    setSheet(null);
+    if (target.kind === "fn" && !(record.name || "").trim()) return showToast("Name what you checked first");
+    if (!record.status) return showToast("Choose an answer first");
+    if (record.status === "issue" && !record.severity) return showToast("Choose how bad it is");
+    if (record.status !== "ok" && !(record.note || "").trim()) return showToast(record.status === "issue" ? "Say or type what was off" : "Say or type why");
     if (target.id === "road") continueFrom("road");
     else setScreen(target.kind === "fn" ? "functions" : "systems");
   };
@@ -540,9 +571,7 @@ export default function CaptureApp() {
                 setScreen("overview");
               } : null}
               onUpload={acceptRecordPhoto}
-              onOk={() => decide("ok")}
-              onIssue={() => setSheet({ kind: "severity" })}
-              onCouldnt={() => decide("couldnt")}
+              onSave={saveRecord}
             />
           )}
 
@@ -704,16 +733,6 @@ export default function CaptureApp() {
             />
           )}
 
-          {sheet?.kind === "severity" && (
-            <ChoiceSheet
-              title="How bad is it?"
-              sub={target?.kind === "step" ? STEP_INFO[target.id].title : record?.name}
-              options={SEVERITY.map(([id, label, help]) => [id, label, help])}
-              tone
-              onPick={(severity) => decide("issue", severity)}
-              onClose={() => setSheet(null)}
-            />
-          )}
 
           {toast && <div className="toast">{toast}</div>}
         </div>
@@ -1230,73 +1249,85 @@ function Functions({ functions, onBack, onOpen, onAdd }) {
   );
 }
 
-function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUpload, onOk, onIssue, onCouldnt, onOverview }) {
+function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUpload, onSave, onOverview }) {
   const step = target.kind === "step" ? STEP_INFO[target.id] : null;
+  const info = step || FUNCTION_INFO;
   const fileRef = useRef(null);
-  const title = step ? step.title : record.name || "Add a function";
+  const name = record.name || "";
+  const title = step ? step.title : name || "Add a function";
+  const prompt = step ? step.prompt : name ? `Check the ${name.toLowerCase()} and tell us how it works.` : "Name what you checked, then tell us how it works.";
   const photos = record.photos || [];
+  const status = record.status || "";
   const onFile = (event) => {
     const file = event.target.files && event.target.files[0];
     event.target.value = "";
     if (file && (!file.type || file.type.startsWith("image/"))) onUpload(file);
   };
+  const pick = (value) => onChange({ status: value, severity: value === "issue" ? record.severity || "" : "" });
   return (
     <section className="scr" data-screen="record">
       <StatusBar />
       <Bar small={target.id === "road" ? "Section 8" : step ? "Cold start and systems check" : "Functions check"} title={title} onBack={onBack} />
       <div className="scroll">
         {onOverview ? <SectionHint onOverview={onOverview}>Only if it is safe and allowed</SectionHint> : null}
-        {step ? (
-          <p className="reminder static">{step.prompt}</p>
-        ) : record.starter ? (
-          <p className="reminder static">Check it, then mark it OK or Issue. Talk through anything worth noting.</p>
-        ) : (
+        {!step && !record.starter ? (
           <input
             className="fn-name"
-            value={record.name || ""}
+            value={name}
             placeholder="What did you check? For example, sunroof"
             onChange={(event) => onChange({ name: event.target.value })}
           />
-        )}
-        <NoteField
-          value={record.note || ""}
-          onChange={(note) => onChange({ note })}
-          placeholder={step ? "Your notes appear here as you talk." : "Optional note"}
-          targetId={target.id}
-          targetLabel={title}
-          library={library}
-        />
-        <div className="ph-strip">
-          {photos.map((id) =>
-            library.photoUrls[id] ? <img key={id} src={library.photoUrls[id]} alt="" /> : null,
-          )}
-          <button type="button" className="ph-add" onClick={onPhoto}>
-            <IconCam />
-            <span>{photos.length || !step ? "Add photo" : step.photoLabel}</span>
-          </button>
-          {step?.upload ? (
-            <button type="button" className="ph-add" onClick={() => fileRef.current?.click()}>
-              <span>Upload screenshot</span>
+        ) : null}
+        <p className="ck-prompt">{prompt}</p>
+        <div className="answers">
+          {info.answers.map(([value, label, help]) => (
+            <button key={value} type="button" className={`answer a-${value}` + (status === value ? " on" : "")} onClick={() => pick(value)}>
+              <span className="a-dot">{status === value ? <IconCheck /> : null}</span>
+              <span>
+                <b>{label}</b>
+                <small>{help}</small>
+              </span>
             </button>
-          ) : null}
-          <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
+          ))}
         </div>
-        {record.status ? <p className="note">Saved as {statusLabel(record)}. Choose again to change it.</p> : null}
+        {status ? (
+          <div className="answer-detail">
+            {status === "issue" ? (
+              <>
+                <div className="lbl">How bad is it?</div>
+                <SeverityChips value={record.severity} onPick={(severity) => onChange({ severity })} />
+              </>
+            ) : null}
+            <NoteField
+              value={record.note || ""}
+              onChange={(note) => onChange({ note })}
+              placeholder={info.notes[status]}
+              targetId={target.id}
+              targetLabel={title}
+              library={library}
+            />
+            {info.photo ? (
+              <div className="ph-strip">
+                {photos.map((id) => (library.photoUrls[id] ? <img key={id} src={library.photoUrls[id]} alt="" /> : null))}
+                <button type="button" className="ph-add" onClick={onPhoto}>
+                  <IconCam />
+                  <span>{photos.length ? "Add photo" : info.photoLabel}</span>
+                </button>
+                {info.upload ? (
+                  <button type="button" className="ph-add" onClick={() => fileRef.current?.click()}>
+                    <span>Upload screenshot</span>
+                  </button>
+                ) : null}
+                <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
-      <div className="kbtns">
-        <button className="works" type="button" onClick={onOk}>
-          <IconCheck /> OK
+      <div className="foot">
+        <button className="btn" type="button" disabled={!status} onClick={onSave}>
+          <IconCheck /> Save
         </button>
-        <div className={step?.canCouldnt ? "two" : "one"}>
-          <button className="iss" type="button" onClick={onIssue}>
-            Issue
-          </button>
-          {step?.canCouldnt ? (
-            <button className="una" type="button" onClick={onCouldnt}>
-              {step.couldntLabel || "Couldn't conduct"}
-            </button>
-          ) : null}
-        </div>
       </div>
       <HomeInd />
     </section>
