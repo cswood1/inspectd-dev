@@ -1333,3 +1333,10 @@
 .viewer span { color: #e2e8f0; font-size: 13px; }
 .ov .dt { stroke: rgba(255, 255, 255, 0.5); stroke-width: 1.2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .ov .ln { stroke-width: 2.2; }
+/* Corner brackets on every camera view: where to frame the subject, between the hint and the caption. */
+.frame-brackets { position: absolute; top: 78px; right: 20px; bottom: 82px; left: 20px; pointer-events: none; z-index: 3; }
+.frame-brackets i { position: absolute; width: 30px; height: 30px; border: 0 solid rgba(255, 255, 255, 0.92); filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.45)); }
+.frame-brackets i:nth-child(1) { left: 0; top: 0; border-left-width: 3px; border-top-width: 3px; border-top-left-radius: 8px; }
+.frame-brackets i:nth-child(2) { right: 0; top: 0; border-right-width: 3px; border-top-width: 3px; border-top-right-radius: 8px; }
+.frame-brackets i:nth-child(3) { left: 0; bottom: 0; border-left-width: 3px; border-bottom-width: 3px; border-bottom-left-radius: 8px; }
+.frame-brackets i:nth-child(4) { right: 0; bottom: 0; border-right-width: 3px; border-bottom-width: 3px; border-bottom-right-radius: 8px; }

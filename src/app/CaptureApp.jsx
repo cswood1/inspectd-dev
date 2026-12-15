@@ -134,13 +134,7 @@ const WHEEL_OVERLAY = (() => {
 })();
 
 function Overlay({ shot }) {
-  if (!shot) {
-    return (
-      <div className="brackets" aria-hidden="true">
-        <i /><i /><i /><i />
-      </div>
-    );
-  }
+  if (!shot) return null; // free capture: the camera's corner brackets are the only guide
   if (shot.kind === "car") {
     const { body, detail } = overlayFor(shot.angle, JOB.body);
     return (

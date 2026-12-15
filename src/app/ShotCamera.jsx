@@ -193,6 +193,11 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
           playsInline
         />
         {phase === "preview" && previewUrl ? <img className="shot-preview" src={previewUrl} alt="" /> : null}
+        {phase !== "preview" ? (
+          <div className="frame-brackets" aria-hidden="true">
+            <i /><i /><i /><i />
+          </div>
+        ) : null}
         {overlay}
         <div className="hint">
           <IconTarget />
