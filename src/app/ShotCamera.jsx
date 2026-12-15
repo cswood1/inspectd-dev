@@ -47,20 +47,56 @@ async function nextSample() {
   return res.ok ? res.blob() : null;
 }
 
-function grabFrame(video) {
+/* turn: the frame is taken with the page upright but the phone held sideways (top to the left), so it is
+   turned a quarter left to come out level. */
+function grabFrame(video, turnWanted = false) {
   if (!video || !video.videoWidth || !video.videoHeight) return Promise.resolve(null);
   const canvas = document.createElement("canvas");
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
+  const w = video.videoWidth;
+  const h = video.videoHeight;
+  const turn = turnWanted && h > w; // only an upright frame needs turning
+  canvas.width = turn ? h : w;
+  canvas.height = turn ? w : h;
   const ctx = canvas.getContext("2d");
   if (!ctx) return Promise.resolve(null);
-  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  if (turn) {
+    ctx.translate(0, w);
+    ctx.rotate(-Math.PI / 2);
+  }
+  ctx.drawImage(video, 0, 0, w, h);
   return new Promise((resolve) => {
     canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.9);
   });
 }
 
-export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAccept, left, right, banner, choices }) {
+/* A landscape page on a touch device means the browser has already turned with the phone. */
+function usePageLandscape() {
+  const query = "(orientation: landscape) and (pointer: coarse)";
+  const [on, setOn] = useState(() => typeof window !== "undefined" && window.matchMedia && window.matchMedia(query).matches);
+  useEffect(() => {
+    if (!window.matchMedia) return undefined;
+    const mq = window.matchMedia(query);
+    const change = () => setOn(mq.matches);
+    mq.addEventListener ? mq.addEventListener("change", change) : mq.addListener(change);
+    return () => (mq.removeEventListener ? mq.removeEventListener("change", change) : mq.removeListener(change));
+  }, []);
+  return on;
+}
+
+export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAccept, left, right, banner, choices, landscape, header }) {
+  const pageLandscape = usePageLandscape();
+  // In landscape mode with an upright page, the controls are drawn turned a quarter so the phone is held sideways.
+  const turned = !!landscape && !pageLandscape;
+  const vfRef = useRef(null);
+  const [vfSize, setVfSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    if (!landscape || !vfRef.current || typeof ResizeObserver === "undefined") return undefined;
+    const node = vfRef.current;
+    const ro = new ResizeObserver(() => setVfSize({ w: node.clientWidth, h: node.clientHeight }));
+    ro.observe(node);
+    setVfSize({ w: node.clientWidth, h: node.clientHeight });
+    return () => ro.disconnect();
+  }, [landscape]);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const previewRef = useRef("");
@@ -139,7 +175,7 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
   };
 
   const take = async () => {
-    const blob = await grabFrame(videoRef.current);
+    const blob = await grabFrame(videoRef.current, turned);
     if (!blob) return;
     setFlash(true);
     window.setTimeout(() => setFlash(false), 350);
@@ -180,87 +216,116 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
   };
 
   const live = phase === "live";
+  const controls = (
+    <>
+      {phase === "preview" && choices ? (
+        <div className="choice-row">
+          <button className="side-btn" type="button" onClick={retake}>Retake</button>
+          <button className="pick ok" type="button" onClick={() => accept("ok")} disabled={busy}>
+            <IconCheck /> OK
+          </button>
+          <button className="pick issue" type="button" onClick={() => accept("issue")} disabled={busy}>
+            Issue
+          </button>
+        </div>
+      ) : phase === "preview" ? (
+        <>
+          <button className="side-btn" type="button" onClick={retake}>Retake</button>
+          <button className="shutter ok-shot" type="button" aria-label="OK" onClick={() => accept()} disabled={busy}>
+            <IconCheck />
+          </button>
+          <span className="side-spacer" aria-hidden="true" />
+        </>
+      ) : phase === "fallback" && isDesktop() ? (
+        <>
+          {left}
+          <button className="shutter" type="button" aria-label="Add a sample photo" onClick={takeSample}>
+            <i />
+          </button>
+          {right}
+        </>
+      ) : phase === "fallback" ? (
+        <>
+          {left}
+          <label className="shutter file-shutter">
+            <i />
+            <input type="file" accept="image/*" capture="environment" onChange={onFile} aria-label="Choose a photo" />
+          </label>
+          {right}
+        </>
+      ) : (
+        <>
+          {left}
+          <button className="shutter" type="button" aria-label="Take photo" onClick={take} disabled={!liveReady}>
+            <i />
+          </button>
+          {right}
+        </>
+      )}
+    </>
+  );
+  const hintChip = (
+    <div className="hint">
+      <IconTarget />
+      <span>{phase === "fallback" && !isDesktop() ? "Camera unavailable. Choose a photo." : hint}</span>
+    </div>
+  );
+  const captionChip = caption ? (
+    <div className="capchip">
+      <span>
+        <small>Caption · automatic</small>
+        <b>{caption}</b>
+      </span>
+    </div>
+  ) : null;
+  const brackets = phase !== "preview" ? (
+    <div className="frame-brackets" aria-hidden="true">
+      <i /><i /><i /><i />
+    </div>
+  ) : null;
+  const video = (
+    <video ref={videoRef} className={"cam-video" + (live ? " on" : "")} autoPlay muted playsInline />
+  );
+
+  if (landscape) {
+    const chromeStyle = turned && vfSize.w ? { width: vfSize.h, height: vfSize.w } : undefined;
+    return (
+      <div className="vf ls-vf" data-phase={phase} ref={vfRef}>
+        {video}
+        <div className={"ls-chrome" + (turned ? " turned" : "")} style={chromeStyle}>
+          <div className="ls-bg">
+            {live ? null : placeholder}
+            {phase === "preview" && previewUrl ? <img className="shot-preview" src={previewUrl} alt="" /> : null}
+          </div>
+          <div className="ls-top">{header}</div>
+          <div className="ls-stage">
+            {brackets}
+            {phase === "preview" ? null : overlay}
+            {hintChip}
+            {captionChip}
+          </div>
+          <div className="ls-ctl">{controls}</div>
+          <div className={"flash" + (flash ? " go" : "")} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
       <div className="vf" data-phase={phase}>
         {placeholder}
-        <video
-          ref={videoRef}
-          className={"cam-video" + (live ? " on" : "")}
-          autoPlay
-          muted
-          playsInline
-        />
+        {video}
         {phase === "preview" && previewUrl ? <img className="shot-preview" src={previewUrl} alt="" /> : null}
-        {phase !== "preview" ? (
-          <div className="frame-brackets" aria-hidden="true">
-            <i /><i /><i /><i />
-          </div>
-        ) : null}
+        {brackets}
         {overlay}
-        <div className="hint">
-          <IconTarget />
-          <span>{phase === "fallback" && !isDesktop() ? "Camera unavailable. Choose a photo." : hint}</span>
-        </div>
-        {caption ? (
-          <div className="capchip">
-            <span>
-              <small>Caption · automatic</small>
-              <b>{caption}</b>
-            </span>
-          </div>
-        ) : null}
+        {hintChip}
+        {captionChip}
         <div className={"flash" + (flash ? " go" : "")} />
       </div>
       {banner}
       <div className="ctl">
-        <div className="live">
-          {phase === "preview" && choices ? (
-            <div className="choice-row">
-              <button className="side-btn" type="button" onClick={retake}>Retake</button>
-              <button className="pick ok" type="button" onClick={() => accept("ok")} disabled={busy}>
-                <IconCheck /> OK
-              </button>
-              <button className="pick issue" type="button" onClick={() => accept("issue")} disabled={busy}>
-                Issue
-              </button>
-            </div>
-          ) : phase === "preview" ? (
-            <>
-              <button className="side-btn" type="button" onClick={retake}>Retake</button>
-              <button className="shutter ok-shot" type="button" aria-label="OK" onClick={() => accept()} disabled={busy}>
-                <IconCheck />
-              </button>
-              <span className="side-spacer" aria-hidden="true" />
-            </>
-          ) : phase === "fallback" && isDesktop() ? (
-            <>
-              {left}
-              <button className="shutter" type="button" aria-label="Add a sample photo" onClick={takeSample}>
-                <i />
-              </button>
-              {right}
-            </>
-          ) : phase === "fallback" ? (
-            <>
-              {left}
-              <label className="shutter file-shutter">
-                <i />
-                <input type="file" accept="image/*" capture="environment" onChange={onFile} aria-label="Choose a photo" />
-              </label>
-              {right}
-            </>
-          ) : (
-            <>
-              {left}
-              <button className="shutter" type="button" aria-label="Take photo" onClick={take} disabled={!liveReady}>
-                <i />
-              </button>
-              {right}
-            </>
-          )}
-        </div>
+        <div className="live">{controls}</div>
       </div>
     </>
   );

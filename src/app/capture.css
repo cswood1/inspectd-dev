@@ -1340,3 +1340,58 @@
 .frame-brackets i:nth-child(2) { right: 0; top: 0; border-right-width: 3px; border-top-width: 3px; border-top-right-radius: 8px; }
 .frame-brackets i:nth-child(3) { left: 0; bottom: 0; border-left-width: 3px; border-bottom-width: 3px; border-bottom-left-radius: 8px; }
 .frame-brackets i:nth-child(4) { right: 0; bottom: 0; border-right-width: 3px; border-bottom-width: 3px; border-bottom-right-radius: 8px; }
+
+/* ---- landscape walk-around ---- */
+
+.ls-scr .vf.ls-vf { position: absolute; inset: 0; border-radius: 0; margin: 0; overflow: hidden; }
+.ls-vf .cam-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ls-chrome {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 104px;
+  grid-template-rows: 58px 1fr;
+  z-index: 2;
+}
+.ls-chrome.turned { left: 100%; transform-origin: 0 0; transform: rotate(90deg); }
+.ls-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+.ls-bg .scene, .ls-bg .shot-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ls-top {
+  grid-column: 1 / 2;
+  grid-row: 1;
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  background: linear-gradient(180deg, rgba(4, 12, 28, 0.72), rgba(4, 12, 28, 0));
+  color: #fff;
+}
+.ls-top .back { flex: none; }
+.ls-top .t { display: flex; flex-direction: column; min-width: 0; }
+.ls-top .t small { font-size: 11px; color: rgba(255, 255, 255, 0.7); }
+.ls-top .t b { font: 700 16px var(--head); white-space: nowrap; }
+.ls-segs.segs { position: static; flex: 1; margin: 0 6px; padding: 0; }
+.ls-top .cnt { flex: none; }
+.ls-stage { grid-column: 1 / 2; grid-row: 2; position: relative; z-index: 2; }
+.ls-stage .ov { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ls-stage .frame-brackets { top: 6px; right: 14px; bottom: 14px; left: 14px; }
+.ls-stage .hint { top: 10px; left: 26px; }
+.ls-stage .capchip { left: 26px; right: auto; bottom: 22px; max-width: 60%; }
+.ls-ctl {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  background: rgba(4, 12, 28, 0.78);
+}
+.ls-ctl .side-spacer { display: none; }
+.ls-chrome .flash { z-index: 4; }
