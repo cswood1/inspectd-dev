@@ -11,7 +11,6 @@ import {
   SKIP_REASONS,
   WEATHER,
   WHEEL_SHOTS,
-  HOW,
   groupOf,
   photoUrl,
   sectionGate,
@@ -898,7 +897,6 @@ function SectionHint({ children, onOverview }) {
 
 /* How this works: a sheet over the section, opened only when the inspector wants it. */
 function HowSheet({ section, onClose }) {
-  const steps = HOW[section.how] || [];
   return (
     <>
       <button className="sheet-bg" type="button" aria-label="Close" onClick={onClose} />
@@ -908,37 +906,18 @@ function HowSheet({ section, onClose }) {
           <small>Section {section.n}</small>
           <h3>{section.name}</h3>
         </div>
-        {section.cover?.length ? (
-          <>
-            <div className="ov-label">
-              Cover
-              {section.target ? <span className="ov-target">About {section.target} photos</span> : null}
-            </div>
-            {section.cover.map((line) => (
-              <div className="ov-item" key={line}>
-                <span className="ov-tick">
-                  <IconCheck />
-                </span>
-                {line}
+        <ol className="how-steps">
+          {(section.guide || []).map(([title, text], index) => (
+            <li key={title}>
+              <span className="ov-n">{index + 1}</span>
+              <div>
+                <b>{title}</b>
+                <p>{text}</p>
               </div>
-            ))}
-          </>
-        ) : null}
-        {steps.length ? (
-          <>
-            <div className="ov-label out">How it works</div>
-            <ol className="ov-how">
-              {steps.map(([title, sub], index) => (
-                <li key={title}>
-                  <span className="ov-n">{index + 1}</span>
-                  <b>{title}</b>
-                  <small>{sub}</small>
-                </li>
-              ))}
-            </ol>
-          </>
-        ) : null}
-        {section.note ? <p className="ov-note">{section.note}</p> : null}
+            </li>
+          ))}
+        </ol>
+        {section.target ? <p className="ov-note">Recommended: about {section.target} photos.</p> : null}
         <button className="btn how-done" type="button" onClick={onClose}>
           Got it
         </button>
@@ -1205,13 +1184,7 @@ function Systems({ insp, onBack, onOverview, onOpenStep, onFunctions, onDone }) 
       </div>
       <div className="foot">
         <button className="btn" type="button" disabled={!ready} onClick={onDone}>
-          {ready ? (
-            <>
-              {continueLabel("systems")} <IconChevron />
-            </>
-          ) : (
-            "Cold start and OBD scan first"
-          )}
+          {continueLabel("systems")} <IconChevron />
         </button>
       </div>
       <HomeInd />
