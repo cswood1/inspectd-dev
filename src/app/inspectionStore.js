@@ -14,6 +14,11 @@ export function freshInspection() {
     steps: {}, // "cold" | "obd" -> { status, severity, note, photos: [] }
     functions: STARTER_FUNCTIONS.map((name, index) => ({ id: `fn-${index}`, name, starter: true })),
     section2Done: false,
+    photos: [], // free captures in sections 3 to 7: { id, section, status, severity, caption }
+    narrative: "",
+    gapReasons: {}, // gap key -> reason
+    attested: false,
+    submittedAt: "",
   };
 }
 

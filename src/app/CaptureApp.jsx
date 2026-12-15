@@ -194,7 +194,49 @@ const STEP_INFO = {
     canCouldnt: true,
     upload: true,
   },
+  road: {
+    title: "Road test",
+    prompt: "Steering, braking, shifting and any sounds. One note covers the drive. If you could not drive it, say why.",
+    photoLabel: "Add photo",
+    photoHint: "Optional.",
+    canCouldnt: true,
+    couldntLabel: "Couldn't drive",
+  },
 };
+
+const SAMPLE_REPORT_URL = "https://www.inspectd.com/report/partner/coldstart/0478d0ec97b23857f015d67e4220c06ad1c54d6c81a1457a19ce7d5dfa5352a3";
+const LOOP = ["exterior", "tires", "hood", "interior", "underbody"];
+const STEP_SECTION = { cold: "systems", obd: "systems", road: "road" };
+
+/* Whether a section has anything in it, for the section list and for review. */
+function sectionDone(id, insp, section1Done) {
+  if (id === "standard") return section1Done;
+  if (id === "systems") return insp.section2Done;
+  if (LOOP.includes(id)) return insp.photos.some((photo) => photo.section === id);
+  if (id === "road") return !!insp.steps.road?.status;
+  if (id === "narrative") return !!insp.narrative.trim();
+  if (id === "review") return !!insp.submittedAt;
+  return false;
+}
+
+/* The four kinds of gap. The first three need a reason before submitting; under-target is information only. */
+export function findGaps(insp, photoUrls) {
+  const gaps = [];
+  SECTION1_SHOTS.forEach((item) => {
+    if (!photoUrls[item.id] && insp.skipped[item.id]) gaps.push({ key: `skip-${item.id}`, kind: "skip", label: `${item.caption} skipped`, reason: insp.skipped[item.id], section: "standard" });
+    else if (!photoUrls[item.id]) gaps.push({ key: `miss-${item.id}`, kind: "need", label: `${item.caption} not taken`, section: "standard" });
+  });
+  ["cold", "obd", "road"].forEach((id) => {
+    if (!insp.steps[id]?.status) gaps.push({ key: `step-${id}`, kind: "need", label: `${STEP_INFO[id].title} has no answer`, section: STEP_SECTION[id] });
+  });
+  SECTIONS.filter((section) => LOOP.includes(section.id)).forEach((section) => {
+    const count = insp.photos.filter((photo) => photo.section === section.id).length;
+    if (!count) gaps.push({ key: `empty-${section.id}`, kind: "need", label: `${section.name} has no photos`, section: section.id });
+    else if (section.target && count < Math.round(section.target * 0.6)) gaps.push({ key: `under-${section.id}`, kind: "info", label: `${section.name}: ${count} photos, about ${section.target} recommended`, section: section.id });
+  });
+  if (!insp.narrative.trim()) gaps.push({ key: "narrative", kind: "need", label: "No inspector overview", section: "narrative" });
+  return gaps;
+}
 
 function statusLabel(record) {
   if (!record || !record.status) return "";
@@ -260,14 +302,22 @@ export default function CaptureApp() {
     if (gate === "wait-1") return showToast("Finish the standard capture first");
     if (gate === "wait-2") return showToast("Cold start and systems check is next");
     setSectionId(section.id);
-    if (!insp.seen[section.id] || !["standard", "systems"].includes(section.id)) setScreen("overview");
-    else setScreen(section.id);
+    if (!insp.seen[section.id] && section.id !== "review") setScreen("overview");
+    else goTo(section.id);
+  };
+
+  const goTo = (id) => {
+    if (id === "road") {
+      setTarget({ kind: "step", id: "road" });
+      setScreen("record");
+    } else if (LOOP.includes(id)) setScreen("loop");
+    else setScreen(id);
   };
 
   const startSection = () => {
     update((prev) => ({ ...prev, seen: { ...prev.seen, [sectionId]: true } }));
     if (sectionId === "standard") stampNow(); // asks for location once, ahead of the first photo
-    setScreen(["standard", "systems"].includes(sectionId) ? sectionId : "sections");
+    goTo(sectionId);
   };
 
   /* Section 1 camera: advance through the group, skipping shots already handled. */
@@ -325,7 +375,7 @@ export default function CaptureApp() {
     }
     patchRecord(target, { status, severity: severity || "" });
     setSheet(null);
-    setScreen(target.kind === "fn" ? "functions" : "systems");
+    setScreen(target.kind === "fn" ? "functions" : target.id === "road" ? "sections" : "systems");
   };
 
   const addFunction = () => {
@@ -342,8 +392,34 @@ export default function CaptureApp() {
     showToast("Sample inspection reset");
   };
 
+  /* The photo loop in sections 3 to 7: shoot, OK or Issue, then a caption. */
+  const [captionFor, setCaptionFor] = useState(null);
+  const [editId, setEditId] = useState(null);
+  const patchPhoto = (id, patch) =>
+    update((prev) => ({ ...prev, photos: prev.photos.map((photo) => (photo.id === id ? { ...photo, ...patch } : photo)) }));
+  const acceptLoopPhoto = async (blob, status) => {
+    const id = `${sectionId}-${Date.now().toString(36)}`;
+    await library.putPhoto(id, blob);
+    update((prev) => ({
+      ...prev,
+      photos: [...prev.photos, { id, section: sectionId, status: status || "ok", severity: "", caption: "" }],
+      stamps: { ...prev.stamps, [id]: stampNow() },
+    }));
+    setCaptionFor(id);
+  };
+  const removePhoto = async (id) => {
+    await library.deletePhoto(id);
+    update((prev) => ({ ...prev, photos: prev.photos.filter((photo) => photo.id !== id) }));
+  };
+  const submit = () => {
+    update((prev) => ({ ...prev, submittedAt: new Date().toISOString() }));
+    setScreen("done");
+  };
+
   const section = SECTIONS.find((item) => item.id === sectionId);
   const record = getRecord(target);
+  const captionPhoto = insp.photos.find((photo) => photo.id === captionFor);
+  const editPhoto = insp.photos.find((photo) => photo.id === editId);
 
   return (
     <div className={"cap-stage" + (narrow ? " is-narrow" : "")}>
@@ -356,6 +432,7 @@ export default function CaptureApp() {
           {screen === "sections" && (
             <SectionList
               insp={insp}
+              doneOf={(id) => sectionDone(id, insp, section1Done)}
               section1Done={section1Done}
               s1Handled={s1Handled}
               gateOf={gateOf}
@@ -365,7 +442,7 @@ export default function CaptureApp() {
           )}
 
           {screen === "overview" && section && (
-            <Overview section={section} onBack={() => setScreen(insp.seen[section.id] && ["standard", "systems"].includes(section.id) ? section.id : "sections")} onStart={startSection} />
+            <Overview section={section} onBack={() => (insp.seen[section.id] ? goTo(section.id) : setScreen("sections"))} onStart={startSection} />
           )}
 
           {screen === "standard" && (
@@ -437,7 +514,7 @@ export default function CaptureApp() {
                 if (target.kind === "fn" && !(record.name || "").trim() && !record.status) {
                   update((prev) => ({ ...prev, functions: prev.functions.filter((fn) => fn.id !== target.id) }));
                 }
-                setScreen(target.kind === "fn" ? "functions" : "systems");
+                setScreen(target.kind === "fn" ? "functions" : target.id === "road" ? "sections" : "systems");
               }}
               onPhoto={() => setScreen("recordcam")}
               onUpload={acceptRecordPhoto}
@@ -455,7 +532,7 @@ export default function CaptureApp() {
                   <IconBack />
                 </button>
                 <div className="t">
-                  <small>Cold start and systems check</small>
+                  <small>{target.id === "road" ? "Road test" : "Cold start and systems check"}</small>
                   <b>{target.kind === "step" ? STEP_INFO[target.id].photoLabel : record?.name || "Function"}</b>
                 </div>
               </div>
@@ -472,6 +549,126 @@ export default function CaptureApp() {
               <HomeInd />
             </section>
           )}
+
+          {screen === "loop" && section && (
+            <LoopSection
+              section={section}
+              photos={insp.photos.filter((photo) => photo.section === section.id)}
+              photoUrls={library.photoUrls}
+              onBack={() => setScreen("sections")}
+              onOverview={() => setScreen("overview")}
+              onCamera={() => setScreen("loopcam")}
+              onEdit={(id) => {
+                setEditId(id);
+                setScreen("photoedit");
+              }}
+            />
+          )}
+
+          {screen === "loopcam" && section && (
+            <section className="scr dark cam" data-screen="loop-cam">
+              <StatusBar dark />
+              <div className="hd">
+                <button className="back" type="button" aria-label="Back" onClick={() => setScreen("loop")}>
+                  <IconBack />
+                </button>
+                <div className="t">
+                  <small>Section {section.n}</small>
+                  <b>{section.name}</b>
+                </div>
+                <span className="cnt">{insp.photos.filter((photo) => photo.section === section.id).length} photos</span>
+              </div>
+              <ShotCamera
+                shotKey={`${section.id}-loop`}
+                hint="Take a photo, then mark it OK or Issue."
+                caption={null}
+                placeholder={<Scene kind="id" />}
+                overlay={<Overlay />}
+                onAccept={acceptLoopPhoto}
+                choices
+                left={(
+                  <div className="last" aria-hidden="true">
+                    {(() => {
+                      const mine = insp.photos.filter((photo) => photo.section === section.id);
+                      const lastPhoto = mine[mine.length - 1];
+                      return lastPhoto && library.photoUrls[lastPhoto.id] ? <img className="mini" src={library.photoUrls[lastPhoto.id]} alt="" /> : null;
+                    })()}
+                    <em>Last</em>
+                  </div>
+                )}
+                right={(
+                  <button className="log-btn skip-btn" type="button" onClick={() => setScreen("loop")}>
+                    <span className="mic">
+                      <IconCheck />
+                    </span>
+                    <em>Done</em>
+                  </button>
+                )}
+              />
+              <HomeInd />
+            </section>
+          )}
+
+          {screen === "loopcam" && captionPhoto && (
+            <CaptionSheet
+              photo={captionPhoto}
+              src={library.photoUrls[captionPhoto.id]}
+              library={library}
+              onChange={(patch) => patchPhoto(captionPhoto.id, patch)}
+              onSave={() => {
+                setCaptionFor(null);
+                showToast(captionPhoto.status === "issue" ? "Issue saved" : "Photo saved");
+              }}
+              onDiscard={async () => {
+                await removePhoto(captionPhoto.id);
+                setCaptionFor(null);
+              }}
+            />
+          )}
+
+          {screen === "photoedit" && editPhoto && (
+            <PhotoEdit
+              photo={editPhoto}
+              src={library.photoUrls[editPhoto.id]}
+              library={library}
+              onChange={(patch) => patchPhoto(editPhoto.id, patch)}
+              onBack={() => setScreen("loop")}
+              onDelete={async () => {
+                await removePhoto(editPhoto.id);
+                setScreen("loop");
+                showToast("Photo deleted");
+              }}
+            />
+          )}
+
+          {screen === "narrative" && (
+            <Narrative
+              value={insp.narrative}
+              library={library}
+              onChange={(narrative) => update((prev) => ({ ...prev, narrative }))}
+              onOverview={() => {
+                setSectionId("narrative");
+                setScreen("overview");
+              }}
+              onBack={() => setScreen("sections")}
+            />
+          )}
+
+          {screen === "review" && (
+            <Review
+              insp={insp}
+              photoUrls={library.photoUrls}
+              update={update}
+              onBack={() => setScreen("sections")}
+              onGo={(id) => {
+                setSectionId(id);
+                goTo(id);
+              }}
+              onSubmit={submit}
+            />
+          )}
+
+          {screen === "done" && <Done insp={insp} onBack={() => setScreen("sections")} />}
 
           {sheet?.kind === "skip" && shot && (
             <ChoiceSheet
@@ -583,9 +780,9 @@ function Details({ started, onStart, onReset }) {
   );
 }
 
-function SectionList({ insp, section1Done, s1Handled, gateOf, onBack, onOpen }) {
+function SectionList({ insp, doneOf, section1Done, s1Handled, gateOf, onBack, onOpen }) {
   const total = SECTION1_SHOTS.length;
-  const progress = Math.round(((s1Handled / total) * 0.5 + (insp.section2Done ? 0.15 : 0)) * 100);
+  const progress = Math.round((SECTIONS.filter((section) => doneOf(section.id)).length / SECTIONS.length) * 100);
   return (
     <section className="scr" data-screen="sections">
       <StatusBar />
@@ -599,7 +796,7 @@ function SectionList({ insp, section1Done, s1Handled, gateOf, onBack, onOpen }) 
         <div className="sl">
           {SECTIONS.map((section) => {
             const gate = gateOf(section);
-            const complete = (section.id === "standard" && section1Done) || (section.id === "systems" && insp.section2Done);
+            const complete = doneOf(section.id);
             const current =
               (section.id === "standard" && !section1Done) || (section.id === "systems" && section1Done && !insp.section2Done);
             const locked = gate !== "open";
@@ -633,7 +830,6 @@ function SectionList({ insp, section1Done, s1Handled, gateOf, onBack, onOpen }) 
 }
 
 function Overview({ section, onBack, onStart }) {
-  const built = ["standard", "systems"].includes(section.id);
   return (
     <section className="scr" data-screen="overview">
       <StatusBar />
@@ -646,17 +842,10 @@ function Overview({ section, onBack, onStart }) {
             ))}
           </ul>
         </div>
-        {!built && <p className="note">Capture for this section comes in the next build.</p>}
       </div>
       <div className="foot">
         <button className="btn" type="button" onClick={onStart}>
-          {built ? (
-            <>
-              <IconCam /> Start section
-            </>
-          ) : (
-            "Back to the sections"
-          )}
+          <IconCam /> Start section
         </button>
       </div>
       <HomeInd />
@@ -923,7 +1112,7 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
   return (
     <section className="scr" data-screen="record">
       <StatusBar />
-      <Bar small={step ? "Cold start and systems check" : "Functions check"} title={title} onBack={onBack} />
+      <Bar small={target.id === "road" ? "Section 8" : step ? "Cold start and systems check" : "Functions check"} title={title} onBack={onBack} />
       <div className="scroll">
         {step ? (
           <p className="reminder static">{step.prompt}</p>
@@ -951,7 +1140,7 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
           )}
           <button type="button" className="ph-add" onClick={onPhoto}>
             <IconCam />
-            <span>{photos.length ? "Add photo" : step ? step.photoLabel : "Add photo"}</span>
+            <span>{photos.length || !step ? "Add photo" : step.photoLabel}</span>
           </button>
           {step?.upload ? (
             <button type="button" className="ph-add" onClick={() => fileRef.current?.click()}>
@@ -972,7 +1161,7 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
           </button>
           {step?.canCouldnt ? (
             <button className="una" type="button" onClick={onCouldnt}>
-              Couldn't conduct
+              {step.couldntLabel || "Couldn't conduct"}
             </button>
           ) : null}
         </div>
@@ -1015,3 +1204,320 @@ function ChoiceSheet({ title, sub, options, tone, onPick, onClose }) {
   );
 }
 
+
+/* ---------- sections 3 to 7: the photo loop ---------- */
+
+function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera, onEdit }) {
+  const issues = photos.filter((photo) => photo.status === "issue").length;
+  return (
+    <section className="scr" data-screen="loop">
+      <StatusBar />
+      <Bar small={`Section ${section.n}`} title={section.name} onBack={onBack} />
+      <div className="scroll">
+        <button className="reminder" type="button" onClick={onOverview}>
+          {section.overview[section.overview.length - 1]} <u>Overview</u>
+        </button>
+        {photos.length ? (
+          <div className="card grp">
+            <div className="gh">
+              <b>Photos</b>
+              <span>
+                {photos.length}
+                {issues ? ` · ${issues} ${issues === 1 ? "issue" : "issues"}` : ""}
+              </span>
+            </div>
+            <div className="loop-grid">
+              {photos.map((photo) => (
+                <button key={photo.id} type="button" className={"lp" + (photo.status === "issue" ? " is" : "")} onClick={() => onEdit(photo.id)}>
+                  {photoUrls[photo.id] ? <img src={photoUrls[photo.id]} alt="" /> : <span className="lp-ph" />}
+                  <span className="lp-cap">
+                    {photo.status === "issue" ? <i>{photo.severity ? photo.severity : "Issue"}</i> : null}
+                    {photo.caption || "No caption yet"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="card stub">
+            <p>No photos yet. Open the camera and work through the section in your own order.</p>
+          </div>
+        )}
+      </div>
+      <div className="foot">
+        <button className="btn" type="button" onClick={onCamera}>
+          <IconCam /> {photos.length ? "Keep shooting" : "Open camera"}
+        </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+function guessSeverity(text) {
+  const t = (text || "").toLowerCase();
+  if (/\bmajor\b|\bsevere\b|\bheavy\b/.test(t)) return "major";
+  if (/\bmoderate\b|\bmedium\b/.test(t)) return "moderate";
+  if (/\bminor\b|\bsmall\b|\blight\b/.test(t)) return "minor";
+  return "";
+}
+
+function SeverityChips({ value, onPick }) {
+  return (
+    <div className="chips sev-chips">
+      {SEVERITY.map(([id, label]) => (
+        <button key={id} type="button" className={`chip s-${id}` + (value === id ? " on" : "")} onClick={() => onPick(id)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CaptionFields({ photo, library, onChange }) {
+  const issue = photo.status === "issue";
+  return (
+    <>
+      <NoteField
+        value={photo.caption || ""}
+        onChange={(caption) => {
+          const patch = { caption };
+          if (issue && !photo.severity) {
+            const guess = guessSeverity(caption);
+            if (guess) patch.severity = guess;
+          }
+          onChange(patch);
+        }}
+        placeholder={issue ? "Part, problem and how bad. For example, driver door, dent, moderate." : "What is this? For example, windshield."}
+        targetId={photo.id}
+        targetLabel={issue ? "Issue" : "Caption"}
+        library={library}
+      />
+      {issue ? (
+        <>
+          <div className="lbl">How bad is it?</div>
+          <SeverityChips value={photo.severity} onPick={(severity) => onChange({ severity })} />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function CaptionSheet({ photo, src, library, onChange, onSave, onDiscard }) {
+  const issue = photo.status === "issue";
+  const ready = (photo.caption || "").trim() && (!issue || photo.severity);
+  return (
+    <>
+      <div className="sheet-bg" aria-hidden="true" />
+      <div className="sheet cap-sheet" role="dialog" aria-label={issue ? "Describe the issue" : "Caption the photo"}>
+        <div className="grab" />
+        <div className="cap-head">
+          {src ? <img src={src} alt="" /> : null}
+          <div>
+            <h3>{issue ? "Describe the issue" : "What is this?"}</h3>
+            <p>{issue ? "Hold the mic and say the part, the problem and how bad." : "Hold the mic and name it. A word or two is enough."}</p>
+          </div>
+        </div>
+        <CaptionFields photo={photo} library={library} onChange={onChange} />
+        <div className="cap-actions">
+          <button className="side-btn light" type="button" onClick={onDiscard}>
+            Discard
+          </button>
+          <button className="btn" type="button" disabled={!ready} onClick={onSave}>
+            <IconCheck /> Save, next photo
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function PhotoEdit({ photo, src, library, onChange, onBack, onDelete }) {
+  return (
+    <section className="scr" data-screen="photo-edit">
+      <StatusBar />
+      <Bar small="Photo" title={photo.caption || "No caption yet"} onBack={onBack} />
+      <div className="scroll">
+        {src ? <img className="edit-img" src={src} alt="" /> : null}
+        <div className="seg2">
+          <button type="button" className={photo.status !== "issue" ? "on" : ""} onClick={() => onChange({ status: "ok", severity: "" })}>
+            OK
+          </button>
+          <button type="button" className={photo.status === "issue" ? "on" : ""} onClick={() => onChange({ status: "issue" })}>
+            Issue
+          </button>
+        </div>
+        <CaptionFields photo={photo} library={library} onChange={onChange} />
+        <button className="clear-cap" type="button" onClick={onDelete}>
+          Delete photo
+        </button>
+      </div>
+      <div className="foot">
+        <button className="btn" type="button" onClick={onBack}>
+          <IconCheck /> Done
+        </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+/* ---------- 9, 10 and after ---------- */
+
+function Narrative({ value, library, onChange, onOverview, onBack }) {
+  return (
+    <section className="scr" data-screen="narrative">
+      <StatusBar />
+      <Bar small="Section 9" title="Inspector overview" onBack={onBack} />
+      <div className="scroll">
+        <button className="reminder" type="button" onClick={onOverview}>
+          Your summary and overall assessment, in your own words. <u>Overview</u>
+        </button>
+        <NoteField
+          value={value}
+          onChange={onChange}
+          placeholder="Hold the mic and talk through the vehicle as you would to the buyer."
+          targetId="narrative"
+          targetLabel="Inspector overview"
+          library={library}
+        />
+      </div>
+      <div className="foot">
+        <button className="btn" type="button" onClick={onBack}>
+          <IconCheck /> Save
+        </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+function allIssues(insp) {
+  const lines = [];
+  ["cold", "obd", "road"].forEach((id) => {
+    const r = insp.steps[id];
+    if (r?.status === "issue") lines.push({ key: id, where: STEP_INFO[id].title, text: r.note, severity: r.severity });
+  });
+  insp.functions.forEach((fn) => {
+    if (fn.status === "issue") lines.push({ key: fn.id, where: fn.name, text: fn.note, severity: fn.severity });
+  });
+  insp.photos.forEach((photo) => {
+    if (photo.status === "issue") {
+      const sec = SECTIONS.find((item) => item.id === photo.section);
+      lines.push({ key: photo.id, where: sec ? sec.name : "", text: photo.caption, severity: photo.severity });
+    }
+  });
+  return lines;
+}
+
+function Review({ insp, photoUrls, update, onBack, onGo, onSubmit }) {
+  const gaps = findGaps(insp, photoUrls);
+  const needs = gaps.filter((gap) => gap.kind === "need");
+  const open = needs.filter((gap) => !(insp.gapReasons[gap.key] || "").trim());
+  const issues = allIssues(insp);
+  const photoCount = Object.keys(photoUrls).length;
+  const setReason = (key, value) => update((prev) => ({ ...prev, gapReasons: { ...prev.gapReasons, [key]: value } }));
+  const submitted = !!insp.submittedAt;
+  return (
+    <section className="scr" data-screen="review">
+      <StatusBar />
+      <Bar small="Section 10" title="Review and submit" onBack={onBack} />
+      <div className="scroll">
+        <div className="card grp">
+          <div className="gh">
+            <b>This inspection</b>
+          </div>
+          <dl className="kv tight">
+            <dt>Photos</dt>
+            <dd>{photoCount}</dd>
+            <dt>Issues</dt>
+            <dd>{issues.length}</dd>
+            <dt>Conditions</dt>
+            <dd>{[insp.conditions.weather, insp.conditions.lighting].filter(Boolean).join(" · ") || "Not set"}</dd>
+          </dl>
+        </div>
+        <div className={"card grp" + (gaps.length ? "" : " good")}>
+          <div className="gh">
+            <b>{gaps.length ? "Gaps" : "No gaps"}</b>
+            {needs.length ? <span>{open.length ? `${open.length} need a reason` : "All explained"}</span> : null}
+          </div>
+          {gaps.map((gap) => (
+            <div className={"gap" + (gap.kind === "info" ? " info" : "")} key={gap.key}>
+              <button type="button" className="gap-go" onClick={() => onGo(gap.section)}>
+                <b>{gap.label}</b>
+                {gap.kind === "skip" ? <small>Reason: {gap.reason}</small> : null}
+                {gap.kind === "info" ? <small>For information. Fewer photos can be right.</small> : null}
+              </button>
+              {gap.kind === "need" ? (
+                <input
+                  className="gap-why"
+                  value={insp.gapReasons[gap.key] || ""}
+                  placeholder="Why? A few words"
+                  onChange={(event) => setReason(gap.key, event.target.value)}
+                />
+              ) : null}
+            </div>
+          ))}
+          {!gaps.length ? <p className="note">Every section has an answer.</p> : null}
+        </div>
+        {issues.length ? (
+          <div className="card grp issue-list">
+            <div className="gh">
+              <b>Issues</b>
+              <span>{issues.length}</span>
+            </div>
+            {issues.map((line) => (
+              <div className="issue-row" key={line.key}>
+                <b>
+                  {line.where}
+                  {line.severity ? ` · ${line.severity[0].toUpperCase()}${line.severity.slice(1)}` : ""}
+                </b>
+                <span>{line.text || "No note"}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <button
+          className={"attest" + (insp.attested ? " on" : "")}
+          type="button"
+          onClick={() => update((prev) => ({ ...prev, attested: !prev.attested }))}
+        >
+          <span className="bx">{insp.attested ? <IconCheck /> : null}</span>
+          <span>I inspected this vehicle in person, and the photos and notes are mine.</span>
+        </button>
+      </div>
+      <div className="foot">
+        <button className="btn" type="button" disabled={submitted || open.length > 0 || !insp.attested} onClick={onSubmit}>
+          <IconCheck /> {submitted ? "Submitted" : open.length ? `${open.length} gaps need a reason` : !insp.attested ? "Confirm to submit" : "Submit inspection"}
+        </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+function Done({ insp, onBack }) {
+  const when = insp.submittedAt ? new Date(insp.submittedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  return (
+    <section className="scr done-scr" data-screen="done">
+      <StatusBar />
+      <div className="done-body">
+        <div className="done-mark">
+          <IconCheck />
+        </div>
+        <h2>Inspection submitted</h2>
+        <p>
+          {JOB.name} · {JOB.id}
+          {when ? ` · ${when}` : ""}. Inspectd builds the condition report from here.
+        </p>
+        <a className="btn" href={SAMPLE_REPORT_URL} target="_blank" rel="noreferrer">
+          See a finished condition report
+        </a>
+        <button className="clear-cap plain" type="button" onClick={onBack}>
+          Back to the inspection
+        </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
