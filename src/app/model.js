@@ -17,8 +17,10 @@ export function photoUrl(id) {
 
 export const ANGLES = [30, 0, -30, -60, -90, -120, -150, 180, 150, 120, 90, 60];
 
+/* Inspection IDs: INS, then year and month (2612 is December 2026), then C for consumer or E for enterprise,
+   then a random three-character code. */
 export const JOB = {
-  id: "INS-1047",
+  id: "INS-2612-C7K2",
   type: "Pre-purchase inspection",
   client: "Clairvo",
   name: "2018 Subaru Crosstrek",
@@ -30,9 +32,12 @@ export const JOB = {
   where: "Lockport, IL",
   contact: "On-site contact",
   phone: "555-0100",
-  brief: [
+  request: [
+    "The vehicle was in a rear-end collision. Check the hatch area for misalignment, panel gaps and structural damage.",
     "Seller is home all afternoon. Call 15 minutes before arriving.",
-    "Mileage on the listing is 48,113. Confirm it on the odometer.",
+  ],
+  attachments: [
+    { src: "/portal/reports/20260616-150555-e65ab2/images/img-042.webp", label: "Rear damage, sent by Clairvo" },
   ],
   /* NHTSA recalls issued for the 2018 Crosstrek. Whether each is still open on this VIN is not known. */
   watch: [
@@ -112,101 +117,112 @@ export const SEVERITY = [
   ["major", "Major", "Not working or badly impaired."],
 ];
 
-/* Sections 3 to 8 carry a soft photo target in their overview: guidance, never a gate. */
+/* Each section opens with an overview: what it is for, what to cover, and how the screen works.
+   target is a soft photo count for the free-capture sections, shown as guidance, never a gate. */
 export const SECTIONS = [
   {
     id: "standard",
     n: 1,
     name: "Vehicle ID and standard capture",
-    overview: [
-      "Confirm the vehicle and capture the standard set: VIN plate, door sticker and odometer, 12 photos around the car with the doors closed, then all four wheels.",
-      "Each photo is captioned for you. Match the outline on screen.",
-      "No issues here. Damage gets logged in the sections that follow.",
-      "If a shot cannot be taken, skip it with a reason.",
-    ],
-    reminder: "19 guided shots. Match the outline. Captions are automatic.",
+    purpose: "Confirm the vehicle and take the standard photo set every inspection includes.",
+    cover: ["VIN plate, door sticker, odometer", "12 photos around the car, doors closed", "All four wheels and tires"],
+    how: "guided",
+    note: "No issues here. Damage is logged in the sections that follow.",
   },
   {
     id: "systems",
     n: 2,
     name: "Cold start and systems check",
-    overview: [
-      "Start with a cold start before anyone runs the engine. Then the OBD scan, then the functions.",
-      "Hold the mic and talk. Your words become the notes, so say what you see, hear and smell.",
-      "Mark each one OK or Issue. If you could not do it, say why.",
-      "For functions, check at least lights, turn signals, horn, wipers, windows, and heat and A/C. Add anything else you test, such as the rear camera, heated seats or sunroof.",
-    ],
-    reminder: "Cold start, OBD scan, then functions. Talk as you go.",
+    purpose: "Start it cold, scan it, and check that its functions work.",
+    cover: ["Cold start, before anyone runs the engine", "OBD scan, without clearing codes", "Lights, signals, horn, wipers, windows, heat and A/C, and anything else you test"],
+    how: "steps",
   },
   {
     id: "exterior",
     n: 3,
     name: "Exterior",
+    purpose: "Walk the car and capture its condition.",
+    cover: ["Panels and paint", "Glass, lights and mirrors", "Trim, bumpers and any damage"],
+    how: "loop",
     target: 30,
-    overview: [
-      "Walk the car and capture its condition: panels, glass, lights, trim.",
-      "Take a photo, mark it OK or Issue, then say what it is.",
-      "Recommended: about 30 photos.",
-    ],
   },
   {
     id: "tires",
     n: 4,
     name: "Tires and brakes",
+    purpose: "Measure the tires and look at the brakes.",
+    cover: ["Tread depth on each tire", "Wear, damage and curb rash", "Brakes through the spokes"],
+    how: "loop",
     target: 8,
-    overview: [
-      "Tread depth on each tire, wear or damage, curb rash, and the brakes through the spokes.",
-      "Say the measurements, such as \"front left, 6/32, even wear\".",
-      "Recommended: about 8 photos.",
-    ],
+    note: "Say the readings, such as \"front left, 6/32, even wear\".",
   },
   {
     id: "hood",
     n: 5,
     name: "Under hood",
+    purpose: "Look over the engine bay.",
+    cover: ["Bay overview", "Fluid levels and condition", "Leaks, belts, hoses and damage"],
+    how: "loop",
     target: 10,
-    overview: ["Bay overview, fluids, and any leaks or damage.", "Recommended: about 10 photos."],
   },
   {
     id: "interior",
     n: 6,
     name: "Interior",
+    purpose: "Capture the cabin's condition.",
+    cover: ["Seats and headliner", "Dash, controls and cargo area", "Odor and signs of flooding"],
+    how: "loop",
     target: 20,
-    overview: ["Seats, headliner, odor and signs of flooding.", "Recommended: about 20 photos."],
   },
   {
     id: "underbody",
     n: 7,
     name: "Underbody",
+    purpose: "Look under the car.",
+    cover: ["Frame and prior repair", "Rust", "Leaks, suspension and exhaust"],
+    how: "loop",
     target: 12,
-    overview: ["Frame, rust and leaks.", "Recommended: about 12 photos."],
   },
   {
     id: "road",
     n: 8,
     name: "Road test",
-    overview: [
-      "Only if it is safe and the seller allows it.",
-      "Steering, braking, shifting and any sounds. One voice note covers it.",
-      "If you could not drive it, say why.",
-    ],
+    purpose: "Drive it, if it is safe and the seller allows it.",
+    cover: ["Steering and braking", "Shifting", "Noises and warning lights"],
+    how: "note",
+    note: "If you could not drive it, say why.",
   },
   {
     id: "narrative",
     n: 9,
     name: "Inspector overview",
-    overview: [
-      "Your summary of the vehicle in your own words.",
-      "Your overall assessment, plus anything you noticed that did not fit a section.",
-    ],
+    purpose: "Your summary of the vehicle, in your own words.",
+    cover: ["Your overall assessment", "Anything that did not fit a section"],
+    how: "note",
   },
   {
     id: "review",
     n: 10,
     name: "Review and submit",
-    overview: ["A look back before you submit. Gaps are flagged, never blocking."],
+    purpose: "A look back before you submit.",
+    cover: ["Gaps, each with a reason", "Every issue in one list"],
+    how: "review",
   },
 ];
+
+/* The three-step strip on each overview card. */
+export const HOW = {
+  guided: [["Match the outline", "Line the shot up on screen"], ["Tap the shutter", "Retake if it missed"], ["Captioned for you", "Skip a shot with a reason"]],
+  steps: [["Do the check", "In the order shown"], ["Hold the mic and talk", "Your words become the notes"], ["Mark it", "OK, Issue or Couldn't conduct"]],
+  loop: [["Shoot", "In your own order"], ["Mark it", "OK or Issue"], ["Say what it is", "Part, problem and how bad"]],
+  note: [["Hold the mic", "Or type"], ["Talk it through", "As you would to the buyer"], ["Read it back", "Fix anything before saving"]],
+  review: [["Check the gaps", "Give each one a reason"], ["Confirm", "You were there in person"], ["Submit", "Inspectd takes it from here"]],
+};
+
+export function nextSection(id) {
+  const index = SECTIONS.findIndex((section) => section.id === id);
+  return index >= 0 ? SECTIONS[index + 1] || null : null;
+}
 
 export function groupOf(shot) {
   if (shot.kind === "id") return ID_SHOTS;

@@ -11,7 +11,9 @@ import {
   SKIP_REASONS,
   WEATHER,
   WHEEL_SHOTS,
+  HOW,
   groupOf,
+  nextSection,
   photoUrl,
   sectionGate,
   silhouette,
@@ -71,28 +73,6 @@ function Bar({ small, title, onBack }) {
 }
 
 /* ---------- art ---------- */
-
-function ListingArt() {
-  const d = silhouette("-90");
-  return (
-    <svg className="listing-art" viewBox="0 160 390 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <linearGradient id="list-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#9ebbd4" />
-          <stop offset="70%" stopColor="#d5e3ee" />
-          <stop offset="100%" stopColor="#e7eef3" />
-        </linearGradient>
-        <linearGradient id="list-lot" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#8b939c" />
-          <stop offset="100%" stopColor="#6a727b" />
-        </linearGradient>
-      </defs>
-      <rect x="0" y="160" width="390" height="240" fill="url(#list-sky)" />
-      <rect x="0" y="300" width="390" height="100" fill="url(#list-lot)" />
-      <path d={d} fill="none" stroke="#0B2A5B" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 function Scene({ kind }) {
   if (kind === "car") {
@@ -301,9 +281,19 @@ export default function CaptureApp() {
     const gate = gateOf(section);
     if (gate === "wait-1") return showToast("Finish the standard capture first");
     if (gate === "wait-2") return showToast("Cold start and systems check is next");
-    setSectionId(section.id);
-    if (!insp.seen[section.id] && section.id !== "review") setScreen("overview");
-    else goTo(section.id);
+    enterSection(section.id);
+  };
+
+  /* Opens a section without the gate check, for the continue buttons, which only appear once the gate is met. */
+  const enterSection = (id) => {
+    setSectionId(id);
+    if (!insp.seen[id] && id !== "review") setScreen("overview");
+    else goTo(id);
+  };
+  const continueFrom = (id) => {
+    const next = nextSection(id);
+    if (next) enterSection(next.id);
+    else setScreen("sections");
   };
 
   const goTo = (id) => {
@@ -329,6 +319,8 @@ export default function CaptureApp() {
     else {
       setShot(null);
       setScreen("standard");
+      const remaining = SECTION1_SHOTS.filter((item) => !nowHandled(item.id)).length;
+      if (!remaining) showToast("Standard capture complete");
     }
   };
 
@@ -375,7 +367,8 @@ export default function CaptureApp() {
     }
     patchRecord(target, { status, severity: severity || "" });
     setSheet(null);
-    setScreen(target.kind === "fn" ? "functions" : target.id === "road" ? "sections" : "systems");
+    if (target.id === "road") continueFrom("road");
+    else setScreen(target.kind === "fn" ? "functions" : "systems");
   };
 
   const addFunction = () => {
@@ -451,6 +444,8 @@ export default function CaptureApp() {
               update={update}
               photoUrls={library.photoUrls}
               handledCount={s1Handled}
+              done={section1Done}
+              onContinue={() => continueFrom("standard")}
               onBack={() => setScreen("sections")}
               onOverview={() => setScreen("overview")}
               onOpen={(item) => {
@@ -486,8 +481,7 @@ export default function CaptureApp() {
               onFunctions={() => setScreen("functions")}
               onDone={() => {
                 update((prev) => ({ ...prev, section2Done: true }));
-                setScreen("sections");
-                showToast("The rest of the inspection is open");
+                continueFrom("systems");
               }}
             />
           )}
@@ -558,6 +552,7 @@ export default function CaptureApp() {
               onBack={() => setScreen("sections")}
               onOverview={() => setScreen("overview")}
               onCamera={() => setScreen("loopcam")}
+              onContinue={() => continueFrom(section.id)}
               onEdit={(id) => {
                 setEditId(id);
                 setScreen("photoedit");
@@ -651,6 +646,7 @@ export default function CaptureApp() {
                 setScreen("overview");
               }}
               onBack={() => setScreen("sections")}
+              onContinue={() => continueFrom("narrative")}
             />
           )}
 
@@ -701,6 +697,7 @@ export default function CaptureApp() {
 /* ---------- screens ---------- */
 
 function Details({ started, onStart, onReset }) {
+  const [viewing, setViewing] = useState(null);
   return (
     <section className="scr" data-screen="details">
       <StatusBar />
@@ -708,16 +705,12 @@ function Details({ started, onStart, onReset }) {
         <span className="logo">
           Inspectd<i />
         </span>
-        <span className="sample">Sample job</span>
+        <span className="sample">Sample</span>
       </div>
       <h2>Inspection details</h2>
-      <div className="sub">Job {JOB.id}</div>
+      <div className="sub mono">{JOB.id}</div>
       <div className="scroll">
         <div className="card veh">
-          <div className="ph">
-            <ListingArt />
-            <span className="tag gray">Listing photo</span>
-          </div>
           <div className="b">
             <span className="tag blue">{JOB.type}</span>
             <h3>{JOB.name}</h3>
@@ -741,17 +734,27 @@ function Details({ started, onStart, onReset }) {
           </div>
         </div>
         <div className="card brief">
-          <h4>Job brief</h4>
+          <h4>Brief</h4>
           <div className="fg">
             <div className="gl">
               <i />
               From {JOB.client}
             </div>
             <ul>
-              {JOB.brief.map((line) => (
+              {JOB.request.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
+            {JOB.attachments.length ? (
+              <div className="att">
+                {JOB.attachments.map((item) => (
+                  <button key={item.src} type="button" onClick={() => setViewing(item)}>
+                    <img src={item.src} alt="" />
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
           <div className="fg">
             <div className="gl w">
@@ -775,6 +778,12 @@ function Details({ started, onStart, onReset }) {
           {started ? "Continue inspection" : "Start inspection"}
         </button>
       </div>
+      {viewing ? (
+        <button className="viewer" type="button" onClick={() => setViewing(null)} aria-label="Close photo">
+          <img src={viewing.src} alt="" />
+          <span>{viewing.label} · Tap to close</span>
+        </button>
+      ) : null}
       <HomeInd />
     </section>
   );
@@ -829,23 +838,61 @@ function SectionList({ insp, doneOf, section1Done, s1Handled, gateOf, onBack, on
   );
 }
 
+/* "Continue to Exterior", or "Continue to section 2" when the name would wrap the button. */
+function continueLabel(id) {
+  const next = nextSection(id);
+  if (!next) return "Back to the sections";
+  return next.name.length <= 22 ? `Continue to ${next.name}` : `Continue to section ${next.n}`;
+}
+
+function SectionHint({ children, onOverview }) {
+  return (
+    <div className="hint-row">
+      <span>{children}</span>
+      <button type="button" onClick={onOverview}>
+        How this works
+      </button>
+    </div>
+  );
+}
+
 function Overview({ section, onBack, onStart }) {
+  const steps = HOW[section.how] || [];
   return (
     <section className="scr" data-screen="overview">
       <StatusBar />
-      <Bar small={`Section ${section.n}`} title={section.name} onBack={onBack} />
+      <Bar small={`Section ${section.n} of ${SECTIONS.length}`} title={section.name} onBack={onBack} />
       <div className="scroll">
-        <div className="card ovc">
-          <ul>
-            {section.overview.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+        <p className="ov-purpose">{section.purpose}</p>
+        <div className="card ov-card">
+          <div className="ov-label">
+            Cover
+            {section.target ? <span className="ov-target">About {section.target} photos</span> : null}
+          </div>
+          {section.cover.map((line) => (
+            <div className="ov-item" key={line}>
+              <span className="ov-tick">
+                <IconCheck />
+              </span>
+              {line}
+            </div>
+          ))}
+          {section.note ? <p className="ov-note">{section.note}</p> : null}
         </div>
+        <div className="ov-label out">How it works</div>
+        <ol className="ov-how">
+          {steps.map(([title, sub], index) => (
+            <li key={title}>
+              <span className="ov-n">{index + 1}</span>
+              <b>{title}</b>
+              <small>{sub}</small>
+            </li>
+          ))}
+        </ol>
       </div>
       <div className="foot">
         <button className="btn" type="button" onClick={onStart}>
-          <IconCam /> Start section
+          {section.how === "review" ? "Open review" : "Start section"} <IconChevron />
         </button>
       </div>
       <HomeInd />
@@ -865,7 +912,7 @@ function Chips({ options, value, onPick }) {
   );
 }
 
-function StandardCapture({ insp, update, photoUrls, handledCount, onBack, onOverview, onOpen }) {
+function StandardCapture({ insp, update, photoUrls, handledCount, done, onContinue, onBack, onOverview, onOpen }) {
   const total = SECTION1_SHOTS.length;
   const setCondition = (key, value) =>
     update((prev) => ({ ...prev, conditions: { ...prev.conditions, [key]: prev.conditions[key] === value ? "" : value } }));
@@ -884,9 +931,9 @@ function StandardCapture({ insp, update, photoUrls, handledCount, onBack, onOver
         </div>
       </div>
       <div className="scroll">
-        <button className="reminder" type="button" onClick={onOverview}>
-          {SECTIONS[0].reminder} <u>Overview</u>
-        </button>
+        <SectionHint onOverview={onOverview}>
+          {handledCount} of {total} shots
+        </SectionHint>
         <div className="card grp">
           <div className="gh">
             <b>Conditions</b>
@@ -957,6 +1004,13 @@ function StandardCapture({ insp, update, photoUrls, handledCount, onBack, onOver
           </div>
         </div>
       </div>
+      {done ? (
+        <div className="foot">
+          <button className="btn" type="button" onClick={onContinue}>
+            {continueLabel("standard")} <IconChevron />
+          </button>
+        </div>
+      ) : null}
       <HomeInd />
     </section>
   );
@@ -1038,9 +1092,7 @@ function Systems({ insp, onBack, onOverview, onOpenStep, onFunctions, onDone }) 
       <StatusBar />
       <Bar small="Section 2" title="Cold start and systems check" onBack={onBack} />
       <div className="scroll">
-        <button className="reminder" type="button" onClick={onOverview}>
-          {SECTIONS[1].reminder} <u>Overview</u>
-        </button>
+        <SectionHint onOverview={onOverview}>Cold start first, then the scan and functions</SectionHint>
         <div className="card grp">
           <Row id="cold" />
           <Row id="obd" />
@@ -1058,7 +1110,13 @@ function Systems({ insp, onBack, onOverview, onOpenStep, onFunctions, onDone }) 
       </div>
       <div className="foot">
         <button className="btn" type="button" disabled={!ready} onClick={onDone}>
-          <IconCheck /> {ready ? "Done, open the rest" : "Cold start and OBD scan first"}
+          {ready ? (
+            <>
+              {continueLabel("systems")} <IconChevron />
+            </>
+          ) : (
+            "Cold start and OBD scan first"
+          )}
         </button>
       </div>
       <HomeInd />
@@ -1207,16 +1265,14 @@ function ChoiceSheet({ title, sub, options, tone, onPick, onClose }) {
 
 /* ---------- sections 3 to 7: the photo loop ---------- */
 
-function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera, onEdit }) {
+function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera, onEdit, onContinue }) {
   const issues = photos.filter((photo) => photo.status === "issue").length;
   return (
     <section className="scr" data-screen="loop">
       <StatusBar />
       <Bar small={`Section ${section.n}`} title={section.name} onBack={onBack} />
       <div className="scroll">
-        <button className="reminder" type="button" onClick={onOverview}>
-          {section.overview[section.overview.length - 1]} <u>Overview</u>
-        </button>
+        <SectionHint onOverview={onOverview}>About {section.target} photos recommended</SectionHint>
         {photos.length ? (
           <div className="card grp">
             <div className="gh">
@@ -1248,6 +1304,11 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
         <button className="btn" type="button" onClick={onCamera}>
           <IconCam /> {photos.length ? "Keep shooting" : "Open camera"}
         </button>
+        {photos.length ? (
+          <button className="next-link" type="button" onClick={onContinue}>
+            {continueLabel(section.id)} <IconChevron />
+          </button>
+        ) : null}
       </div>
       <HomeInd />
     </section>
@@ -1364,15 +1425,13 @@ function PhotoEdit({ photo, src, library, onChange, onBack, onDelete }) {
 
 /* ---------- 9, 10 and after ---------- */
 
-function Narrative({ value, library, onChange, onOverview, onBack }) {
+function Narrative({ value, library, onChange, onOverview, onBack, onContinue }) {
   return (
     <section className="scr" data-screen="narrative">
       <StatusBar />
       <Bar small="Section 9" title="Inspector overview" onBack={onBack} />
       <div className="scroll">
-        <button className="reminder" type="button" onClick={onOverview}>
-          Your summary and overall assessment, in your own words. <u>Overview</u>
-        </button>
+        <SectionHint onOverview={onOverview}>Your summary and overall assessment</SectionHint>
         <NoteField
           value={value}
           onChange={onChange}
@@ -1383,8 +1442,8 @@ function Narrative({ value, library, onChange, onOverview, onBack }) {
         />
       </div>
       <div className="foot">
-        <button className="btn" type="button" onClick={onBack}>
-          <IconCheck /> Save
+        <button className="btn" type="button" onClick={onContinue} disabled={!value.trim()}>
+          Continue to Review and submit <IconChevron />
         </button>
       </div>
       <HomeInd />
