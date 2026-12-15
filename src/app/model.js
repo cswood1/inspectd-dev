@@ -107,17 +107,17 @@ export const CLOSED_SHOTS = ANGLES.map((angle, index) => ({
 }));
 
 export const WHEEL_SHOTS = [
-  ["fl", "Front left"],
-  ["fr", "Front right"],
-  ["rl", "Rear left"],
-  ["rr", "Rear right"],
+  ["fl", "Driver front"],
+  ["fr", "Passenger front"],
+  ["rl", "Driver rear"],
+  ["rr", "Passenger rear"],
 ].map(([key, label], index) => ({
   id: `w-${key}`,
   kind: "wheel",
   index,
   label,
   caption: `${label} wheel and tire`,
-  hint: "Center the wheel and tire in the ring.",
+  hint: "Center the wheel and tire in the outline.",
 }));
 
 export const SECTION1_SHOTS = [...ID_SHOTS, ...CLOSED_SHOTS, ...WHEEL_SHOTS];
