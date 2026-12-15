@@ -152,6 +152,11 @@ export const SECTIONS = [
   },
   {
     id: "systems",
+    guide: [
+      ["Cold start", "Start the engine cold, before anyone has run it. Choose OK, Issue or Couldn't conduct, then tell us what you noticed: cranking, smoke, smell, noise and idle."],
+      ["OBD scan", "Plug in your scanner and run a full scan without clearing codes. Add a photo of the scanner or a screenshot from its app, and say or type any codes."],
+      ["Functions check", "Check each function on the list and mark it OK or Issue. Add anything else you test, such as the rear camera, heated seats or sunroof."],
+    ],
     n: 2,
     name: "Cold start and systems check",
     purpose: "Start it cold, scan it, and check that its functions work.",
@@ -160,6 +165,11 @@ export const SECTIONS = [
   },
   {
     id: "exterior",
+    guide: [
+      ["Walk the car", "Go around panel by panel: paint, glass, lights, mirrors, trim and bumpers."],
+      ["Shoot and mark", "Take a photo, then tap OK or Issue."],
+      ["Say what it is", "Name the part. For an issue, add the problem and how bad, such as driver door, dent, moderate."],
+    ],
     n: 3,
     name: "Exterior",
     purpose: "Walk the car and capture its condition.",
@@ -169,6 +179,11 @@ export const SECTIONS = [
   },
   {
     id: "tires",
+    guide: [
+      ["Measure", "Tread depth on each tire. Say the readings, such as front left, 6/32, even wear."],
+      ["Look closely", "Wear, damage, curb rash, and the brakes through the spokes."],
+      ["Shoot and mark", "Photograph anything worth showing, then tap OK or Issue and say what it is."],
+    ],
     n: 4,
     name: "Tires and brakes",
     purpose: "Measure the tires and look at the brakes.",
@@ -179,6 +194,11 @@ export const SECTIONS = [
   },
   {
     id: "hood",
+    guide: [
+      ["Bay overview", "Start with one photo of the whole engine bay."],
+      ["Fluids", "Check levels and condition."],
+      ["Leaks and damage", "Belts, hoses, leaks and corrosion. Shoot and mark each one."],
+    ],
     n: 5,
     name: "Under hood",
     purpose: "Look over the engine bay.",
@@ -188,6 +208,11 @@ export const SECTIONS = [
   },
   {
     id: "interior",
+    guide: [
+      ["Seats and headliner", "Wear, tears and stains."],
+      ["Dash and controls", "Warning lights, trim and the cargo area."],
+      ["Odor and water", "Smoke, mildew and any signs of flooding."],
+    ],
     n: 6,
     name: "Interior",
     purpose: "Capture the cabin's condition.",
@@ -197,6 +222,11 @@ export const SECTIONS = [
   },
   {
     id: "underbody",
+    guide: [
+      ["Frame", "Damage or signs of prior repair."],
+      ["Rust", "Surface or structural."],
+      ["Leaks and wear", "Oil, coolant, exhaust and suspension."],
+    ],
     n: 7,
     name: "Underbody",
     purpose: "Look under the car.",
@@ -206,6 +236,11 @@ export const SECTIONS = [
   },
   {
     id: "road",
+    guide: [
+      ["Only if it is safe", "And only if the seller allows it."],
+      ["Drive", "Steering, braking, shifting, noises and warning lights."],
+      ["Answer and talk", "OK, Issue or Couldn't drive, then talk through the drive."],
+    ],
     n: 8,
     name: "Road test",
     purpose: "Drive it, if it is safe and the seller allows it.",
@@ -215,6 +250,10 @@ export const SECTIONS = [
   },
   {
     id: "narrative",
+    guide: [
+      ["Summarize", "The vehicle's overall condition, in your own words."],
+      ["Add the rest", "Anything you noticed that did not fit a section."],
+    ],
     n: 9,
     name: "Inspector overview",
     purpose: "Your summary of the vehicle, in your own words.",
@@ -223,6 +262,11 @@ export const SECTIONS = [
   },
   {
     id: "review",
+    guide: [
+      ["Check the gaps", "Give each one a reason."],
+      ["Confirm", "That you inspected the vehicle in person."],
+      ["Submit", "Inspectd builds the condition report from here."],
+    ],
     n: 10,
     name: "Review and submit",
     purpose: "A look back before you submit.",

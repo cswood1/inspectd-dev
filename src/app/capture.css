@@ -1469,3 +1469,9 @@
 .how-head h3 { margin: 2px 0 14px; }
 .how-sheet .ov-item:first-of-type { border-top: 0; }
 .cap-phone .how-done { margin-top: 16px; width: 100%; }
+.how-steps { list-style: none; margin: 0; padding: 0; }
+.how-steps li { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.how-steps li:first-child { border-top: 0; padding-top: 2px; }
+.how-steps .ov-n { flex: none; margin: 0; }
+.how-steps b { display: block; font: 700 15px var(--head); color: var(--fg); }
+.how-steps p { margin: 3px 0 0; font-size: 14px; line-height: 1.4; color: #334155; }
