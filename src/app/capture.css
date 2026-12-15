@@ -1499,3 +1499,6 @@
 .also-list span { padding: 6px 11px; border-radius: 14px; background: var(--soft); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: #334155; }
 .common-lbl { margin-top: 16px; }
 .cap-phone .common-chips .chip { height: 34px; font-size: 13px; padding: 0 12px; }
+.keys-row { display: grid; grid-template-columns: 1fr 1.25fr; gap: 12px; align-items: center; }
+.cap-phone .key-shot { min-height: 96px; }
+.key-count .lbl { margin-top: 0; }

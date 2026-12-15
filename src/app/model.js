@@ -120,7 +120,21 @@ export const WHEEL_SHOTS = [
   hint: "Center the wheel and tire in the outline.",
 }));
 
-export const SECTION1_SHOTS = [...ID_SHOTS, ...CLOSED_SHOTS, ...WHEEL_SHOTS];
+/* Keys: one photo of every key that comes with the car, plus the count. Key count matters in a transaction. */
+export const KEY_SHOTS = [
+  {
+    id: "keys",
+    kind: "keys",
+    label: "Keys",
+    caption: "All keys",
+    hint: "Lay out every key and fob together.",
+    frame: { x: 40, y: 176, w: 310, h: 180, label: "All keys" },
+  },
+];
+export const KEY_COUNTS = ["1", "2", "3", "4+"];
+
+/* Vehicle ID: identity, the walk-around and the keys. The four wheel shots open Tires and brakes. */
+export const SECTION1_SHOTS = [...ID_SHOTS, ...CLOSED_SHOTS, ...KEY_SHOTS];
 
 export const SKIP_REASONS = [
   "Blocked or covered",
@@ -180,6 +194,7 @@ export const SECTIONS = [
   {
     id: "tires",
     guide: [
+      ["Wheel shots", "Take the four guided wheel and tire photos, one at each corner."],
       ["Measure", "Tread depth on each tire. Say the readings, such as front left, 6/32, even wear."],
       ["Look closely", "Wear, damage, curb rash, and the brakes through the spokes."],
       ["Shoot and mark", "Photograph anything worth showing, then tap OK or Issue and say what it is."],
@@ -292,6 +307,7 @@ export function nextSection(id) {
 export function groupOf(shot) {
   if (shot.kind === "id") return ID_SHOTS;
   if (shot.kind === "wheel") return WHEEL_SHOTS;
+  if (shot.kind === "keys") return KEY_SHOTS;
   return CLOSED_SHOTS;
 }
 
