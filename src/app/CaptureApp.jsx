@@ -16,8 +16,9 @@ import {
 import SectionFlow from "./SectionFlow.jsx";
 import { emptyBag, laterCount } from "./sectionsData.js";
 import { isSectionOneId, newNoteId, shotImage, useCaptureLibrary } from "./captureStore.js";
-import { useHoldTalk } from "./holdTalk.js";
-import { cannedLine, issueExampleFor, PLACEHOLDER, mockPath } from "./data/captureManifest.js";
+import { formatHold, useHoldTalk, useTypewriter } from "./holdTalk.js";
+import { cannedLine, captionFor, issueExampleFor, PLACEHOLDER, mockPath } from "./data/captureManifest.js";
+import { Hold, PhotoCaption } from "./HoldTalk.jsx";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteList } from "./NoteList.jsx";
 import {
@@ -286,7 +287,7 @@ export default function CaptureApp() {
       id: `${sheet.shot.id}-${issues.length + 1}`,
       shotId: sheet.shot.id,
       label: sheet.shot.caption,
-      text: sheet.text,
+      text: sheet.text || captionFor(issueExampleFor(sheet.shot)),
       severity,
       exampleId: issueExampleFor(sheet.shot),
     };
@@ -363,6 +364,8 @@ export default function CaptureApp() {
               issues={issues}
               sectionPct={sectionPct}
               photoUrls={library.photoUrls}
+              captions={bag.captions || {}}
+              onCaption={(id, text) => setBag((prev) => ({ ...prev, captions: { ...(prev.captions || {}), [id]: text } }))}
               notes={library.notes.filter((note) => isSectionOneId(note.targetId))}
               onDeleteNote={library.deleteNote}
               onBack={() => setScreen("sections")}
@@ -376,18 +379,15 @@ export default function CaptureApp() {
               photoUrls={library.photoUrls}
               onBack={() => setScreen("section")}
               onAccept={async (blob) => {
-                await library.putPhoto(active.id, blob);
+                if (blob) await library.putPhoto(active.id, blob);
                 capture(active);
               }}
               onNote={(result) => saveShotNote(active, result)}
-              onClickOpen={(text) => {
-                const payload = { shot: active, text };
-                // The tap that ends the hold also synthesizes a click. Open on the next turn
-                // so that click cannot land on the sheet and dismiss or save it.
+              onClickOpen={() => {
                 window.setTimeout(() => {
                   sheetGuard.current = Date.now();
                   setSeverity("minor");
-                  setSheet(payload);
+                  setSheet({ shot: active, text: "" });
                 }, 0);
               }}
             />
@@ -425,6 +425,7 @@ export default function CaptureApp() {
                 setSheet(null);
               }}
               onSave={saveSheet}
+              onSpeak={(text) => setSheet((prev) => (prev ? { ...prev, text } : prev))}
             />
           )}
           {toast && <div className="toast">{toast}</div>}
@@ -561,7 +562,7 @@ function SectionList({ overall, section1Done, gateOf, onBack, onOpen }) {
   );
 }
 
-function SectionOne({ shots, done, issues, sectionPct, photoUrls, notes, onDeleteNote, onBack, onOpen }) {
+function SectionOne({ shots, done, issues, sectionPct, photoUrls, captions, onCaption, notes, onDeleteNote, onBack, onOpen }) {
   const flagged = useMemo(() => new Set(issues.map((issue) => issue.shotId)), [issues]);
   return (
     <section className="scr" data-screen="section">
@@ -589,19 +590,23 @@ function SectionOne({ shots, done, issues, sectionPct, photoUrls, notes, onDelet
             {ID_SHOTS.map((shot) => {
               const src = shotImage(shot.id, photoUrls);
               return (
-                <button
-                  key={shot.id}
-                  type="button"
-                  data-shot={shot.id}
-                  className={"named" + (done.has(shot.id) ? " d" : "") + (src ? " has-photo" : "") + (flagged.has(shot.id) ? " issue" : "")}
-                  onClick={() => onOpen(shot)}
-                >
-                  {src ? <img className="thumb" src={src} alt="" /> : null}
-                  <span className="nm-label">
-                    {shot.label}
-                    {shot.id === "id-vin" && done.has(shot.id) && <small>VIN plate captured</small>}
-                  </span>
-                </button>
+                <div className="shot-wrap" key={shot.id}>
+                  <button
+                    type="button"
+                    data-shot={shot.id}
+                    className={"named" + (done.has(shot.id) ? " d" : "") + (src ? " has-photo" : "") + (flagged.has(shot.id) ? " issue" : "")}
+                    onClick={() => onOpen(shot)}
+                  >
+                    {src ? <img className="thumb" src={src} alt="" loading="lazy" /> : null}
+                    <span className="nm-label">
+                      {shot.label}
+                      {shot.id === "id-vin" && done.has(shot.id) && <small>VIN plate captured</small>}
+                    </span>
+                  </button>
+                  {done.has(shot.id) ? (
+                    <PhotoCaption slotId={shot.id} saved={captions[shot.id] || ""} onSave={onCaption} />
+                  ) : null}
+                </div>
               );
             })}
           </div>
@@ -622,7 +627,7 @@ function SectionOne({ shots, done, issues, sectionPct, photoUrls, notes, onDelet
                   aria-label={`${shot.caption}${done.has(shot.id) ? ", captured" : ""}`}
                   onClick={() => onOpen(shot)}
                 >
-                  {src ? <img className="thumb" src={src} alt="" /> : done.has(shot.id) ? <IconCheck /> : shot.index + 1}
+                  {src ? <img className="thumb" src={src} alt="" loading="lazy" /> : done.has(shot.id) ? <IconCheck /> : shot.index + 1}
                 </button>
               );
             })}
@@ -636,16 +641,20 @@ function SectionOne({ shots, done, issues, sectionPct, photoUrls, notes, onDelet
             {WHEEL_SHOTS.map((shot) => {
               const src = shotImage(shot.id, photoUrls);
               return (
-                <button
-                  key={shot.id}
-                  type="button"
-                  data-shot={shot.id}
-                  className={"named" + (done.has(shot.id) ? " d" : "") + (src ? " has-photo" : "") + (flagged.has(shot.id) ? " issue" : "")}
-                  onClick={() => onOpen(shot)}
-                >
-                  {src ? <img className="thumb" src={src} alt="" /> : null}
-                  <span className="nm-label">{shot.label}</span>
-                </button>
+                <div className="shot-wrap" key={shot.id}>
+                  <button
+                    type="button"
+                    data-shot={shot.id}
+                    className={"named" + (done.has(shot.id) ? " d" : "") + (src ? " has-photo" : "") + (flagged.has(shot.id) ? " issue" : "")}
+                    onClick={() => onOpen(shot)}
+                  >
+                    {src ? <img className="thumb" src={src} alt="" loading="lazy" /> : null}
+                    <span className="nm-label">{shot.label}</span>
+                  </button>
+                  {done.has(shot.id) ? (
+                    <PhotoCaption slotId={shot.id} saved={captions[shot.id] || ""} onSave={onCaption} />
+                  ) : null}
+                </div>
               );
             })}
           </div>
@@ -676,6 +685,8 @@ function SectionOne({ shots, done, issues, sectionPct, photoUrls, notes, onDelet
 
 function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }) {
   const talk = useHoldTalk(cannedLine(shot.id, shot.caption));
+  const [spoken, setSpoken] = useState("");
+  const typed = useTypewriter(spoken);
   const ended = useRef(false);
   const group = groupOf(shot);
   const index = group.findIndex((item) => item.id === shot.id);
@@ -692,10 +703,11 @@ function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }
     if (!result) return;
     if (result.tooShort) {
       talk.setMicMessage("");
-      onClickOpen(issueLine(shot));
+      onClickOpen();
       return;
     }
     await onNote(result);
+    setSpoken(result.transcript || "");
   };
 
   return (
@@ -749,13 +761,23 @@ function Camera({ shot, done, photoUrls, onBack, onAccept, onNote, onClickOpen }
             onContextMenu={(event) => event.preventDefault()}
           >
             <span className="mic">{talk.listening ? <Wave /> : <IconMic />}</span>
-            <em>{talk.listening ? "Listening" : "Hold to talk"}</em>
+            <em>{talk.listening ? formatHold(talk.elapsed) : "Hold to talk"}</em>
           </button>
         )}
-        banner={(talk.listening || talk.micMessage) ? (
+        banner={talk.listening ? (
           <div className="listen">
-            <small>{talk.micMessage ? "Microphone" : "Listening"}</small>
-            {talk.micMessage || talk.liveText || "Recording"}
+            <small>Recording</small>
+            {formatHold(talk.elapsed)}
+          </div>
+        ) : typed ? (
+          <div className="listen">
+            <small>Note</small>
+            {typed}
+          </div>
+        ) : talk.micMessage ? (
+          <div className="listen">
+            <small>Note</small>
+            {talk.micMessage}
           </div>
         ) : null}
       />
@@ -803,7 +825,7 @@ function Stub({ section, onBack }) {
   );
 }
 
-function IssueSheet({ sheet, severity, onSeverity, onClose, onSave }) {
+function IssueSheet({ sheet, severity, onSeverity, onClose, onSave, onSpeak }) {
   const [live, setLive] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setLive(true), 450);
@@ -825,9 +847,17 @@ function IssueSheet({ sheet, severity, onSeverity, onClose, onSave }) {
           className="issue-example"
           src={mockPath(issueExampleFor(sheet.shot))}
           alt=""
+          loading="lazy"
           onError={(event) => { event.currentTarget.src = PLACEHOLDER; }}
         />
-        <div className="say">{sheet.text}</div>
+        <Hold
+          label="Hold to talk"
+          line={captionFor(issueExampleFor(sheet.shot))}
+          targetId={issueExampleFor(sheet.shot)}
+          targetLabel="Finding"
+          committed={sheet.text}
+          onDone={onSpeak}
+        />
         <div className="lbl">How bad is it?</div>
         <div className="sev">
           {options.map(([id, color, tint, label, help]) => (

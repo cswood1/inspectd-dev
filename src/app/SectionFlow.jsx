@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { BatteryIcon, IconBack, IconCheck, IconMic, SignalIcon } from "./icons.jsx";
+import { useEffect, useState } from "react";
+import { BatteryIcon, IconBack, IconCheck, SignalIcon } from "./icons.jsx";
 import {
   FLOW,
   ISSUE_LINE,
   SAMPLE_REPORT_URL,
   stillNeeded,
 } from "./sectionsData.js";
-import { newNoteId, shotImage } from "./captureStore.js";
-import { useHoldTalk } from "./holdTalk.js";
-import { cannedLine, PLACEHOLDER, mockPath } from "./data/captureManifest.js";
+import { shotImage } from "./captureStore.js";
+import { Hold, PhotoCaption } from "./HoldTalk.jsx";
+import { PLACEHOLDER, mockPath } from "./data/captureManifest.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteList } from "./NoteList.jsx";
 
@@ -24,50 +24,8 @@ function StatusBar() {
   );
 }
 
-function Hold({ label, targetId, targetLabel, library, onDone }) {
-  const talk = useHoldTalk(cannedLine(targetId, targetLabel));
-  const ended = useRef(false);
-  const down = (event) => {
-    ended.current = false;
-    talk.begin(event);
-  };
-  const up = async () => {
-    if (ended.current) return;
-    ended.current = true;
-    const result = await talk.finish();
-    if (!result) return;
-    if (result.tooShort) {
-      if (result.transcript && onDone) onDone(result.transcript);
-      return;
-    }
-    await library.putNote({
-      id: newNoteId(),
-      targetId,
-      label: targetLabel,
-      transcript: result.transcript || "",
-      createdAt: Date.now(),
-      audio: result.audio,
-    });
-    if (result.transcript && onDone) onDone(result.transcript);
-  };
-  return (
-    <div className="hold-wrap">
-      <button
-        className={"talk" + (talk.listening ? " rec" : "")}
-        type="button"
-        aria-label="Hold to talk"
-        onPointerDown={down}
-        onPointerUp={up}
-        onPointerCancel={up}
-        onLostPointerCapture={up}
-        onContextMenu={(event) => event.preventDefault()}
-      >
-        <IconMic /> {talk.listening ? "Listening" : label}
-        {talk.listening ? <span className="talk-live">{talk.liveText || "Recording"}</span> : null}
-      </button>
-      {talk.micMessage ? <p className="mic-msg">{talk.micMessage}</p> : null}
-    </div>
-  );
+function saveCaption(setBag, id, text) {
+  setBag((prev) => ({ ...prev, captions: { ...(prev.captions || {}), [id]: text } }));
 }
 
 export default function SectionFlow({ sectionId, bag, setBag, target, library, onClearCaptures, onBack, onColdDone, onGoto }) {
@@ -163,6 +121,7 @@ export default function SectionFlow({ sectionId, bag, setBag, target, library, o
                   className="issue-example"
                   src={mockPath(finding.exampleId)}
                   alt=""
+                  loading="lazy"
                   onError={(event) => { event.currentTarget.src = PLACEHOLDER; }}
                 />
                 <b>{finding.label} · {finding.severity[0].toUpperCase() + finding.severity.slice(1)}</b>
@@ -174,13 +133,24 @@ export default function SectionFlow({ sectionId, bag, setBag, target, library, o
             ))}
           </div>
           <div className="card grp">
+            <div className="gh"><b>Captions</b></div>
+            {Object.keys(bag.captions || {}).length === 0 && <p className="note">No photo captions yet.</p>}
+            {Object.entries(bag.captions || {}).map(([id, text]) => (
+              <div className="issue-row" key={id}>
+                <b>{id}</b>
+                <span>{text}</span>
+              </div>
+            ))}
+          </div>
+          <div className="card grp">
             <div className="gh"><b>Closing overview</b><span className="hint-tag">Optional</span></div>
-            <p className="note">{bag.overview || "Optional. Say anything else in your own words."}</p>
+            {!bag.overview ? <p className="note">Optional. Say anything else in your own words.</p> : null}
             <Hold
               label="Hold to talk"
               targetId="overview"
               targetLabel="Closing overview"
               library={library}
+              committed={bag.overview}
               onDone={(text) => setBag((prev) => ({ ...prev, overview: text }))}
             />
           </div>
@@ -225,7 +195,7 @@ export default function SectionFlow({ sectionId, bag, setBag, target, library, o
           placeholder={<div className="id-scene" />}
           overlay={<div className="brackets" aria-hidden="true"><i /><i /><i /><i /></div>}
           onAccept={async (blob) => {
-            await library.putPhoto(item.id, blob);
+            if (blob) await library.putPhoto(item.id, blob);
             markPhoto();
           }}
           left={<span className="last" aria-hidden="true" />}
@@ -258,8 +228,7 @@ export default function SectionFlow({ sectionId, bag, setBag, target, library, o
         <div className="scroll">
           <div className="card stub"><p>{item.prompt}</p></div>
           {saved && <div className="card recd"><b>{saved === "works" ? "Works" : saved === "issue" ? "Issue" : "Can't check"}</b><p>{bag.notes[item.id]}</p></div>}
-          {note && <div className="card say">{note}</div>}
-          <Hold label="Hold to talk" targetId={item.id} targetLabel={item.t} library={library} onDone={setNote} />
+          <Hold label="Hold to talk" targetId={item.id} targetLabel={item.t} library={library} committed={note} onDone={setNote} />
           <NoteList notes={library.notes.filter((entry) => entry.targetId === item.id)} onDelete={library.deleteNote} />
         </div>
         <div className="kbtns">
@@ -331,6 +300,7 @@ export default function SectionFlow({ sectionId, bag, setBag, target, library, o
             targetId="road"
             targetLabel="Road test"
             library={library}
+            committed={bag.roadSummary}
             onDone={(text) => setBag((prev) => ({ ...prev, roadSummary: text, cantDrive: "" }))}
           />
           <NoteList notes={library.notes.filter((entry) => entry.targetId === "road")} onDelete={library.deleteNote} />
@@ -372,11 +342,19 @@ export default function SectionFlow({ sectionId, bag, setBag, target, library, o
             const src = entry.kind === "photo" ? shotImage(entry.id, library.photoUrls) : "";
             return (
               <button key={entry.id} className={"ck" + (doneItem(entry) ? " done" : "")} type="button" data-shot={entry.id} onClick={() => openItem(entry)}>
-                {src ? <img className="ck-thumb" src={src} alt="" /> : <span className={"st" + (doneItem(entry) ? " works" : "")}>{doneItem(entry) ? <IconCheck /> : null}</span>}
+                {src ? <img className="ck-thumb" src={src} alt="" loading="lazy" /> : <span className={"st" + (doneItem(entry) ? " works" : "")}>{doneItem(entry) ? <IconCheck /> : null}</span>}
                 <span><b>{entry.t}</b>{bag.notes[entry.id] ? <span className="s">{bag.notes[entry.id]}</span> : null}</span>
               </button>
             );
           })}
+          {items.filter((entry) => entry.kind === "photo" && doneItem(entry)).map((entry) => (
+            <PhotoCaption
+              key={`${entry.id}-cap`}
+              slotId={entry.id}
+              saved={bag.captions?.[entry.id] || ""}
+              onSave={(id, text) => saveCaption(setBag, id, text)}
+            />
+          ))}
         </div>
         <NoteList
           notes={library.notes.filter((entry) => items.some((item) => item.id === entry.targetId))}

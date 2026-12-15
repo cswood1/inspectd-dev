@@ -1104,6 +1104,28 @@
 }
 .hold-wrap { width: 100%; }
 .live .hold-wrap { width: 84px; flex: none; }
+.hold-timer { font-variant-numeric: tabular-nums; font-weight: 700; }
+.cap-typed { margin: 4px 0 0; font-size: 12px; line-height: 1.35; color: var(--navy); }
+.shot-wrap { min-width: 0; }
+.named-grid .shot-wrap .named { width: 100%; }
+.cap-mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-top: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--navy);
+  font: 700 12px var(--head);
+}
+@keyframes mic-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+.talk.rec, .log-btn.rec .mic, .cap-mic.rec { animation: mic-pulse 1s ease-in-out infinite; }
 .mic-msg {
   margin: 8px 0 0;
   font-size: 13px;
