@@ -238,12 +238,15 @@ const FUNCTIONS_HOW = {
   n: 2,
   name: "Functions check",
   guide: [
-    ["Check the basics", "Every item on the list. Nearly every car has them."],
+    ["Check the basics", "Go through each item on the list."],
     ["Mark each one", "OK, or Issue with how bad and a short note, such as front left headlight out. A photo is optional."],
-    ["Add anything else", "Use Add another for everything else the car has. The more you check, the better the report."],
+    ["Add anything else", "Tap a common item, or use Add another, for anything else the car has."],
   ],
-  /* Common on most cars from recent years; backup cameras are required on US cars built since May 2018. */
-  also: [
+};
+
+/* Common on most cars from recent years; backup cameras are required on US cars built since May 2018.
+   Shown under Add another as one-tap starters. */
+const COMMON_FUNCTIONS = [
     "Backup camera",
     "Touchscreen and audio",
     "Bluetooth, CarPlay or Android Auto",
@@ -256,8 +259,7 @@ const FUNCTIONS_HOW = {
     "Sunroof",
     "Remote start",
     "USB and charging ports",
-  ],
-};
+];
 
 const FUNCTION_INFO = {
   answers: [
@@ -449,9 +451,9 @@ export default function CaptureApp() {
     else setScreen(target.kind === "fn" ? "functions" : "systems");
   };
 
-  const addFunction = () => {
+  const addFunction = (name = "") => {
     const id = `fn-${Date.now().toString(36)}`;
-    update((prev) => ({ ...prev, functions: [...prev.functions, { id, name: "" }] }));
+    update((prev) => ({ ...prev, functions: [...prev.functions, { id, name }] }));
     setTarget({ kind: "fn", id });
     setScreen("record");
   };
@@ -584,7 +586,7 @@ export default function CaptureApp() {
               library={library}
               onChange={(patch) => patchRecord(target, patch)}
               onBack={() => {
-                if (target.kind === "fn" && !(record.name || "").trim() && !record.status) {
+                if (target.kind === "fn" && !record.starter && !record.status) {
                   update((prev) => ({ ...prev, functions: prev.functions.filter((fn) => fn.id !== target.id) }));
                 }
                 setScreen(target.kind === "fn" ? "functions" : target.id === "road" ? "sections" : "systems");
@@ -946,16 +948,6 @@ function HowSheet({ section, onClose }) {
             </li>
           ))}
         </ol>
-        {section.also ? (
-          <>
-            <div className="ov-label out">Also common, check if the car has it</div>
-            <div className="also-list">
-              {section.also.map((item) => (
-                <span key={item}>{item}</span>
-              ))}
-            </div>
-          </>
-        ) : null}
         {section.target ? <p className="ov-note">Recommended: about {section.target} photos.</p> : null}
         <button className="btn how-done" type="button" onClick={onClose}>
           Got it
@@ -1250,9 +1242,25 @@ function Functions({ functions, onBack, onOpen, onAdd, onOverview }) {
             </button>
           ))}
         </div>
-        <button className="add-row" type="button" onClick={onAdd}>
+        <button className="add-row" type="button" onClick={() => onAdd("")}>
           + Add another
         </button>
+        {(() => {
+          const have = new Set(functions.map((fn) => (fn.name || "").toLowerCase()));
+          const left = COMMON_FUNCTIONS.filter((item) => !have.has(item.toLowerCase()));
+          return left.length ? (
+            <>
+              <div className="lbl common-lbl">Common items</div>
+              <div className="chips common-chips">
+                {left.map((item) => (
+                  <button key={item} type="button" className="chip" onClick={() => onAdd(item)}>
+                    + {item}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null;
+        })()}
       </div>
       <div className="foot">
         <button className="btn" type="button" onClick={onBack}>
