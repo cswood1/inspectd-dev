@@ -233,6 +233,17 @@ const STEP_INFO = {
   },
 };
 
+/* How this works for the functions check, shown as its own sheet. */
+const FUNCTIONS_HOW = {
+  n: 2,
+  name: "Functions check",
+  guide: [
+    ["Check the basics", "Every item on the list. Nearly every car has them."],
+    ["Mark each one", "OK, or Issue with how bad and a short note, such as front left headlight out. A photo is optional."],
+    ["Add anything else", "Use Add another for everything else you test, such as the rear camera, heated seats or sunroof."],
+  ],
+};
+
 const FUNCTION_INFO = {
   answers: [
     ["ok", "OK", "Works as it should"],
@@ -486,7 +497,9 @@ export default function CaptureApp() {
             />
           )}
 
-          {how && section && <HowSheet section={section} onClose={() => setHow(false)} />}
+          {how && (typeof how === "object" || section) && (
+            <HowSheet section={typeof how === "object" ? how : section} onClose={() => setHow(false)} />
+          )}
 
           {screen === "standard" && (
             <StandardCapture
@@ -539,6 +552,7 @@ export default function CaptureApp() {
           {screen === "functions" && (
             <Functions
               functions={insp.functions}
+              onOverview={() => setHow(FUNCTIONS_HOW)}
               onBack={() => setScreen("systems")}
               onOpen={(id) => {
                 setTarget({ kind: "fn", id });
@@ -1192,13 +1206,13 @@ function Systems({ insp, onBack, onOverview, onOpenStep, onFunctions, onDone }) 
   );
 }
 
-function Functions({ functions, onBack, onOpen, onAdd }) {
+function Functions({ functions, onBack, onOpen, onAdd, onOverview }) {
   return (
     <section className="scr" data-screen="functions">
       <StatusBar />
       <Bar small="Cold start and systems check" title="Functions check" onBack={onBack} />
       <div className="scroll">
-        <p className="reminder static">Check these on every car. Add anything else you test.</p>
+        <SectionHint onOverview={onOverview} />
         <div className="card grp">
           {functions.map((fn) => (
             <button key={fn.id} className={"ck" + (fn.status ? " done" : "")} type="button" onClick={() => onOpen(fn.id)}>
