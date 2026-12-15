@@ -27,6 +27,26 @@ async function openEnvironmentCamera() {
   throw lastError || new Error("camera");
 }
 
+/* On a desktop with no camera, the shutter drops in a real inspection photo so the flow can be walked through.
+   On a phone the camera is used, and if it is blocked the shutter opens the photo picker as before. */
+const SAMPLE_REPORT = "/portal/reports/20261028-120952-5a7c31";
+let samples = null;
+let sampleIndex = 0;
+const isDesktop = () => typeof window !== "undefined" && window.matchMedia && !window.matchMedia("(pointer: coarse)").matches;
+
+async function nextSample() {
+  if (!samples) {
+    const res = await fetch(`${SAMPLE_REPORT}/report.json`);
+    const report = await res.json();
+    samples = (report.images || []).map((image) => `${SAMPLE_REPORT}/images/${image.filename}`);
+  }
+  if (!samples.length) return null;
+  const url = samples[sampleIndex % samples.length];
+  sampleIndex += 1;
+  const res = await fetch(url);
+  return res.ok ? res.blob() : null;
+}
+
 function grabFrame(video) {
   if (!video || !video.videoWidth || !video.videoHeight) return Promise.resolve(null);
   const canvas = document.createElement("canvas");
@@ -143,6 +163,14 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
     }
   };
 
+  const takeSample = async () => {
+    const blob = await nextSample().catch(() => null);
+    if (!blob) return;
+    setFlash(true);
+    window.setTimeout(() => setFlash(false), 350);
+    showPreview(blob);
+  };
+
   const onFile = (event) => {
     const file = event.target.files && event.target.files[0];
     event.target.value = "";
@@ -168,7 +196,7 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
         {overlay}
         <div className="hint">
           <IconTarget />
-          <span>{phase === "fallback" ? "Camera unavailable. Choose a photo." : hint}</span>
+          <span>{phase === "fallback" ? (isDesktop() ? "No camera on this computer. The shutter adds a sample photo." : "Camera unavailable. Choose a photo.") : hint}</span>
         </div>
         {caption ? (
           <div className="capchip">
@@ -200,6 +228,14 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
                 <IconCheck />
               </button>
               <span className="side-spacer" aria-hidden="true" />
+            </>
+          ) : phase === "fallback" && isDesktop() ? (
+            <>
+              {left}
+              <button className="shutter" type="button" aria-label="Add a sample photo" onClick={takeSample}>
+                <i />
+              </button>
+              {right}
             </>
           ) : phase === "fallback" ? (
             <>
