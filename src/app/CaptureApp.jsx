@@ -16,7 +16,7 @@ import {
   nextSection,
   photoUrl,
   sectionGate,
-  silhouette,
+  overlayFor,
 } from "./model.js";
 import { shotImage, useCaptureLibrary } from "./captureStore.js";
 import { stampNow, useInspection } from "./inspectionStore.js";
@@ -115,11 +115,12 @@ function Overlay({ shot }) {
     );
   }
   if (shot.kind === "car") {
-    const d = silhouette(shot.angle);
+    const { body, detail } = overlayFor(shot.angle, JOB.body);
     return (
-      <svg className="ov" viewBox="0 0 390 520" preserveAspectRatio="none">
-        <path className="halo" d={d} />
-        <path className="ln" d={d} />
+      <svg className="ov" viewBox="0 0 390 520" preserveAspectRatio="xMidYMid meet">
+        <path className="halo" d={body} />
+        <path className="dt" d={detail} />
+        <path className="ln" d={body} />
       </svg>
     );
   }
@@ -147,7 +148,7 @@ function Overlay({ shot }) {
 
 function MiniShot({ shot, src }) {
   if (src) return <img className="mini" src={src} alt="" />;
-  const d = shot.kind === "car" ? silhouette(shot.angle) : "";
+  const d = shot.kind === "car" ? overlayFor(shot.angle, JOB.body).body : "";
   return (
     <svg className="mini" viewBox="0 0 390 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <rect width="390" height="520" fill="#3a4452" />
@@ -1033,7 +1034,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
         </button>
         <div className="t">
           <small>{groupName}</small>
-          <b>{shot.kind === "car" ? `Position ${shot.index + 1} of 12` : shot.label}</b>
+          <b>{shot.kind === "car" ? shot.place : shot.label}</b>
         </div>
         <span className="cnt">
           {index + 1} of {group.length}

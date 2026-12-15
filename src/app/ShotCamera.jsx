@@ -196,7 +196,7 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
         {overlay}
         <div className="hint">
           <IconTarget />
-          <span>{phase === "fallback" ? (isDesktop() ? "No camera on this computer. The shutter adds a sample photo." : "Camera unavailable. Choose a photo.") : hint}</span>
+          <span>{phase === "fallback" && !isDesktop() ? "Camera unavailable. Choose a photo." : hint}</span>
         </div>
         {caption ? (
           <div className="capchip">

@@ -1,10 +1,14 @@
-import closed12 from "./data/outlines12.json";
-import legacy8 from "./data/outlines.json";
+import overlays from "./data/overlays.json";
 
-/* 12 doors-closed angles. Real photos can replace entries in PHOTOS later. */
-export function silhouette(angle) {
-  const key = String(angle);
-  return closed12[key] || legacy8[key] || "";
+/* Walk-around overlays rendered from a 3D model per body type (tools/overlays/build_overlays.py).
+   body is the outline the inspector matches; detail is glass, lights and wheels. */
+export function overlayFor(angle, bodyType = "suv") {
+  const set = overlays[bodyType] || overlays.suv;
+  return set[String(angle)] || { body: "", detail: "" };
+}
+
+export function silhouette(angle, bodyType) {
+  return overlayFor(angle, bodyType).body;
 }
 
 export const PHOTOS = {
@@ -21,6 +25,7 @@ export const ANGLES = [30, 0, -30, -60, -90, -120, -150, 180, 150, 120, 90, 60];
    then a random three-character code. */
 export const JOB = {
   id: "INS-2612-C7K2",
+  body: "suv", // suv, sedan or truck: picks the walk-around overlays
   type: "Pre-purchase inspection",
   client: "Clairvo",
   name: "2018 Subaru Crosstrek",
@@ -73,13 +78,30 @@ export const ID_SHOTS = [
   },
 ];
 
+/* Positive angles are on the driver side (the car's left), 0 is straight on at the front. */
+const PLACES = {
+  30: "Front, driver corner",
+  0: "Front",
+  "-30": "Front, passenger corner",
+  "-60": "Passenger side, front",
+  "-90": "Passenger side",
+  "-120": "Passenger side, rear",
+  "-150": "Rear, passenger corner",
+  180: "Rear",
+  150: "Rear, driver corner",
+  120: "Driver side, rear",
+  90: "Driver side",
+  60: "Driver side, front",
+};
+
 export const CLOSED_SHOTS = ANGLES.map((angle, index) => ({
   id: `c-${index}`,
   kind: "car",
   index,
   angle: String(angle),
+  place: PLACES[angle],
   label: `Position ${index + 1}`,
-  caption: `Exterior 360 · position ${index + 1} of 12`,
+  caption: `Exterior 360 · ${PLACES[angle]}`,
   hint: "Whole car in frame. Match the outline.",
 }));
 
