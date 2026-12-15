@@ -8,6 +8,9 @@ async function openEnvironmentCamera() {
     throw error;
   }
   const attempts = [
+    // Ask for full resolution. Without a size most phones hand back 640x480, too low for a report or for CV.
+    { video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false },
+    { video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
     { video: { facingMode: { ideal: "environment" } }, audio: false },
     { video: true, audio: false },
   ];
@@ -33,7 +36,7 @@ function grabFrame(video) {
   if (!ctx) return Promise.resolve(null);
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve) => {
-    canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.86);
+    canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.9);
   });
 }
 
