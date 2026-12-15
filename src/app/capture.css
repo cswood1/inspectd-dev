@@ -1424,3 +1424,48 @@
 .answer-detail { margin-top: 14px; }
 .answer-detail .lbl { margin-top: 0; }
 .answer-detail .sev-chips { margin-bottom: 12px; }
+
+/* ---- note composer: mic when empty, checkmark once there is text ---- */
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 24px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+}
+.composer:focus-within { border-color: var(--navy); }
+.composer.rec { border-color: var(--danger); }
+.cap-phone .composer .nf-text {
+  flex: 1;
+  min-height: 0;
+  padding: 9px 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  font: 400 16px/1.4 Inter, system-ui, sans-serif;
+  resize: none;
+  overflow-y: auto;
+}
+.cap-phone .cmp-btn {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--navy);
+  touch-action: none;
+}
+.cmp-btn svg { width: 20px; height: 20px; }
+.cap-phone .cmp-btn.send { background: var(--ok); }
+.cap-phone .cmp-btn.mic.on { background: var(--danger); box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.18); }
+.nf-help { margin: 6px 4px 0; font-size: 12px; color: var(--muted); }
+.how-sheet { max-height: 88%; overflow-y: auto; }
+.how-head small { font-size: 12px; color: var(--muted); }
+.how-head h3 { margin: 2px 0 14px; }
+.how-sheet .ov-item:first-of-type { border-top: 0; }
+.cap-phone .how-done { margin-top: 16px; width: 100%; }

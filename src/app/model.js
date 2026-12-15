@@ -234,9 +234,9 @@ export const SECTIONS = [
 /* The three-step strip on each overview card. */
 export const HOW = {
   guided: [["Match the outline", "Line the shot up on screen"], ["Tap the shutter", "Retake if it missed"], ["Captioned for you", "Skip a shot with a reason"]],
-  steps: [["Do the check", "In the order shown"], ["Hold the mic and talk", "Your words become the notes"], ["Mark it", "OK, Issue or Couldn't conduct"]],
-  loop: [["Shoot", "In your own order"], ["Mark it", "OK or Issue"], ["Say what it is", "Part, problem and how bad"]],
-  note: [["Hold the mic", "Or type"], ["Talk it through", "As you would to the buyer"], ["Read it back", "Fix anything before saving"]],
+  steps: [["Do the check", "In the order shown"], ["Answer", "OK, Issue or Couldn't conduct"], ["Talk or type", "Your words become the notes"]],
+  loop: [["Shoot", "In your own order"], ["Mark it", "OK or Issue"], ["Say or type what it is", "Part, problem and how bad"]],
+  note: [["Talk or type", "Hold the mic to talk"], ["Tell it like you would the buyer", "Plain words are fine"], ["Read it back", "Fix anything before saving"]],
   review: [["Check the gaps", "Give each one a reason"], ["Confirm", "You were there in person"], ["Submit", "Inspectd takes it from here"]],
 };
 
