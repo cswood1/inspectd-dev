@@ -85,13 +85,13 @@ const PLACES = {
   0: "Front",
   "-30": "Front, passenger corner",
   "-60": "Passenger side, front",
-  "-90": "Passenger side",
+  "-90": "Passenger side, full",
   "-120": "Passenger side, rear",
   "-150": "Rear, passenger corner",
   180: "Rear",
   150: "Rear, driver corner",
   120: "Driver side, rear",
-  90: "Driver side",
+  90: "Driver side, full",
   60: "Driver side, front",
 };
 

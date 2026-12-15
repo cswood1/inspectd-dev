@@ -967,7 +967,7 @@ function StandardCapture({ insp, update, photoUrls, handledCount, done, onContin
         </div>
         <div className="card grp">
           <div className="gh">
-            <b>Exterior 360 · doors closed</b>
+            <b>Exterior 360</b>
           </div>
           <div className="ang-grid">
             {CLOSED_SHOTS.map((item) => {
