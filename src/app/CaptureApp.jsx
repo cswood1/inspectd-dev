@@ -240,7 +240,22 @@ const FUNCTIONS_HOW = {
   guide: [
     ["Check the basics", "Every item on the list. Nearly every car has them."],
     ["Mark each one", "OK, or Issue with how bad and a short note, such as front left headlight out. A photo is optional."],
-    ["Add anything else", "Use Add another for everything else you test, such as the rear camera, heated seats or sunroof."],
+    ["Add anything else", "Use Add another for everything else the car has. The more you check, the better the report."],
+  ],
+  /* Common on most cars from recent years; backup cameras are required on US cars built since May 2018. */
+  also: [
+    "Backup camera",
+    "Touchscreen and audio",
+    "Bluetooth, CarPlay or Android Auto",
+    "Power locks and key fob",
+    "Power mirrors",
+    "Power and heated seats",
+    "Cruise control",
+    "Parking sensors",
+    "Blind-spot warning",
+    "Sunroof",
+    "Remote start",
+    "USB and charging ports",
   ],
 };
 
@@ -931,6 +946,16 @@ function HowSheet({ section, onClose }) {
             </li>
           ))}
         </ol>
+        {section.also ? (
+          <>
+            <div className="ov-label out">Also common, check if the car has it</div>
+            <div className="also-list">
+              {section.also.map((item) => (
+                <span key={item}>{item}</span>
+              ))}
+            </div>
+          </>
+        ) : null}
         {section.target ? <p className="ov-note">Recommended: about {section.target} photos.</p> : null}
         <button className="btn how-done" type="button" onClick={onClose}>
           Got it
