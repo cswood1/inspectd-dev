@@ -1,31 +1,27 @@
 import closed12 from "./data/outlines12.json";
 import legacy8 from "./data/outlines.json";
-import { mockPath } from "./data/captureManifest.js";
+import { slotLabel } from "./data/captureManifest.js";
 
-/* 12 doors-closed angles. The outlines stay until a file in capture-mocks replaces that slot. */
+/* 12 doors-closed angles. Outline art stays in outlines12.json. */
 export function silhouette(angle) {
   const key = String(angle);
   return closed12[key] || legacy8[key] || "";
 }
 
-export function photoUrl(id) {
-  return mockPath(id);
-}
-
 export const ANGLES = [30, 0, -30, -60, -90, -120, -150, 180, 150, 120, 90, 60];
 
 export const JOB = {
-  id: "SAMPLE-0001",
-  type: "Pre-purchase inspection (PPI)",
-  name: "2018 Subaru Crosstrek",
-  trim: "2.0i Premium · 2.0L · CVT · AWD",
-  color: "Dark Gray Metallic · Gray interior",
-  miles: "48,113 mi",
-  vin: "JF2GTACC0J8335233",
-  when: "Today, 2:00 to 4:00 PM",
-  where: "Lockport, IL",
-  contact: "Sample contact",
-  phone: "555-0100",
+  id: "INS-2701-C1A1",
+  type: "Pre-purchase inspection",
+  name: "2020 Lexus RX 350",
+  trim: "Premium · 3.5L V6 · 8-speed · AWD",
+  color: "Silver",
+  miles: "36,420 mi",
+  vin: "2T2HZMDA5LC100001",
+  when: "Today, 10:00 AM to 12:00 PM",
+  where: "418 West Oak Street, Naperville, IL",
+  contact: "Jordan Hale",
+  phone: "555-0148",
 };
 
 export const ID_SHOTS = [
@@ -55,15 +51,19 @@ export const ID_SHOTS = [
   },
 ];
 
-export const CLOSED_SHOTS = ANGLES.map((angle, index) => ({
-  id: `c-${index}`,
-  kind: "car",
-  index,
-  angle: String(angle),
-  label: `Position ${index + 1}`,
-  caption: `Doors closed · position ${index + 1} of 12`,
-  hint: "Whole car in frame. Match the outline.",
-}));
+export const CLOSED_SHOTS = ANGLES.map((angle, index) => {
+  const id = `c-${index}`;
+  const label = slotLabel(id);
+  return {
+    id,
+    kind: "car",
+    index,
+    angle: String(angle),
+    label,
+    caption: label,
+    hint: "Whole car in frame. Match the outline.",
+  };
+});
 
 export const WHEEL_SHOTS = [
   ["fl", "Front left"],
@@ -74,46 +74,15 @@ export const WHEEL_SHOTS = [
   id: `w-${key}`,
   kind: "wheel",
   index,
-  label,
-  caption: `${label} wheel and tire`,
+  label: slotLabel(`w-${key}`) || label,
+  caption: `${slotLabel(`w-${key}`) || label} wheel and tire`,
   hint: "Full wheel and tire in the ring.",
 }));
 
 export const SECTION1_TOTAL = ID_SHOTS.length + CLOSED_SHOTS.length + WHEEL_SHOTS.length;
 
-export const SECTIONS = [
-  { id: "id360", n: 1, name: "Vehicle ID and 360 capture", weight: SECTION1_TOTAL },
-  { id: "cold", n: 2, name: "Cold start and functions", weight: 18 },
-  { id: "ext", n: 3, name: "Exterior", weight: 12 },
-  { id: "tires", n: 4, name: "Tires, wheels and brakes", weight: 12 },
-  { id: "hood", n: 5, name: "Under hood", weight: 8 },
-  { id: "int", n: 6, name: "Interior condition", weight: 8 },
-  { id: "under", n: 7, name: "Underbody", weight: 8 },
-  { id: "drive", n: 8, name: "Road test and after-drive", weight: 6, suggestLast: true },
-  { id: "review", n: 9, name: "Review and submit", weight: 1 },
-];
-
-export const INSPECTION_WEIGHT = SECTIONS.reduce((sum, section) => sum + section.weight, 0);
-
 export function groupOf(shot) {
   if (shot.kind === "id") return ID_SHOTS;
   if (shot.kind === "wheel") return WHEEL_SHOTS;
   return CLOSED_SHOTS;
-}
-
-/* Until Section 1 is done, 2–9 stay locked. Section 2 opens next. After that, 3–9 are open and 8 is suggested last. */
-export function sectionGate(section, { section1Done, section2Done }) {
-  if (section.id === "id360") return "open";
-  if (!section1Done) return "wait-1";
-  if (section.id === "cold") return "open";
-  if (!section2Done) return "wait-2";
-  return "open";
-}
-
-export function issueLine(shot) {
-  if (shot.kind === "wheel") return "Curb rash on the outer lip of the wheel. The tire still holds air.";
-  if (shot.id === "id-vin") return "The plate is readable.";
-  if (shot.id === "id-jamb") return "Door sticker is faded along one edge. The codes are still readable.";
-  if (shot.id === "id-odo") return "Odometer is clear with the key on. Digits are steady.";
-  return "Scuff along the lower cladding at this angle, about two inches. Paint is still intact.";
 }

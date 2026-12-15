@@ -1,33 +1,17 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { IconTarget } from "./icons.jsx";
-import { loadMockBlob, mockPath } from "./data/captureManifest.js";
 
-/* Demo shutter. A tap stores the slot's example image. No camera permission. */
-export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAccept, left, right, banner }) {
-  const [readySrc, setReadySrc] = useState("");
+/* Demo shutter. A tap marks the slot. No camera and no photo file. */
+export function ShotCamera({ shotKey, hint, caption, overlay, onAccept, plain = false }) {
   const [flash, setFlash] = useState(false);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let gone = false;
-    setReadySrc("");
-    setFlash(false);
-    setBusy(false);
-    const url = mockPath(shotKey);
-    const img = new Image();
-    img.onload = () => { if (!gone) setReadySrc(url); };
-    img.onerror = () => { if (!gone) setReadySrc(""); };
-    img.src = url;
-    return () => { gone = true; };
-  }, [shotKey]);
 
   const take = async () => {
     if (busy) return;
     setBusy(true);
     setFlash(true);
     try {
-      const blob = await loadMockBlob(shotKey);
-      await onAccept(blob);
+      await onAccept();
     } finally {
       window.setTimeout(() => setFlash(false), 280);
       setBusy(false);
@@ -36,9 +20,7 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
 
   return (
     <>
-      <div className="vf" data-phase="mock">
-        {placeholder}
-        {readySrc ? <img className="shot-preview" src={readySrc} alt="" /> : null}
+      <div className={"vf" + (plain ? " plain" : "")} data-phase="mock" data-shot={shotKey}>
         {overlay}
         <div className="hint">
           <IconTarget />
@@ -52,14 +34,11 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
         </div>
         <div className={"flash" + (flash ? " go" : "")} />
       </div>
-      {banner}
       <div className="ctl">
-        <div className="live">
-          {left}
+        <div className="live solo">
           <button className="shutter" type="button" aria-label="Take photo" onClick={take} disabled={busy}>
             <i />
           </button>
-          {right}
         </div>
       </div>
     </>
