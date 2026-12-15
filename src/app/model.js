@@ -123,11 +123,9 @@ export const SECTIONS = [
   {
     id: "standard",
     n: 1,
-    name: "Vehicle ID and standard capture",
-    purpose: "Confirm the vehicle and take the standard photo set every inspection includes.",
-    cover: ["VIN plate, door sticker, odometer", "12 photos around the car, doors closed", "All four wheels and tires"],
-    how: "guided",
-    note: "No issues here. Damage is logged in the sections that follow.",
+    name: "Vehicle ID",
+    /* No overview card: the screen shows what to shoot and the outlines show how. */
+    noOverview: true,
   },
   {
     id: "systems",

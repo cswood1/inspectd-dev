@@ -279,7 +279,7 @@ export default function CaptureApp() {
 
   const openSection = (section) => {
     const gate = gateOf(section);
-    if (gate === "wait-1") return showToast("Finish the standard capture first");
+    if (gate === "wait-1") return showToast("Finish Vehicle ID first");
     if (gate === "wait-2") return showToast("Cold start and systems check is next");
     enterSection(section.id);
   };
@@ -287,7 +287,12 @@ export default function CaptureApp() {
   /* Opens a section without the gate check, for the continue buttons, which only appear once the gate is met. */
   const enterSection = (id) => {
     setSectionId(id);
-    if (!insp.seen[id] && id !== "review") setScreen("overview");
+    const sec = SECTIONS.find((item) => item.id === id);
+    if (!insp.seen[id] && id !== "review" && !sec?.noOverview) setScreen("overview");
+    else if (id === "standard") {
+      stampNow(); // asks for location once, ahead of the first photo
+      goTo(id);
+    }
     else goTo(id);
   };
   const continueFrom = (id) => {
@@ -320,7 +325,7 @@ export default function CaptureApp() {
       setShot(null);
       setScreen("standard");
       const remaining = SECTION1_SHOTS.filter((item) => !nowHandled(item.id)).length;
-      if (!remaining) showToast("Standard capture complete");
+      if (!remaining) showToast("Vehicle ID complete");
     }
   };
 
@@ -419,7 +424,7 @@ export default function CaptureApp() {
       <div className="cap-fit" style={narrow ? undefined : { width: 390 * scale, height: 844 * scale }}>
         <div className="cap-phone" style={narrow ? undefined : { transform: `scale(${scale})` }}>
           {screen === "details" && (
-            <Details started={started} onStart={() => setScreen("sections")} onReset={startOver} />
+            <Details started={started} onStart={() => (section1Done ? setScreen("sections") : enterSection("standard"))} onReset={startOver} />
           )}
 
           {screen === "sections" && (
@@ -924,16 +929,13 @@ function StandardCapture({ insp, update, photoUrls, handledCount, done, onContin
   return (
     <section className="scr" data-screen="standard">
       <StatusBar />
-      <Bar small="Section 1" title="Vehicle ID and standard capture" onBack={onBack} />
+      <Bar small="Section 1" title="Vehicle ID" onBack={onBack} />
       <div className="prog-wrap">
         <div className="prog" aria-hidden="true">
           <i style={{ width: `${(handledCount / total) * 100}%` }} />
         </div>
       </div>
       <div className="scroll">
-        <SectionHint onOverview={onOverview}>
-          {handledCount} of {total} shots
-        </SectionHint>
         <div className="card grp">
           <div className="gh">
             <b>Conditions</b>
@@ -945,7 +947,7 @@ function StandardCapture({ insp, update, photoUrls, handledCount, done, onContin
         </div>
         <div className="card grp">
           <div className="gh">
-            <b>Vehicle ID</b>
+            <b>Identity</b>
           </div>
           <div className="named-grid w3">
             {ID_SHOTS.map((item) => {
@@ -1021,7 +1023,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
   const index = group.findIndex((item) => item.id === shot.id);
   const last = [...group.slice(0, index)].reverse().find((item) => photoUrls[item.id]);
   const demo = photoUrl(shot.id);
-  const groupName = shot.kind === "car" ? "Exterior 360" : shot.kind === "wheel" ? "Wheels and tires" : "Vehicle ID";
+  const groupName = shot.kind === "car" ? "Exterior 360" : shot.kind === "wheel" ? "Wheels and tires" : "Identity";
   return (
     <section className="scr dark cam" data-screen="camera" data-shot={shot.id}>
       <StatusBar dark />
