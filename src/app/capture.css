@@ -1495,3 +1495,5 @@
 }
 .pv-btn svg { width: 18px; height: 18px; }
 .cap-phone .pv-btn.danger { background: var(--danger); }
+.also-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.also-list span { padding: 6px 11px; border-radius: 14px; background: var(--soft); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: #334155; }
