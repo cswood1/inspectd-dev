@@ -6,6 +6,8 @@ import {
   JOB,
   LIGHTING,
   SECTION1_SHOTS,
+  KEY_SHOTS,
+  KEY_COUNTS,
   SECTIONS,
   SEVERITY,
   SKIP_REASONS,
@@ -247,18 +249,14 @@ const FUNCTIONS_HOW = {
 /* Common on most cars from recent years; backup cameras are required on US cars built since May 2018.
    Shown under Add another as one-tap starters. */
 const COMMON_FUNCTIONS = [
-    "Backup camera",
-    "Touchscreen and audio",
-    "Bluetooth, CarPlay or Android Auto",
-    "Power locks and key fob",
-    "Power mirrors",
-    "Power and heated seats",
-    "Cruise control",
-    "Parking sensors",
-    "Blind-spot warning",
-    "Sunroof",
-    "Remote start",
-    "USB and charging ports",
+  "Backup camera",
+  "Touchscreen and audio",
+  "Power locks and key fob",
+  "Heated seats",
+  "Power seats",
+  "Power mirrors",
+  "Sunroof",
+  "Remote start",
 ];
 
 const FUNCTION_INFO = {
@@ -293,6 +291,11 @@ export function findGaps(insp, photoUrls) {
     if (!photoUrls[item.id] && insp.skipped[item.id]) gaps.push({ key: `skip-${item.id}`, kind: "skip", label: `${item.caption} skipped`, reason: insp.skipped[item.id], section: "standard" });
     else if (!photoUrls[item.id]) gaps.push({ key: `miss-${item.id}`, kind: "need", label: `${item.caption} not taken`, section: "standard" });
   });
+  WHEEL_SHOTS.forEach((item) => {
+    if (!photoUrls[item.id] && insp.skipped[item.id]) gaps.push({ key: `skip-${item.id}`, kind: "skip", label: `${item.caption} skipped`, reason: insp.skipped[item.id], section: "tires" });
+    else if (!photoUrls[item.id]) gaps.push({ key: `miss-${item.id}`, kind: "need", label: `${item.caption} not taken`, section: "tires" });
+  });
+  if (!insp.keyCount) gaps.push({ key: "key-count", kind: "need", label: "Number of keys not recorded", section: "standard" });
   ["cold", "obd", "road"].forEach((id) => {
     if (!insp.steps[id]?.status) gaps.push({ key: `step-${id}`, kind: "need", label: `${STEP_INFO[id].title} has no answer`, section: STEP_SECTION[id] });
   });
@@ -331,6 +334,7 @@ export default function CaptureApp() {
   const [screen, setScreen] = useState("details");
   const [sectionId, setSectionId] = useState(null);
   const [shot, setShot] = useState(null);
+  const [camReturn, setCamReturn] = useState("standard"); // where the guided camera goes back to
   const [target, setTarget] = useState(null); // { kind: "step" | "fn", id }
   const [sheet, setSheet] = useState(null);
   const [how, setHow] = useState(false); // the How this works sheet over the current section
@@ -349,7 +353,7 @@ export default function CaptureApp() {
   const captured = (id) => !!library.photoUrls[id];
   const handled = (id) => captured(id) || !!insp.skipped[id];
   const s1Handled = SECTION1_SHOTS.filter((item) => handled(item.id)).length;
-  const section1Done = library.ready && s1Handled === SECTION1_SHOTS.length;
+  const section1Done = library.ready && s1Handled === SECTION1_SHOTS.length && !!insp.keyCount;
   const started = s1Handled > 0 || !!insp.conditions.weather;
   const gateOf = (section) => sectionGate(section, { section1Done, section2Done: insp.section2Done });
 
@@ -404,7 +408,8 @@ export default function CaptureApp() {
     if (next) setShot(next);
     else {
       setShot(null);
-      setScreen("standard");
+      setScreen(camReturn);
+      if (camReturn !== "standard") return;
       const remaining = SECTION1_SHOTS.filter((item) => !nowHandled(item.id)).length;
       if (!remaining) showToast("Vehicle ID complete");
     }
@@ -530,6 +535,7 @@ export default function CaptureApp() {
               onOverview={() => setHow(true)}
               onOpen={(item) => {
                 setShot(item);
+                setCamReturn("standard");
                 setScreen("camera");
               }}
             />
@@ -540,7 +546,7 @@ export default function CaptureApp() {
               shot={shot}
               handled={handled}
               photoUrls={library.photoUrls}
-              onBack={() => setScreen("standard")}
+              onBack={() => setScreen(camReturn)}
               onAccept={acceptShot}
               onSkip={() => setSheet({ kind: "skip" })}
             />
@@ -635,6 +641,13 @@ export default function CaptureApp() {
               onBack={() => setScreen("sections")}
               onOverview={() => setHow(true)}
               onCamera={() => setScreen("loopcam")}
+              standard={section.id === "tires" ? WHEEL_SHOTS : null}
+              skipped={insp.skipped}
+              onShot={(item) => {
+                setShot(item);
+                setCamReturn("loop");
+                setScreen("camera");
+              }}
               onContinue={() => continueFrom(section.id)}
               onEdit={(id) => {
                 setEditId(id);
@@ -1040,21 +1053,25 @@ function StandardCapture({ insp, update, photoUrls, handledCount, done, onContin
         </div>
         <div className="card grp">
           <div className="gh">
-            <b>Wheels and tires</b>
+            <b>Keys</b>
           </div>
-          <div className="named-grid w4">
-            {WHEEL_SHOTS.map((item) => {
+          <div className="keys-row">
+            {KEY_SHOTS.map((item) => {
               const c = cell(item);
               return (
-                <button key={item.id} type="button" data-shot={item.id} className={"named" + c.cls} onClick={() => onOpen(item)}>
+                <button key={item.id} type="button" data-shot={item.id} className={"named key-shot" + c.cls} onClick={() => onOpen(item)}>
                   {c.src ? <img className="thumb" src={c.src} alt="" /> : null}
                   <span className="nm-label">
-                    {item.label}
+                    Photo of all keys
                     {c.skipped ? <small>Skipped</small> : null}
                   </span>
                 </button>
               );
             })}
+            <div className="key-count">
+              <div className="lbl">How many keys?</div>
+              <Chips options={KEY_COUNTS} value={insp.keyCount} onPick={(value) => update((prev) => ({ ...prev, keyCount: prev.keyCount === value ? "" : value }))} />
+            </div>
           </div>
         </div>
       </div>
@@ -1075,7 +1092,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
   const index = group.findIndex((item) => item.id === shot.id);
   const last = [...group.slice(0, index)].reverse().find((item) => photoUrls[item.id]);
   const demo = photoUrl(shot.id);
-  const groupName = shot.kind === "car" ? "Exterior 360" : shot.kind === "wheel" ? "Wheels and tires" : "Identity";
+  const groupName = shot.kind === "car" ? "Exterior 360" : shot.kind === "wheel" ? "Wheels and tires" : shot.kind === "keys" ? "Keys" : "Identity";
   const lastThumb = (
     <div className="last" aria-hidden="true">
       {last ? <MiniShot shot={last} src={shotImage(last.id, photoUrls)} /> : null}
@@ -1418,7 +1435,7 @@ function ChoiceSheet({ title, sub, options, tone, onPick, onClose }) {
 
 /* ---------- sections 3 to 7: the photo loop ---------- */
 
-function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera, onEdit, onContinue }) {
+function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera, onEdit, onContinue, standard, skipped = {}, onShot }) {
   const issues = photos.filter((photo) => photo.status === "issue").length;
   return (
     <section className="scr" data-screen="loop">
@@ -1426,6 +1443,34 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
       <Bar small={`Section ${section.n}`} title={section.name} onBack={onBack} />
       <div className="scroll">
         <SectionHint onOverview={onOverview}>About {section.target} photos recommended</SectionHint>
+        {standard ? (
+          <div className="card grp">
+            <div className="gh">
+              <b>Wheels and tires</b>
+            </div>
+            <div className="named-grid w4">
+              {standard.map((item) => {
+                const src = shotImage(item.id, photoUrls);
+                const isSkipped = !src && skipped[item.id];
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-shot={item.id}
+                    className={"named" + (src ? " d has-photo" : "") + (isSkipped ? " sk" : "")}
+                    onClick={() => onShot(item)}
+                  >
+                    {src ? <img className="thumb" src={src} alt="" /> : null}
+                    <span className="nm-label">
+                      {item.label}
+                      {isSkipped ? <small>Skipped</small> : null}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
         {photos.length ? (
           <div className="card grp">
             <div className="gh">
