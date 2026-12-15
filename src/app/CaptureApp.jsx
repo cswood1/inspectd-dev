@@ -20,7 +20,7 @@ import { shotImage, useCaptureLibrary } from "./captureStore.js";
 import { stampNow, useInspection } from "./inspectionStore.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteField } from "./NoteField.jsx";
-import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, SignalIcon } from "./icons.jsx";
+import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconUpload, SignalIcon } from "./icons.jsx";
 
 /* ---------- frame and chrome ---------- */
 
@@ -206,7 +206,7 @@ const STEP_INFO = {
     ],
     notes: {
       ok: "Anything worth noting? Optional.",
-      issue: "Say or type each code, such as P0420.",
+      issue: "Say or type each code, such as P0420. A photo of the scanner helps.",
       couldnt: "Why could it not be done?",
     },
     photo: true,
@@ -1288,13 +1288,12 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
                 {photos.map((id) => (library.photoUrls[id] ? <img key={id} src={library.photoUrls[id]} alt="" /> : null))}
                 <button type="button" className="ph-add" onClick={onPhoto}>
                   <IconCam />
-                  <span>{photos.length ? "Add photo" : info.photoLabel}</span>
+                  <span>Take photo</span>
                 </button>
-                {info.upload ? (
-                  <button type="button" className="ph-add" onClick={() => fileRef.current?.click()}>
-                    <span>Upload screenshot</span>
-                  </button>
-                ) : null}
+                <button type="button" className="ph-add" onClick={() => fileRef.current?.click()}>
+                  <IconUpload />
+                  <span>Upload photo</span>
+                </button>
                 <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
               </div>
             ) : null}
