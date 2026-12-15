@@ -22,7 +22,7 @@ from pathlib import Path
 from shapely.geometry import MultiPoint, Polygon
 from shapely.ops import unary_union
 
-ANGLES = [30, 0, -30, -60, -90, -120, -150, 180, 150, 120, 90, 60]
+ANGLES = [0, -30, -60, -90, -120, -150, 180, 150, 120, 90, 60, 30]
 VIEW_W, VIEW_H = 390, 520
 FIT_W, FIT_H = 330, 185  # the largest box an overlay may fill; front and rear views are height-bound
 CENTER = (195, 285)

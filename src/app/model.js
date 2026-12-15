@@ -19,7 +19,8 @@ export function photoUrl(id) {
   return PHOTOS[id] || "";
 }
 
-export const ANGLES = [30, 0, -30, -60, -90, -120, -150, 180, 150, 120, 90, 60];
+/* Starts dead front, then steps 30 degrees at a time down the passenger side, across the rear and up the driver side. */
+export const ANGLES = [0, -30, -60, -90, -120, -150, 180, 150, 120, 90, 60, 30];
 
 /* Inspection IDs: INS, then year and month (2612 is December 2026), then C for consumer or E for enterprise,
    then a random three-character code. */
