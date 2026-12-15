@@ -62,7 +62,7 @@ The top bar (**INSPECTD DEV+STAGING**) switches between sections. Apart from
 real camera and microphone and keeps everything on the phone: inspection state in `localStorage`
 (`inspectd_capture_v1`), photos and voice notes in IndexedDB (`inspectd-capture`). Nothing is uploaded yet.
 
-- 1, Vehicle ID and standard capture: weather and lighting, 19 guided shots with overlays, skip with a reason,
+- 1, Vehicle ID: weather and lighting, 19 guided shots with overlays, skip with a reason,
   automatic captions, and a time and location stamp on every photo.
 - 2, Cold start and systems check: cold start, OBD scan (photo or screenshot), functions check.
 - 3 to 7: the photo loop. Shoot, mark OK or Issue, then say or type the caption (and severity for an issue).
