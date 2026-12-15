@@ -185,7 +185,7 @@ function MiniShot({ shot, src }) {
 const STEP_INFO = {
   cold: {
     title: "Cold start",
-    prompt: "Do the cold start and tell us what you noticed, if anything.",
+    prompt: "Conduct the cold start and tell us what you noticed, if anything.",
     answers: [
       ["ok", "OK", "Started and idled normally"],
       ["issue", "Issue", "Something was off"],
@@ -306,6 +306,7 @@ export default function CaptureApp() {
   const [shot, setShot] = useState(null);
   const [target, setTarget] = useState(null); // { kind: "step" | "fn", id }
   const [sheet, setSheet] = useState(null);
+  const [how, setHow] = useState(false); // the How this works sheet over the current section
   const [toast, setToast] = useState("");
   const toastTimer = useRef(0);
 
@@ -315,6 +316,8 @@ export default function CaptureApp() {
     toastTimer.current = window.setTimeout(() => setToast(""), 2200);
   };
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  useEffect(() => setHow(false), [screen]);
 
   const captured = (id) => !!library.photoUrls[id];
   const handled = (id) => captured(id) || !!insp.skipped[id];
@@ -365,11 +368,6 @@ export default function CaptureApp() {
     else setScreen(id);
   };
 
-  const startSection = () => {
-    update((prev) => ({ ...prev, seen: { ...prev.seen, [sectionId]: true } }));
-    if (sectionId === "standard") stampNow(); // asks for location once, ahead of the first photo
-    goTo(sectionId);
-  };
 
   /* Section 1 camera: advance through the group, skipping shots already handled. */
   const advance = (from, nowHandled) => {
@@ -489,9 +487,7 @@ export default function CaptureApp() {
             />
           )}
 
-          {screen === "overview" && section && (
-            <Overview section={section} onBack={() => goTo(section.id)} onStart={startSection} />
-          )}
+          {how && section && <HowSheet section={section} onClose={() => setHow(false)} />}
 
           {screen === "standard" && (
             <StandardCapture
@@ -502,7 +498,7 @@ export default function CaptureApp() {
               done={section1Done}
               onContinue={() => continueFrom("standard")}
               onBack={() => setScreen("sections")}
-              onOverview={() => setScreen("overview")}
+              onOverview={() => setHow(true)}
               onOpen={(item) => {
                 setShot(item);
                 setScreen("camera");
@@ -527,7 +523,7 @@ export default function CaptureApp() {
               onBack={() => setScreen("sections")}
               onOverview={() => {
                 setSectionId("systems");
-                setScreen("overview");
+                setHow(true);
               }}
               onOpenStep={(id) => {
                 setTarget({ kind: "step", id });
@@ -568,7 +564,7 @@ export default function CaptureApp() {
               onPhoto={() => setScreen("recordcam")}
               onOverview={target.id === "road" ? () => {
                 setSectionId("road");
-                setScreen("overview");
+                setHow(true);
               } : null}
               onUpload={acceptRecordPhoto}
               onSave={saveRecord}
@@ -607,7 +603,7 @@ export default function CaptureApp() {
               photos={insp.photos.filter((photo) => photo.section === section.id)}
               photoUrls={library.photoUrls}
               onBack={() => setScreen("sections")}
-              onOverview={() => setScreen("overview")}
+              onOverview={() => setHow(true)}
               onCamera={() => setScreen("loopcam")}
               onContinue={() => continueFrom(section.id)}
               onEdit={(id) => {
@@ -700,7 +696,7 @@ export default function CaptureApp() {
               onChange={(narrative) => update((prev) => ({ ...prev, narrative }))}
               onOverview={() => {
                 setSectionId("narrative");
-                setScreen("overview");
+                setHow(true);
               }}
               onBack={() => setScreen("sections")}
               onContinue={() => continueFrom("narrative")}
@@ -892,7 +888,7 @@ function continueLabel() {
 function SectionHint({ children, onOverview }) {
   return (
     <div className="hint-row">
-      <span>{children}</span>
+      <span>{children || null}</span>
       <button type="button" onClick={onOverview}>
         How this works
       </button>
@@ -900,47 +896,54 @@ function SectionHint({ children, onOverview }) {
   );
 }
 
-function Overview({ section, onBack, onStart }) {
+/* How this works: a sheet over the section, opened only when the inspector wants it. */
+function HowSheet({ section, onClose }) {
   const steps = HOW[section.how] || [];
   return (
-    <section className="scr" data-screen="overview">
-      <StatusBar />
-      <Bar small={`Section ${section.n} of ${SECTIONS.length}`} title={section.name} onBack={onBack} />
-      <div className="scroll">
-        <p className="ov-purpose">{section.purpose}</p>
-        <div className="card ov-card">
-          <div className="ov-label">
-            Cover
-            {section.target ? <span className="ov-target">About {section.target} photos</span> : null}
-          </div>
-          {section.cover.map((line) => (
-            <div className="ov-item" key={line}>
-              <span className="ov-tick">
-                <IconCheck />
-              </span>
-              {line}
-            </div>
-          ))}
-          {section.note ? <p className="ov-note">{section.note}</p> : null}
+    <>
+      <button className="sheet-bg" type="button" aria-label="Close" onClick={onClose} />
+      <div className="sheet how-sheet" role="dialog" aria-label={`How ${section.name} works`}>
+        <div className="grab" />
+        <div className="how-head">
+          <small>Section {section.n}</small>
+          <h3>{section.name}</h3>
         </div>
-        <div className="ov-label out">How it works</div>
-        <ol className="ov-how">
-          {steps.map(([title, sub], index) => (
-            <li key={title}>
-              <span className="ov-n">{index + 1}</span>
-              <b>{title}</b>
-              <small>{sub}</small>
-            </li>
-          ))}
-        </ol>
-      </div>
-      <div className="foot">
-        <button className="btn" type="button" onClick={onStart}>
+        {section.cover?.length ? (
+          <>
+            <div className="ov-label">
+              Cover
+              {section.target ? <span className="ov-target">About {section.target} photos</span> : null}
+            </div>
+            {section.cover.map((line) => (
+              <div className="ov-item" key={line}>
+                <span className="ov-tick">
+                  <IconCheck />
+                </span>
+                {line}
+              </div>
+            ))}
+          </>
+        ) : null}
+        {steps.length ? (
+          <>
+            <div className="ov-label out">How it works</div>
+            <ol className="ov-how">
+              {steps.map(([title, sub], index) => (
+                <li key={title}>
+                  <span className="ov-n">{index + 1}</span>
+                  <b>{title}</b>
+                  <small>{sub}</small>
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : null}
+        {section.note ? <p className="ov-note">{section.note}</p> : null}
+        <button className="btn how-done" type="button" onClick={onClose}>
           Got it
         </button>
       </div>
-      <HomeInd />
-    </section>
+    </>
   );
 }
 
@@ -1184,7 +1187,7 @@ function Systems({ insp, onBack, onOverview, onOpenStep, onFunctions, onDone }) 
       <StatusBar />
       <Bar small="Section 2" title="Cold start and systems check" onBack={onBack} />
       <div className="scroll">
-        <SectionHint onOverview={onOverview}>Cold start first, then the scan and functions</SectionHint>
+        <SectionHint onOverview={onOverview} />
         <div className="card grp">
           <Row id="cold" />
           <Row id="obd" />
@@ -1305,6 +1308,7 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
               targetId={target.id}
               targetLabel={title}
               library={library}
+              onSubmit={onSave}
             />
             {info.photo ? (
               <div className="ph-strip">
@@ -1440,7 +1444,7 @@ function SeverityChips({ value, onPick }) {
   );
 }
 
-function CaptionFields({ photo, library, onChange }) {
+function CaptionFields({ photo, library, onChange, onSubmit }) {
   const issue = photo.status === "issue";
   return (
     <>
@@ -1458,6 +1462,7 @@ function CaptionFields({ photo, library, onChange }) {
         targetId={photo.id}
         targetLabel={issue ? "Issue" : "Caption"}
         library={library}
+        onSubmit={onSubmit}
       />
       {issue ? (
         <>
@@ -1484,7 +1489,7 @@ function CaptionSheet({ photo, src, library, onChange, onSave, onDiscard }) {
             <p>{issue ? "Hold the mic and say the part, the problem and how bad." : "Hold the mic and name it. A word or two is enough."}</p>
           </div>
         </div>
-        <CaptionFields photo={photo} library={library} onChange={onChange} />
+        <CaptionFields photo={photo} library={library} onChange={onChange} onSubmit={() => (ready ? onSave() : null)} />
         <div className="cap-actions">
           <button className="side-btn light" type="button" onClick={onDiscard}>
             Discard
@@ -1513,7 +1518,7 @@ function PhotoEdit({ photo, src, library, onChange, onBack, onDelete }) {
             Issue
           </button>
         </div>
-        <CaptionFields photo={photo} library={library} onChange={onChange} />
+        <CaptionFields photo={photo} library={library} onChange={onChange} onSubmit={onBack} />
         <button className="clear-cap" type="button" onClick={onDelete}>
           Delete photo
         </button>
@@ -1536,7 +1541,7 @@ function Narrative({ value, library, onChange, onOverview, onBack, onContinue })
       <StatusBar />
       <Bar small="Section 9" title="Inspector overview" onBack={onBack} />
       <div className="scroll">
-        <SectionHint onOverview={onOverview}>Your summary and overall assessment</SectionHint>
+        <SectionHint onOverview={onOverview} />
         <NoteField
           value={value}
           onChange={onChange}
