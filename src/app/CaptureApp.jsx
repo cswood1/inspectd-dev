@@ -13,7 +13,6 @@ import {
   WHEEL_SHOTS,
   HOW,
   groupOf,
-  nextSection,
   photoUrl,
   sectionGate,
   overlayFor,
@@ -27,7 +26,9 @@ import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, SignalIcon } fr
 /* ---------- frame and chrome ---------- */
 
 function measureFrame() {
-  const narrow = window.innerWidth < 500;
+  // A phone held sideways is still a phone: no desktop frame around it.
+  const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  const narrow = window.innerWidth < 500 || (coarse && window.innerHeight < 500);
   if (narrow) return { narrow: true, scale: 1 };
   const scale = Math.min(1, (window.innerHeight - 36) / 844, (window.innerWidth - 36) / 390);
   return { narrow: false, scale };
@@ -133,12 +134,12 @@ const WHEEL_OVERLAY = (() => {
   return { tire: circle(118), detail: parts.join(" ") };
 })();
 
-function Overlay({ shot }) {
+function Overlay({ shot, landscape }) {
   if (!shot) return null; // free capture: the camera's corner brackets are the only guide
   if (shot.kind === "car") {
     const { body, detail } = overlayFor(shot.angle, JOB.body);
     return (
-      <svg className="ov" viewBox="0 0 390 520" preserveAspectRatio="xMidYMid meet">
+      <svg className="ov" viewBox={landscape ? "18 168 354 232" : "0 0 390 520"} preserveAspectRatio="xMidYMid meet">
         <path className="halo" d={body} />
         <path className="dt" d={detail} />
         <path className="ln" d={body} />
@@ -309,19 +310,15 @@ export default function CaptureApp() {
   /* Opens a section without the gate check, for the continue buttons, which only appear once the gate is met. */
   const enterSection = (id) => {
     setSectionId(id);
-    const sec = SECTIONS.find((item) => item.id === id);
-    if (!insp.seen[id] && id !== "review" && !sec?.noOverview) setScreen("overview");
-    else if (id === "standard") {
+    // Sections open straight in. The overview is only reached through "How this works".
+    if (id === "standard") {
       stampNow(); // asks for location once, ahead of the first photo
       goTo(id);
     }
     else goTo(id);
   };
-  const continueFrom = (id) => {
-    const next = nextSection(id);
-    if (next) enterSection(next.id);
-    else setScreen("sections");
-  };
+  // Finishing a section goes back to the section list, so the inspector sees where they are.
+  const continueFrom = () => setScreen("sections");
 
   const goTo = (id) => {
     if (id === "road") {
@@ -462,7 +459,7 @@ export default function CaptureApp() {
           )}
 
           {screen === "overview" && section && (
-            <Overview section={section} onBack={() => (insp.seen[section.id] ? goTo(section.id) : setScreen("sections"))} onStart={startSection} />
+            <Overview section={section} onBack={() => goTo(section.id)} onStart={startSection} />
           )}
 
           {screen === "standard" && (
@@ -538,6 +535,10 @@ export default function CaptureApp() {
                 setScreen(target.kind === "fn" ? "functions" : target.id === "road" ? "sections" : "systems");
               }}
               onPhoto={() => setScreen("recordcam")}
+              onOverview={target.id === "road" ? () => {
+                setSectionId("road");
+                setScreen("overview");
+              } : null}
               onUpload={acceptRecordPhoto}
               onOk={() => decide("ok")}
               onIssue={() => setSheet({ kind: "severity" })}
@@ -865,11 +866,8 @@ function SectionList({ insp, doneOf, section1Done, s1Handled, gateOf, onBack, on
   );
 }
 
-/* "Continue to Exterior", or "Continue to section 2" when the name would wrap the button. */
-function continueLabel(id) {
-  const next = nextSection(id);
-  if (!next) return "Back to the sections";
-  return next.name.length <= 22 ? `Continue to ${next.name}` : `Continue to section ${next.n}`;
+function continueLabel() {
+  return "Continue";
 }
 
 function SectionHint({ children, onOverview }) {
@@ -919,7 +917,7 @@ function Overview({ section, onBack, onStart }) {
       </div>
       <div className="foot">
         <button className="btn" type="button" onClick={onStart}>
-          {section.how === "review" ? "Open review" : "Start section"} <IconChevron />
+          Got it
         </button>
       </div>
       <HomeInd />
@@ -1046,6 +1044,57 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
   const last = [...group.slice(0, index)].reverse().find((item) => photoUrls[item.id]);
   const demo = photoUrl(shot.id);
   const groupName = shot.kind === "car" ? "Exterior 360" : shot.kind === "wheel" ? "Wheels and tires" : "Identity";
+  const lastThumb = (
+    <div className="last" aria-hidden="true">
+      {last ? <MiniShot shot={last} src={shotImage(last.id, photoUrls)} /> : null}
+      <em>Last</em>
+    </div>
+  );
+  const skipButton = (
+    <button className="log-btn skip-btn" type="button" onClick={onSkip}>
+      <span className="mic">
+        <IconChevron />
+      </span>
+      <em>Skip</em>
+    </button>
+  );
+  if (shot.kind === "car") {
+    // The walk-around is laid out for a phone held sideways: a car is wider than it is tall.
+    return (
+      <section className="scr dark cam ls-scr" data-screen="camera" data-shot={shot.id}>
+        <ShotCamera
+          landscape
+          shotKey={shot.id}
+          hint={shot.hint}
+          caption={shot.caption}
+          placeholder={demo ? <img className="scene" src={demo} alt="" /> : <Scene kind="car" />}
+          overlay={<Overlay shot={shot} landscape />}
+          onAccept={onAccept}
+          header={(
+            <>
+              <button className="back" type="button" aria-label="Back" onClick={onBack}>
+                <IconBack />
+              </button>
+              <div className="t">
+                <small>{groupName}</small>
+                <b>{shot.place}</b>
+              </div>
+              <div className="segs ls-segs" aria-hidden="true">
+                {group.map((item, dot) => (
+                  <i key={item.id} className={handled(item.id) ? "d" : dot === index ? "c" : ""} />
+                ))}
+              </div>
+              <span className="cnt">
+                {index + 1} of {group.length}
+              </span>
+            </>
+          )}
+          left={lastThumb}
+          right={skipButton}
+        />
+      </section>
+    );
+  }
   return (
     <section className="scr dark cam" data-screen="camera" data-shot={shot.id}>
       <StatusBar dark />
@@ -1181,7 +1230,7 @@ function Functions({ functions, onBack, onOpen, onAdd }) {
   );
 }
 
-function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUpload, onOk, onIssue, onCouldnt }) {
+function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUpload, onOk, onIssue, onCouldnt, onOverview }) {
   const step = target.kind === "step" ? STEP_INFO[target.id] : null;
   const fileRef = useRef(null);
   const title = step ? step.title : record.name || "Add a function";
@@ -1196,6 +1245,7 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
       <StatusBar />
       <Bar small={target.id === "road" ? "Section 8" : step ? "Cold start and systems check" : "Functions check"} title={title} onBack={onBack} />
       <div className="scroll">
+        {onOverview ? <SectionHint onOverview={onOverview}>Only if it is safe and allowed</SectionHint> : null}
         {step ? (
           <p className="reminder static">{step.prompt}</p>
         ) : record.starter ? (
@@ -1467,7 +1517,7 @@ function Narrative({ value, library, onChange, onOverview, onBack, onContinue })
       </div>
       <div className="foot">
         <button className="btn" type="button" onClick={onContinue} disabled={!value.trim()}>
-          Continue to Review and submit <IconChevron />
+          Continue <IconChevron />
         </button>
       </div>
       <HomeInd />
