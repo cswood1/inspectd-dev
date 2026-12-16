@@ -233,8 +233,9 @@ export const SECTIONS = [
     id: "hood",
     guide: [
       ["Bay overview", "Start with one photo of the whole engine bay."],
-      ["Fluids", "Check levels and condition, including the oil dipstick."],
-      ["Leaks and damage", "Belts, hoses, the battery, leaks and corrosion. Shoot and tag each one."],
+      ["Fluids and leaks", "Check levels and condition, including the oil dipstick, and any seepage or drips."],
+      ["Components", "Belts, hoses, the battery and any corrosion."],
+      ["Shoot and tag", "Tag every photo [[ok]] or [[issue]], then caption it."],
     ],
     n: 5,
     name: "Under the hood",
