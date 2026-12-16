@@ -177,7 +177,6 @@ export const SECTIONS = [
     id: "standard",
     guide: [
       ["Same on every inspection", "Everything in this section is captured the same way every time, before the detailed inspection starts."],
-      ["Environmental conditions", "Record the weather and lighting at the time of the inspection, since both affect what the photos can show."],
       ["Identity", "VIN plate, door sticker and odometer. Key on, engine off."],
       ["Exterior 360", "Twelve guided photos around the car. This is the baseline set; damage is logged in the sections that follow."],
       ["Keys", "Ask the on-site contact for every key and fob that comes with the car. Lay them out together, take one photo, and record how many."],
@@ -295,6 +294,7 @@ export const SECTIONS = [
   {
     id: "narrative",
     guide: [
+      ["Conditions", "The weather and lighting during the inspection, since both affect what the photos can show."],
       ["Overview", "Provide your inspection overview and any additional thoughts."],
       ["Other items", "Anything that did not fit a section: tap Add another item, name it, then mark it [[ok]] or [[issue]]."],
     ],
