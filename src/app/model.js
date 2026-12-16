@@ -218,8 +218,8 @@ export const SECTIONS = [
     id: "tires",
     guide: [
       ["Wheel shots", "Take the four guided wheel and tire photos. Note any mismatch in brand, size or wear."],
-      ["Tread depth", "At each corner, photograph the gauge in the tread and record the reading, such as \"6/32, even wear\". The reading is required; the photo is best practice."],
-      ["More photos", "Brakes through the spokes, curb rash, sidewalls and uneven wear. Shoot, then tap [[ok]] or [[issue]] and caption it."],
+      ["Tread depth", "At each corner, photograph the gauge in the tread and record the reading, such as \"6/32, even wear\"."],
+      ["More photos", "Brakes through the spokes, curb rash, sidewalls and anything else worth capturing. Shoot, then tap [[ok]] or [[issue]] and caption it."],
     ],
     n: 4,
     name: "Wheels, tires and brakes",

@@ -1564,7 +1564,33 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
             </div>
           </div>
         ) : null}
-        {photos.length ? (
+        {tread ? (
+          <div className="card grp more-photos">
+            <div className="gh">
+              <b>More photos</b>
+              <span>
+                {photos.length ? photos.length : ""}
+                {issues ? ` · ${issues} ${issues === 1 ? "issue" : "issues"}` : ""}
+              </span>
+            </div>
+            <p className="mp-hint">Brakes, curb rash, sidewalls and anything else worth capturing.</p>
+            <div className="loop-grid">
+              {photos.map((photo) => (
+                <button key={photo.id} type="button" className={"lp" + (photo.status === "issue" ? " is" : "")} onClick={() => onEdit(photo.id)}>
+                  {photoUrls[photo.id] ? <img src={photoUrls[photo.id]} alt="" /> : <span className="lp-ph" />}
+                  <span className="lp-cap">
+                    {photo.status === "issue" ? <i>{photo.severity ? photo.severity : "Issue"}</i> : null}
+                    {photo.caption || "No caption yet"}
+                  </span>
+                </button>
+              ))}
+              <button type="button" className="lp lp-add" onClick={onCamera}>
+                <IconCam />
+                <em>Add photos</em>
+              </button>
+            </div>
+          </div>
+        ) : photos.length ? (
           <div className="card grp">
             <div className="gh">
               <b>Photos</b>
@@ -1587,7 +1613,7 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
           </div>
         ) : (
           <div className="card stub">
-            <p>{tread ? "No more photos yet. Open the camera for the brakes, curb rash and anything else worth showing." : "No photos yet. Open the camera and work through the section in your own order."}</p>
+            <p>No photos yet. Open the camera and work through the section in your own order.</p>
           </div>
         )}
       </div>
