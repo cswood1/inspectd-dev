@@ -1991,7 +1991,7 @@ function Review({ insp, photoUrls, update, library, onBack, onGo, onSubmit }) {
             <b>This inspection</b>
           </div>
           <div className="rv-car">{JOB.name}</div>
-          <div className="rv-vin">VIN {JOB.vin}</div>
+          <div className="rv-vin">{JOB.vin}</div>
           <div className="rv-counts">
             <div>
               <b>{photoCount}</b>
