@@ -29,12 +29,16 @@ export const JOB = {
   body: "suv", // suv, sedan or truck: picks the walk-around overlays
   type: "Pre-purchase inspection",
   client: "Clairvo",
+  // Always known: VIN, where and the on-site contact. Name and spec come from decoding the VIN
+  // (NHTSA vPIC) and show only when the decode returns them. Color and mileage show only when the
+  // client gave them, marked Reported so the inspector confirms them. When is left out until
+  // inspection timing is confirmed in a systematic way.
   name: "2018 Subaru Crosstrek",
-  trim: "2.0i Premium · 2.0L · CVT · AWD",
-  color: "Dark Gray Metallic · Gray interior",
+  trim: "2.0L · CVT · AWD",
+  color: "Dark Gray Metallic",
   miles: "48,113 mi",
   vin: "JF2GTACC0J8335233",
-  when: "Today, 2:00 to 4:00 PM",
+  when: null,
   where: "Lockport, IL",
   contact: "On-site contact",
   phone: "555-0100",
@@ -43,7 +47,7 @@ export const JOB = {
     "Seller is home all afternoon. Call 15 minutes before arriving.",
   ],
   attachments: [
-    { src: "/portal/reports/20260616-150555-e65ab2/images/img-042.webp", label: "Rear damage, sent by Clairvo" },
+    { src: "/portal/reports/20260616-150555-e65ab2/images/img-042.webp", label: "Rear damage, sent by client" },
   ],
   /* NHTSA recalls issued for the 2018 Crosstrek. Whether each is still open on this VIN is not known. */
   watch: [

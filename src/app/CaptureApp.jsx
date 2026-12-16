@@ -903,16 +903,32 @@ function Details({ started, onStart, onReset }) {
           <div className="b">
             <span className="tag blue">{JOB.type}</span>
             <h3>{JOB.name}</h3>
-            <div className="m">{JOB.trim}</div>
+            {JOB.trim ? <div className="m">{JOB.trim}</div> : null}
             <dl className="kv">
-              <dt>Color</dt>
-              <dd>{JOB.color}</dd>
-              <dt>Mileage</dt>
-              <dd>{JOB.miles}</dd>
               <dt>VIN</dt>
               <dd className="mono">{JOB.vin}</dd>
-              <dt>When</dt>
-              <dd>{JOB.when}</dd>
+              {JOB.miles ? (
+                <>
+                  <dt>Mileage</dt>
+                  <dd>
+                    {JOB.miles} <span className="reported">Reported</span>
+                  </dd>
+                </>
+              ) : null}
+              {JOB.color ? (
+                <>
+                  <dt>Color</dt>
+                  <dd>
+                    {JOB.color} <span className="reported">Reported</span>
+                  </dd>
+                </>
+              ) : null}
+              {JOB.when ? (
+                <>
+                  <dt>When</dt>
+                  <dd>{JOB.when}</dd>
+                </>
+              ) : null}
               <dt>Where</dt>
               <dd>{JOB.where}</dd>
               <dt>Contact</dt>
