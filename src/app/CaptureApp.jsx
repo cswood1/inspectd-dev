@@ -1922,11 +1922,11 @@ function allIssues(insp) {
   return lines;
 }
 
-/* Review: one card per section. Green when everything asked for is there and photos are within 5
-   of the recommended count; yellow when short of that or something was skipped with a reason;
-   red when something required is missing or photos are under half the recommended count.
-   A red section needs a reason before submitting. */
-const PHOTO_SLACK = 5;
+/* Review: one card per section. Green when everything asked for is there and photos reach three
+   quarters of the recommended count; yellow from half to three quarters, or when something was
+   skipped with a reason; red when something required is missing or photos are under half.
+   Proportional, so a small target such as 8 still has a yellow band. A red section needs a
+   reason before submitting. */
 function sectionReview(section, insp, photoUrls, gaps) {
   const id = section.id;
   const needs = gaps.filter((gap) => gap.section === id && gap.kind === "need" && !gap.key.startsWith("empty-"));
@@ -1953,7 +1953,7 @@ function sectionReview(section, insp, photoUrls, gaps) {
     if (id === "tires") n += [...WHEEL_SHOTS, ...TREAD_SHOTS].filter((item) => photoUrls[item.id]).length;
     summary = `${n} ${n === 1 ? "photo" : "photos"} · about ${section.target} recommended`;
     tooFew = n < Math.ceil(section.target / 2);
-    short = n < section.target - PHOTO_SLACK;
+    short = n < Math.ceil(section.target * 0.75);
   } else if (id === "road") {
     summary = insp.steps.road?.status ? statusLabel(insp.steps.road) : "No answer";
     short = insp.steps.road?.status === "couldnt";
