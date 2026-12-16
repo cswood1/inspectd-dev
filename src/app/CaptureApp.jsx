@@ -885,6 +885,13 @@ export default function CaptureApp() {
 
 /* ---------- screens ---------- */
 
+/* An address opens the phone's own maps app: Apple Maps on an iPhone or iPad, Google Maps elsewhere. */
+function mapsLink(address) {
+  const query = encodeURIComponent(address);
+  const apple = typeof navigator !== "undefined" && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+  return apple ? `https://maps.apple.com/?q=${query}` : `https://www.google.com/maps/search/?api=1&query=${query}`;
+}
+
 function Details({ started, onStart, onReset }) {
   const [viewing, setViewing] = useState(null);
   return (
@@ -931,20 +938,16 @@ function Details({ started, onStart, onReset }) {
               ) : null}
               <dt>Where</dt>
               <dd>
-                {JOB.where}
-                <span className="dd-links">
-                  <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(JOB.where)}`} target="_blank" rel="noreferrer">
-                    Navigate
-                  </a>
-                </span>
+                <a className="dd-link" href={mapsLink(JOB.where)} target="_blank" rel="noreferrer">
+                  {JOB.where}
+                </a>
               </dd>
               <dt>Contact</dt>
               <dd>
-                {JOB.contact} · {JOB.phone}
-                <span className="dd-links">
-                  <a href={`tel:${JOB.phone.replace(/[^0-9+]/g, "")}`}>Call</a>
-                  <a href={`sms:${JOB.phone.replace(/[^0-9+]/g, "")}`}>Text</a>
-                </span>
+                {JOB.contact} ·{" "}
+                <a className="dd-link" href={`tel:${JOB.phone.replace(/[^0-9+]/g, "")}`}>
+                  {JOB.phone}
+                </a>
               </dd>
             </dl>
           </div>
