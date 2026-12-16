@@ -470,7 +470,7 @@ export default function CaptureApp() {
     showToast("Sample inspection reset");
   };
 
-  /* The photo loop in sections 3 to 7: shoot, OK or Issue, then a caption. */
+  /* The photo loop in sections 3 to 7: shoot, No issue or Issue, then a caption. */
   const [captionFor, setCaptionFor] = useState(null);
   const [editId, setEditId] = useState(null);
   const patchPhoto = (id, patch) =>
@@ -676,7 +676,7 @@ export default function CaptureApp() {
               </div>
               <ShotCamera
                 shotKey={`${section.id}-loop`}
-                hint="Take a photo, then mark it OK or Issue."
+                hint="Take a photo, then mark it."
                 caption={null}
                 placeholder={<Scene kind="id" />}
                 overlay={<Overlay />}
@@ -1586,7 +1586,7 @@ function CaptionSheet({ photo, src, library, onChange, onSave, onDiscard }) {
         </div>
         <div className="mark-toggle" role="group" aria-label="Mark the photo">
           <button type="button" className={"mt ok" + (!issue ? " on" : "")} onClick={() => onChange({ status: "ok", severity: "" })}>
-            <IconCheck /> OK
+            <IconCheck /> No issue
           </button>
           <button type="button" className={"mt issue" + (issue ? " on" : "")} onClick={() => onChange({ status: "issue" })}>
             Issue
@@ -1615,7 +1615,7 @@ function PhotoEdit({ photo, src, library, onChange, onBack, onDelete }) {
         {src ? <img className="edit-img" src={src} alt="" /> : null}
         <div className="seg2">
           <button type="button" className={photo.status !== "issue" ? "on" : ""} onClick={() => onChange({ status: "ok", severity: "" })}>
-            OK
+            No issue
           </button>
           <button type="button" className={photo.status === "issue" ? "on" : ""} onClick={() => onChange({ status: "issue" })}>
             Issue

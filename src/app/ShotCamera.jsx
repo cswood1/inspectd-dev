@@ -222,7 +222,7 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
         <div className="choice-row">
           <button className="side-btn" type="button" onClick={retake}>Retake</button>
           <button className="pick ok" type="button" onClick={() => accept("ok")} disabled={busy}>
-            <IconCheck /> OK
+            <IconCheck /> No issue
           </button>
           <button className="pick issue" type="button" onClick={() => accept("issue")} disabled={busy}>
             Issue
