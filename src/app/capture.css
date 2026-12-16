@@ -1630,14 +1630,14 @@
 /* How this works: an info line before the steps, marked with an i instead of a number. */
 .ov-n.ov-i { background: #e8eef7; color: var(--cobalt); font: italic 700 14px Georgia, "Times New Roman", serif; }
 
-/* On a real phone the page is the app: no drawn time, signal and battery, and no drawn home bar.
+/* Demo only (the wrapper in demo-main.jsx): on a real phone the page is the app: no drawn time, signal and battery, and no drawn home bar.
    The status bar keeps only the space the phone's own notch needs. */
-.cap-stage.is-narrow .sb {
+.capture-demo .cap-stage.is-narrow .sb {
   height: max(12px, env(safe-area-inset-top, 0px));
   padding: 0;
 }
-.cap-stage.is-narrow .sb > * { display: none; }
-.cap-stage.is-narrow .home-ind { display: none; }
-.cap-stage.is-narrow .foot { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
-.cap-stage.is-narrow .live { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
-.cap-stage.is-narrow .sheet { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+.capture-demo .cap-stage.is-narrow .sb > * { display: none; }
+.capture-demo .cap-stage.is-narrow .home-ind { display: none; }
+.capture-demo .cap-stage.is-narrow .foot { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+.capture-demo .cap-stage.is-narrow .live { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+.capture-demo .cap-stage.is-narrow .sheet { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }

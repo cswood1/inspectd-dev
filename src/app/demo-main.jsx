@@ -8,7 +8,7 @@ import "./demo.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <div style={{ height: "100dvh", overflow: "auto" }}>
+    <div className="capture-demo" style={{ height: "100dvh", overflow: "auto" }}>
       <CaptureApp />
     </div>
   </React.StrictMode>,
