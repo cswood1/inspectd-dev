@@ -667,7 +667,12 @@ export default function CaptureApp() {
                   <small>Section {section.n}</small>
                   <b>{section.name}</b>
                 </div>
-                <span className="cnt">{insp.photos.filter((photo) => photo.section === section.id).length} photos</span>
+                <span className="cnt">
+                  {(() => {
+                    const count = insp.photos.filter((photo) => photo.section === section.id).length;
+                    return `${count} ${count === 1 ? "photo" : "photos"}`;
+                  })()}
+                </span>
               </div>
               <ShotCamera
                 shotKey={`${section.id}-loop`}
@@ -1578,6 +1583,14 @@ function CaptionSheet({ photo, src, library, onChange, onSave, onDiscard }) {
             <h3>{issue ? "Describe the issue" : "What is this?"}</h3>
             <p>{issue ? "Hold the mic and say the part, the problem and how bad." : "Hold the mic and name it. A word or two is enough."}</p>
           </div>
+        </div>
+        <div className="mark-toggle" role="group" aria-label="Mark the photo">
+          <button type="button" className={"mt ok" + (!issue ? " on" : "")} onClick={() => onChange({ status: "ok", severity: "" })}>
+            <IconCheck /> OK
+          </button>
+          <button type="button" className={"mt issue" + (issue ? " on" : "")} onClick={() => onChange({ status: "issue" })}>
+            Issue
+          </button>
         </div>
         <CaptionFields photo={photo} library={library} onChange={onChange} onSubmit={() => (ready ? onSave() : null)} />
         <div className="cap-actions">

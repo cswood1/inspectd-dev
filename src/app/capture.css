@@ -1502,3 +1502,20 @@
 .keys-row { display: grid; grid-template-columns: 1fr 1.25fr; gap: 12px; align-items: center; }
 .cap-phone .key-shot { min-height: 96px; }
 .key-count .lbl { margin-top: 0; }
+/* OK or Issue can be changed in the caption sheet without leaving the photo. */
+.mark-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 12px; }
+.cap-phone .mark-toggle .mt {
+  height: 44px;
+  border-radius: 14px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  font: 700 15px var(--head);
+  color: #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.mark-toggle .mt svg { width: 16px; height: 16px; }
+.cap-phone .mark-toggle .mt.ok.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+.cap-phone .mark-toggle .mt.issue.on { background: var(--warn); border-color: var(--warn); color: #111827; }
