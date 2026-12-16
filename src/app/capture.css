@@ -1621,3 +1621,5 @@
 /* Inspection details: tap to navigate, call or text. */
 .dd-links { display: flex; gap: 14px; margin-top: 3px; }
 .dd-links a { font: 700 13px var(--head); color: var(--cobalt); text-decoration: none; }
+/* Address and phone number as plain blue links, like in a message. */
+.dd-link { color: var(--cobalt); text-decoration: none; }
