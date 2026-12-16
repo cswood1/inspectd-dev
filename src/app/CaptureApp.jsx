@@ -296,7 +296,7 @@ function sectionDone(id, insp, section1Done) {
   return false;
 }
 
-/* The four kinds of gap. The first three need a reason before submitting; under-target is information only. */
+/* What needs attention before submitting: a missing shot, answer or reading needs a reason; a skipped shot already has one. */
 export function findGaps(insp, photoUrls) {
   const gaps = [];
   SECTION1_SHOTS.forEach((item) => {
@@ -318,7 +318,6 @@ export function findGaps(insp, photoUrls) {
   SECTIONS.filter((section) => LOOP.includes(section.id)).forEach((section) => {
     const count = insp.photos.filter((photo) => photo.section === section.id).length;
     if (!count) gaps.push({ key: `empty-${section.id}`, kind: "need", label: `${section.name} has no photos`, section: section.id });
-    else if (section.target && count < Math.round(section.target * 0.6)) gaps.push({ key: `under-${section.id}`, kind: "info", label: `${section.name}: ${count} photos, about ${section.target} recommended`, section: section.id });
   });
   if (!insp.narrative.trim()) gaps.push({ key: "narrative", kind: "need", label: "No inspector overview", section: "narrative" });
   return gaps;
@@ -846,6 +845,7 @@ export default function CaptureApp() {
               insp={insp}
               photoUrls={library.photoUrls}
               update={update}
+              library={library}
               onBack={() => setScreen("sections")}
               onGo={(id) => {
                 setSectionId(id);
@@ -1904,73 +1904,149 @@ function allIssues(insp) {
   const lines = [];
   ["cold", "obd", "road"].forEach((id) => {
     const r = insp.steps[id];
-    if (r?.status === "issue") lines.push({ key: id, where: STEP_INFO[id].title, text: r.note, severity: r.severity });
+    if (r?.status === "issue") lines.push({ key: id, where: STEP_INFO[id].title, text: r.note, severity: r.severity, section: STEP_SECTION[id] });
   });
   insp.functions.forEach((fn) => {
-    if (fn.status === "issue") lines.push({ key: fn.id, where: fn.name, text: fn.note, severity: fn.severity });
+    if (fn.status === "issue") lines.push({ key: fn.id, where: fn.name, text: fn.note, severity: fn.severity, section: "systems" });
   });
   (insp.others || []).forEach((item) => {
-    if (item.status === "issue") lines.push({ key: item.id, where: item.name, text: item.note, severity: item.severity });
+    if (item.status === "issue") lines.push({ key: item.id, where: item.name, text: item.note, severity: item.severity, section: "narrative" });
   });
   insp.photos.forEach((photo) => {
     if (photo.status === "issue") {
       const sec = SECTIONS.find((item) => item.id === photo.section);
-      lines.push({ key: photo.id, where: sec ? sec.name : "", text: photo.caption, severity: photo.severity });
+      lines.push({ key: photo.id, where: sec ? sec.name : "", text: photo.caption, severity: photo.severity, section: photo.section });
     }
   });
   return lines;
 }
 
-function Review({ insp, photoUrls, update, onBack, onGo, onSubmit }) {
+/* One line per section for review: what came back, against what was asked. */
+function sectionSummary(section, insp, photoUrls) {
+  const has = (id) => !!photoUrls[id];
+  if (section.id === "standard") {
+    const n = SECTION1_SHOTS.filter((item) => has(item.id)).length;
+    return `${n} of ${SECTION1_SHOTS.length} photos${insp.keyCount ? ` · ${insp.keyCount} ${insp.keyCount === "1" ? "key" : "keys"}` : ""}`;
+  }
+  if (section.id === "systems") {
+    const checked = insp.functions.filter((fn) => fn.status).length;
+    const steps = ["cold", "obd"].filter((id) => insp.steps[id]?.status).length;
+    return `${steps} of 2 checks · ${checked} functions`;
+  }
+  if (LOOP.includes(section.id)) {
+    let n = insp.photos.filter((photo) => photo.section === section.id).length;
+    if (section.id === "tires") n += [...WHEEL_SHOTS, ...TREAD_SHOTS].filter((item) => has(item.id)).length;
+    return `${n} ${n === 1 ? "photo" : "photos"} · about ${section.target}`;
+  }
+  if (section.id === "road") return insp.steps.road?.status ? statusLabel(insp.steps.road) : "No answer";
+  if (section.id === "narrative") {
+    const others = (insp.others || []).length;
+    return `${insp.narrative.trim() ? "Written" : "Not written"}${others ? ` · ${others} other ${others === 1 ? "item" : "items"}` : ""}`;
+  }
+  return "";
+}
+
+function Review({ insp, photoUrls, update, library, onBack, onGo, onSubmit }) {
   const gaps = findGaps(insp, photoUrls);
   const needs = gaps.filter((gap) => gap.kind === "need");
-  const open = needs.filter((gap) => !(insp.gapReasons[gap.key] || "").trim());
+  const skips = gaps.filter((gap) => gap.kind === "skip");
+  const reasonOf = (gap) => (insp.gapReasons[gap.key] || "").trim();
+  const open = needs.filter((gap) => !reasonOf(gap));
   const issues = allIssues(insp);
   const photoCount = Object.keys(photoUrls).length;
-  const setReason = (key, value) => update((prev) => ({ ...prev, gapReasons: { ...prev.gapReasons, [key]: value } }));
   const submitted = !!insp.submittedAt;
+  const [reasonFor, setReasonFor] = useState(null);
+  const [draft, setDraft] = useState("");
+  const openReason = (gap) => {
+    setDraft(insp.gapReasons[gap.key] || "");
+    setReasonFor(gap);
+  };
+  const saveReason = () => {
+    const key = reasonFor.key;
+    update((prev) => ({ ...prev, gapReasons: { ...prev.gapReasons, [key]: draft } }));
+    setReasonFor(null);
+  };
+  const rows = SECTIONS.filter((section) => section.id !== "review");
   return (
     <section className="scr" data-screen="review">
       <StatusBar />
       <Bar small="Section 10" title="Review and submit" onBack={onBack} />
       <div className="scroll">
-        <div className="card grp">
-          <div className="gh">
-            <b>This inspection</b>
+        <div className="card rv-summary">
+          <div className="rv-car">
+            <b>{JOB.name}</b>
+            <span>
+              {JOB.id} · {JOB.miles}
+            </span>
           </div>
-          <dl className="kv tight">
-            <dt>Photos</dt>
-            <dd>{photoCount}</dd>
-            <dt>Issues</dt>
-            <dd>{issues.length}</dd>
-            <dt>Conditions</dt>
-            <dd>{[insp.conditions.weather, insp.conditions.lighting].filter(Boolean).join(" · ") || "Not set"}</dd>
-          </dl>
-        </div>
-        <div className={"card grp" + (gaps.length ? "" : " good")}>
-          <div className="gh">
-            <b>{gaps.length ? "Gaps" : "No gaps"}</b>
-            {needs.length ? <span>{open.length ? `${open.length} need a reason` : "All explained"}</span> : null}
-          </div>
-          {gaps.map((gap) => (
-            <div className={"gap" + (gap.kind === "info" ? " info" : "")} key={gap.key}>
-              <button type="button" className="gap-go" onClick={() => onGo(gap.section)}>
-                <b>{gap.label}</b>
-                {gap.kind === "skip" ? <small>Reason: {gap.reason}</small> : null}
-                {gap.kind === "info" ? <small>For information. Fewer photos can be right.</small> : null}
-              </button>
-              {gap.kind === "need" ? (
-                <input
-                  className="gap-why"
-                  value={insp.gapReasons[gap.key] || ""}
-                  placeholder="Why? A few words"
-                  onChange={(event) => setReason(gap.key, event.target.value)}
-                />
-              ) : null}
+          <div className="rv-stats">
+            <div>
+              <b>{photoCount}</b>
+              <span>Photos</span>
             </div>
-          ))}
-          {!gaps.length ? <p className="note">Every section has an answer.</p> : null}
+            <div className={issues.length ? "warn" : ""}>
+              <b>{issues.length}</b>
+              <span>{issues.length === 1 ? "Issue" : "Issues"}</span>
+            </div>
+            <div className={open.length ? "attn" : "ok"}>
+              <b>{open.length}</b>
+              <span>Need attention</span>
+            </div>
+          </div>
         </div>
+
+        {needs.length || skips.length ? (
+          <div className="card grp rv-attn">
+            <div className="gh">
+              <b>Needs attention</b>
+              <span className={open.length ? "" : "ok"}>{open.length ? `${open.length} need a reason` : "All explained"}</span>
+            </div>
+            {needs.map((gap) => {
+              const reason = reasonOf(gap);
+              return (
+                <div className={"attn-row" + (reason ? " explained" : "")} key={gap.key}>
+                  <button type="button" className="attn-main" onClick={() => onGo(gap.section)}>
+                    <b>{gap.label}</b>
+                    {reason ? <small>{reason}</small> : null}
+                  </button>
+                  <button type="button" className="attn-why" onClick={() => openReason(gap)}>
+                    {reason ? "Edit" : "Add reason"}
+                  </button>
+                </div>
+              );
+            })}
+            {skips.map((gap) => (
+              <div className="attn-row skipped" key={gap.key}>
+                <button type="button" className="attn-main" onClick={() => onGo(gap.section)}>
+                  <b>{gap.label}</b>
+                  <small>{gap.reason}</small>
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="card grp rv-sections">
+          <div className="gh">
+            <b>By section</b>
+          </div>
+          {rows.map((section) => {
+            const secIssues = issues.filter((line) => line.section === section.id).length;
+            const secOpen = open.some((gap) => gap.section === section.id);
+            return (
+              <button type="button" className="rv-row" key={section.id} onClick={() => onGo(section.id)}>
+                <span className={"rv-dot" + (secOpen ? " attn" : " ok")}>{secOpen ? "!" : <IconCheck />}</span>
+                <span className="rv-name">
+                  <b>{section.name}</b>
+                  <small>{sectionSummary(section, insp, photoUrls)}</small>
+                </span>
+                {secIssues ? <span className="rv-issues">{secIssues}</span> : null}
+                <IconChevron />
+              </button>
+            );
+          })}
+        </div>
+
         {issues.length ? (
           <div className="card grp issue-list">
             <div className="gh">
@@ -1979,15 +2055,16 @@ function Review({ insp, photoUrls, update, onBack, onGo, onSubmit }) {
             </div>
             {issues.map((line) => (
               <div className="issue-row" key={line.key}>
-                <b>
-                  {line.where}
-                  {line.severity ? ` · ${line.severity[0].toUpperCase()}${line.severity.slice(1)}` : ""}
-                </b>
+                <div className="ir-head">
+                  <b>{line.where}</b>
+                  {line.severity ? <span className={`sev-pill s-${line.severity}`}>{line.severity}</span> : null}
+                </div>
                 <span>{line.text || "No note"}</span>
               </div>
             ))}
           </div>
         ) : null}
+
         <button
           className={"attest" + (insp.attested ? " on" : "")}
           type="button"
@@ -1999,9 +2076,41 @@ function Review({ insp, photoUrls, update, onBack, onGo, onSubmit }) {
       </div>
       <div className="foot">
         <button className="btn" type="button" disabled={submitted || open.length > 0 || !insp.attested} onClick={onSubmit}>
-          <IconCheck /> {submitted ? "Submitted" : open.length ? `${open.length} gaps need a reason` : !insp.attested ? "Confirm to submit" : "Submit inspection"}
+          <IconCheck />{" "}
+          {submitted ? "Submitted" : open.length ? `${open.length} ${open.length === 1 ? "item needs" : "items need"} a reason` : !insp.attested ? "Confirm to submit" : "Submit inspection"}
         </button>
       </div>
+      {reasonFor ? (
+        <>
+          <div className="sheet-bg" aria-hidden="true" onClick={() => setReasonFor(null)} />
+          <div className="sheet cap-sheet" role="dialog" aria-label="Add a reason">
+            <div className="grab" />
+            <div className="cap-head">
+              <div>
+                <h3>{reasonFor.label}</h3>
+                <p>Say or type why, in a few words.</p>
+              </div>
+            </div>
+            <NoteField
+              value={draft}
+              onChange={setDraft}
+              placeholder="For example, seller would not allow it."
+              targetId={`reason-${reasonFor.key}`}
+              targetLabel={reasonFor.label}
+              library={library}
+              onSubmit={() => (draft.trim() ? saveReason() : null)}
+            />
+            <div className="cap-actions">
+              <button className="side-btn light" type="button" onClick={() => setReasonFor(null)}>
+                Cancel
+              </button>
+              <button className="btn" type="button" disabled={!draft.trim()} onClick={saveReason}>
+                <IconCheck /> Save reason
+              </button>
+            </div>
+          </div>
+        </>
+      ) : null}
       <HomeInd />
     </section>
   );
