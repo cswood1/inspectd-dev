@@ -1616,3 +1616,5 @@
 /* A faint break between the overview and the conditions card. */
 .ov-divider { border: 0; border-top: 1px solid var(--line); margin: 22px 4px 0; }
 .ov-divider + .cond-card { margin-top: 22px; }
+/* A detail the client gave, for the inspector to confirm. */
+.reported { margin-left: 4px; padding: 1px 6px; border-radius: 6px; background: var(--soft); color: var(--muted); font-size: 11px; font-weight: 600; vertical-align: 1px; }
