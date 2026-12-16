@@ -1083,9 +1083,12 @@ function HowSheet({ section, onClose }) {
           <h3>{section.name}</h3>
         </div>
         <ol className="how-steps">
-          {(section.guide || []).map(([title, text], index) => (
-            <li key={title}>
-              <span className="ov-n">{index + 1}</span>
+          {(section.guide || []).map(([title, text, kind], index, all) => (
+            <li key={title} className={kind === "info" ? "info" : ""}>
+              {/* An info line is not a step: it gets an i, and the steps after it count from 1. */}
+              <span className={"ov-n" + (kind === "info" ? " ov-i" : "")}>
+                {kind === "info" ? "i" : index + 1 - all.slice(0, index).filter((line) => line[2] === "info").length}
+              </span>
               <div>
                 <b>{title}</b>
                 <p>{guideText(text)}</p>
