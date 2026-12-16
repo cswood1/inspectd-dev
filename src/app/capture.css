@@ -1519,3 +1519,4 @@
 .mark-toggle .mt svg { width: 16px; height: 16px; }
 .cap-phone .mark-toggle .mt.ok.on { background: var(--ok); border-color: var(--ok); color: #fff; }
 .cap-phone .mark-toggle .mt.issue.on { background: var(--warn); border-color: var(--warn); color: #111827; }
+.cap-phone .pick { white-space: nowrap; }

@@ -188,7 +188,7 @@ export const SECTIONS = [
     id: "exterior",
     guide: [
       ["Walk the car", "Go around panel by panel: paint, glass, lights, mirrors, trim and bumpers."],
-      ["Shoot and mark", "Take a photo, then tap OK or Issue."],
+      ["Shoot and mark", "Take a photo, then tap No issue or Issue."],
       ["Say what it is", "Name the part. For an issue, add the problem and how bad, such as driver door, dent, moderate."],
     ],
     n: 3,
@@ -204,7 +204,7 @@ export const SECTIONS = [
       ["Wheel shots", "Take the four guided wheel and tire photos, one at each corner."],
       ["Measure", "Tread depth on each tire. Say the readings, such as front left, 6/32, even wear."],
       ["Look closely", "Wear, damage, curb rash, and the brakes through the spokes."],
-      ["Shoot and mark", "Photograph anything worth showing, then tap OK or Issue and say what it is."],
+      ["Shoot and mark", "Photograph anything worth showing, then tap No issue or Issue and say what it is."],
     ],
     n: 4,
     name: "Tires and brakes",
@@ -301,7 +301,7 @@ export const SECTIONS = [
 export const HOW = {
   guided: [["Match the outline", "Line the shot up on screen"], ["Tap the shutter", "Retake if it missed"], ["Captioned for you", "Skip a shot with a reason"]],
   steps: [["Do the check", "In the order shown"], ["Answer", "OK, Issue or Couldn't conduct"], ["Talk or type", "Your words become the notes"]],
-  loop: [["Shoot", "In your own order"], ["Mark it", "OK or Issue"], ["Say or type what it is", "Part, problem and how bad"]],
+  loop: [["Shoot", "In your own order"], ["Mark it", "No issue or Issue"], ["Say or type what it is", "Part, problem and how bad"]],
   note: [["Talk or type", "Hold the mic to talk"], ["Tell it like you would the buyer", "Plain words are fine"], ["Read it back", "Fix anything before saving"]],
   review: [["Check the gaps", "Give each one a reason"], ["Confirm", "You were there in person"], ["Submit", "Inspectd takes it from here"]],
 };
