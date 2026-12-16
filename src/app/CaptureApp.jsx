@@ -1590,7 +1590,20 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
               </button>
             </div>
           </div>
-        ) : photos.length ? (
+        ) : (
+          <>
+            <div className="card grp start-card">
+              <div className="gh">
+                <b>What to capture</b>
+              </div>
+              <div className="start-tags">
+                {(section.capture || section.cover).map((item) => (
+                  <span key={item}>{item}</span>
+                ))}
+              </div>
+              {photos.length ? null : <p className="start-foot">Shoot in any order, then tag each photo {guideText("[[ok]] or [[issue]]")}</p>}
+            </div>
+            {photos.length ? (
           <div className="card grp">
             <div className="gh">
               <b>Photos</b>
@@ -1611,18 +1624,8 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
               ))}
             </div>
           </div>
-        ) : (
-          <div className="card grp start-card">
-            <div className="gh">
-              <b>What to capture</b>
-            </div>
-            <div className="start-tags">
-              {(section.capture || section.cover).map((item) => (
-                <span key={item}>{item}</span>
-              ))}
-            </div>
-            <p className="start-foot">Shoot in any order, then tag each photo {guideText("[[ok]] or [[issue]]")}</p>
-          </div>
+            ) : null}
+          </>
         )}
       </div>
       <div className="foot">
