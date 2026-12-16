@@ -120,6 +120,22 @@ export const WHEEL_SHOTS = [
   hint: "Center the wheel and tire in the outline.",
 }));
 
+/* Tread depth: a photo of the gauge in the tread at each corner, then the reading. */
+export const TREAD_SHOTS = [
+  ["fl", "Driver front"],
+  ["fr", "Passenger front"],
+  ["rl", "Driver rear"],
+  ["rr", "Passenger rear"],
+].map(([key, label], index) => ({
+  id: `t-${key}`,
+  kind: "tread",
+  index,
+  label,
+  caption: `${label} tread depth`,
+  hint: "Gauge in the tread, reading facing the camera.",
+  frame: { x: 95, y: 120, w: 200, h: 280, label: "Gauge in the tread" },
+}));
+
 /* Keys: one photo of every key that comes with the car, plus the count. Key count matters in a transaction. */
 export const KEY_SHOTS = [
   {
@@ -133,7 +149,7 @@ export const KEY_SHOTS = [
 ];
 export const KEY_COUNTS = ["1", "2", "3", "4+"];
 
-/* Vehicle ID: identity, the walk-around and the keys. The four wheel shots open Tires and brakes. */
+/* Vehicle ID: identity, the walk-around and the keys. The four wheel shots open Wheels, tires and brakes. */
 export const SECTION1_SHOTS = [...ID_SHOTS, ...CLOSED_SHOTS, ...KEY_SHOTS];
 
 export const SKIP_REASONS = [
@@ -201,18 +217,16 @@ export const SECTIONS = [
   {
     id: "tires",
     guide: [
-      ["Wheel shots", "Take the four guided wheel and tire photos, one at each corner."],
-      ["Measure", "Tread depth on each tire. Say the readings, such as front left, 6/32, even wear."],
-      ["Look closely", "Wear, damage, curb rash, and the brakes through the spokes."],
-      ["Shoot and tag", "Photograph anything worth showing, then tap [[ok]] or [[issue]] and caption it."],
+      ["Wheel shots", "Take the four guided wheel and tire photos. Note any mismatch in brand, size or wear."],
+      ["Tread depth", "At each corner, photograph the gauge in the tread and say or type the reading, such as 6/32. The reading is what counts; the photo is best practice."],
+      ["More photos", "Brakes through the spokes, curb rash, sidewalls and uneven wear. Shoot, then tap [[ok]] or [[issue]] and caption it."],
     ],
     n: 4,
-    name: "Tires and brakes",
+    name: "Wheels, tires and brakes",
     purpose: "Measure the tires and look at the brakes.",
-    cover: ["Tread depth on each tire", "Wear, damage and curb rash", "Brakes through the spokes"],
+    cover: ["Wheel shots and tire match", "Tread depth at each corner", "Brakes, curb rash and sidewalls"],
     how: "loop",
-    target: 8,
-    note: "Say the readings, such as \"front left, 6/32, even wear\".",
+    target: 12,
   },
   {
     id: "hood",
@@ -315,6 +329,7 @@ export function groupOf(shot) {
   if (shot.kind === "id") return ID_SHOTS;
   if (shot.kind === "wheel") return WHEEL_SHOTS;
   if (shot.kind === "keys") return KEY_SHOTS;
+  if (shot.kind === "tread") return TREAD_SHOTS;
   return CLOSED_SHOTS;
 }
 

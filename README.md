@@ -66,7 +66,7 @@ real camera and microphone and keeps everything on the phone: inspection state i
   walk-around (landscape), and a photo of the keys with the key count. Skip with a reason, automatic
   captions, and a time and location stamp on every photo.
 - 2, Cold start and systems check: cold start, OBD scan (photo or screenshot), functions check.
-- 4, Tires and brakes, opens with the four guided wheel shots.
+- 4, Wheels, tires and brakes: the four guided wheel shots with an optional tire match note, tread depth at each corner (gauge photo plus reading), a brake photo at each corner through the spokes, then free photos.
 - 3 to 7: the photo loop. Shoot, mark OK or Issue, then say or type the caption (and severity for an issue).
 - 8, Road test. 9, Inspector overview. 10, Review and submit: gaps need a reason, never block.
 - Each section opens with an overview card. **Reset sample inspection** on the job screen starts over.

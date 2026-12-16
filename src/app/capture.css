@@ -1538,3 +1538,11 @@
 .mini-pick svg { width: 11px; height: 11px; }
 .mini-pick.ok { background: var(--ok); color: #fff; }
 .mini-pick.issue { background: var(--warn); color: #111827; }
+/* Wheels, tires and brakes: the optional tire match note under the wheel shots, and tread readings. */
+.tire-match { margin-top: 14px; display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: baseline; }
+.tire-match b { font: 700 14px var(--head); color: var(--navy); }
+.tire-match span { font-size: 12px; color: #64748b; }
+.tire-match .tm-field { grid-column: 1 / -1; }
+.named .rd { font-weight: 700; font-size: 12px; }
+.named.has-photo .rd { color: #fff; }
+.tire-match { grid-template-columns: auto 1fr; }
