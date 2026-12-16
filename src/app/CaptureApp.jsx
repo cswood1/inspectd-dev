@@ -1616,15 +1616,12 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
             <div className="gh">
               <b>What to capture</b>
             </div>
-            <ol className="start-list">
-              {section.cover.map((item, index) => (
-                <li key={item}>
-                  <span className="n">{index + 1}</span>
-                  {item}
-                </li>
+            <div className="start-tags">
+              {(section.capture || section.cover).map((item) => (
+                <span key={item}>{item}</span>
               ))}
-            </ol>
-            <p className="start-foot">Tag each photo {guideText("[[ok]] or [[issue]]")}</p>
+            </div>
+            <p className="start-foot">Shoot in any order, then tag each photo {guideText("[[ok]] or [[issue]]")}</p>
           </div>
         )}
       </div>
