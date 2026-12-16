@@ -930,10 +930,21 @@ function Details({ started, onStart, onReset }) {
                 </>
               ) : null}
               <dt>Where</dt>
-              <dd>{JOB.where}</dd>
+              <dd>
+                {JOB.where}
+                <span className="dd-links">
+                  <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(JOB.where)}`} target="_blank" rel="noreferrer">
+                    Navigate
+                  </a>
+                </span>
+              </dd>
               <dt>Contact</dt>
               <dd>
                 {JOB.contact} · {JOB.phone}
+                <span className="dd-links">
+                  <a href={`tel:${JOB.phone.replace(/[^0-9+]/g, "")}`}>Call</a>
+                  <a href={`sms:${JOB.phone.replace(/[^0-9+]/g, "")}`}>Text</a>
+                </span>
               </dd>
             </dl>
           </div>

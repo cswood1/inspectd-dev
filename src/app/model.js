@@ -39,8 +39,9 @@ export const JOB = {
   miles: "48,113 mi",
   vin: "JF2GTACC0J8335233",
   when: null,
-  where: "Lockport, IL",
-  contact: "On-site contact",
+  // Full address and the on-site contact come from the order. Sample values are placeholders.
+  where: "100 Sample Street, Lockport, IL 60441",
+  contact: "Sample Contact",
   phone: "555-0100",
   request: [
     "The vehicle was in a rear-end collision. Check the hatch area for misalignment, panel gaps and structural damage.",
