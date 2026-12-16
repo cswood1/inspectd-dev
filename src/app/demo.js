@@ -74,11 +74,12 @@ function tread() {
 function vinPlate() {
   const bars = Array.from({ length: 46 }, (_, i) => `<rect x="${260 + i * 15}" y="470" width="${i % 3 ? 6 : 10}" height="80" fill="#0f172a"/>`).join("");
   return svg(
-    `<rect width="${W}" height="${H}" fill="#1e293b"/>` +
+    `<rect width="${W}" height="${H}" fill="#1e293b"/><g transform="translate(600 400) scale(0.6) translate(-600 -420)">` +
       `<rect x="200" y="250" width="800" height="340" rx="18" fill="#cbd5e1" stroke="#64748b" stroke-width="6"/>` +
       `<text x="600" y="340" text-anchor="middle" ${FONT} font-size="34" font-weight="700" fill="#334155">VEHICLE IDENTIFICATION NUMBER</text>` +
       `<text x="600" y="430" text-anchor="middle" ${MONO} font-size="62" font-weight="700" fill="#0f172a">${esc(JOB.vin)}</text>` +
-      bars,
+      bars +
+      `</g>`,
   );
 }
 
@@ -95,12 +96,12 @@ function doorSticker() {
     .map(([k, v], i) => `<text x="230" y="${255 + i * 50}" ${FONT} font-size="30" fill="#475569">${k}</text><text x="560" y="${255 + i * 50}" ${MONO} font-size="30" font-weight="700" fill="#0f172a">${v}</text>`)
     .join("");
   return svg(
-    `<rect width="${W}" height="${H}" fill="#3b4656"/>` +
+    `<rect width="${W}" height="${H}" fill="#3b4656"/><g transform="translate(600 400) scale(0.6) translate(-600 -420)">` +
       `<rect x="180" y="160" width="840" height="520" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="4"/>` +
       `<rect x="180" y="160" width="840" height="50" rx="14" fill="#e2e8f0"/>` +
       `<text x="600" y="196" text-anchor="middle" ${FONT} font-size="28" font-weight="700" fill="#334155">VEHICLE INFORMATION</text>` +
       rows +
-      `<text x="230" y="640" ${MONO} font-size="34" font-weight="700" fill="#0f172a">VIN ${esc(JOB.vin)}</text>`,
+      `<text x="230" y="640" ${MONO} font-size="34" font-weight="700" fill="#0f172a">VIN ${esc(JOB.vin)}</text></g>`,
   );
 }
 
