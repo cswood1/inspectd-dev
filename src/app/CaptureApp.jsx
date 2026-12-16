@@ -1004,7 +1004,7 @@ function StandardCapture({ insp, update, photoUrls, handledCount, done, onContin
         <SectionHint onOverview={onOverview} />
         <div className="card grp">
           <div className="gh">
-            <b>Conditions</b>
+            <b>Environmental conditions</b>
           </div>
           <div className="lbl">Weather</div>
           <Chips options={WEATHER} value={insp.conditions.weather} onPick={(value) => setCondition("weather", value)} />
