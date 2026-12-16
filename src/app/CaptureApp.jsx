@@ -908,7 +908,6 @@ function Details({ started, onStart, onReset }) {
       <div className="scroll">
         <div className="card veh">
           <div className="b">
-            <span className="tag blue">{JOB.type}</span>
             <h3>{JOB.name}</h3>
             {JOB.trim ? <div className="m">{JOB.trim}</div> : null}
             <dl className="kv">
