@@ -23,6 +23,7 @@ import { shotImage, useCaptureLibrary } from "./captureStore.js";
 import { stampNow, useInspection } from "./inspectionStore.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteField } from "./NoteField.jsx";
+import { DEMO } from "./demo.js";
 import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconLook, IconTrash, IconUpload, SignalIcon } from "./icons.jsx";
 
 /* ---------- frame and chrome ---------- */
@@ -373,7 +374,8 @@ export default function CaptureApp() {
   const s1Handled = SECTION1_SHOTS.filter((item) => handled(item.id)).length;
   const section1Done = library.ready && s1Handled === SECTION1_SHOTS.length && !!insp.keyCount;
   const started = s1Handled > 0;
-  const gateOf = (section) => sectionGate(section, { section1Done, section2Done: insp.section2Done });
+  // The demo lets people open any section in any order.
+  const gateOf = (section) => (DEMO ? "open" : sectionGate(section, { section1Done, section2Done: insp.section2Done }));
 
   const getRecord = (t) => {
     if (!t) return null;
