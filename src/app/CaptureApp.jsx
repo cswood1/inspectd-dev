@@ -1600,6 +1600,7 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
                 {(section.capture || section.cover).map((item) => (
                   <span key={item}>{item}</span>
                 ))}
+                <span className="more">+ Anything else worth capturing</span>
               </div>
               {photos.length ? null : <p className="start-foot">Shoot in any order, then tag each photo {guideText("[[ok]] or [[issue]]")}</p>}
             </div>
