@@ -1641,3 +1641,11 @@
 .capture-demo .cap-stage.is-narrow .foot { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 .capture-demo .cap-stage.is-narrow .live { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
 .capture-demo .cap-stage.is-narrow .sheet { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+
+/* Landscape walk-around: the hint and caption chips are compact single lines tucked into the
+   corners, so they stay clear of the outline. */
+.ls-stage .hint { top: 6px; left: 18px; max-width: none; white-space: nowrap; padding: 4px 10px; font-size: 11.5px; gap: 6px; }
+.ls-stage .hint svg { width: 12px; height: 12px; }
+.ls-stage .capchip { left: 18px; bottom: 8px; min-height: 0; padding: 4px 10px; border-radius: 10px; max-width: 70%; }
+.ls-stage .capchip small { display: inline; font-size: 9px; margin-right: 6px; }
+.ls-stage .capchip b { display: inline; font-size: 12px; }
