@@ -1613,3 +1613,6 @@
 .cap-phone .cond-skip { background: none; border: 0; padding: 0; font: 700 13px var(--head); color: var(--cobalt); }
 .cond-card .gh { display: flex; align-items: center; justify-content: space-between; }
 .cond-note { margin: 6px 0 2px; font-size: 13.5px; color: var(--muted); }
+/* A faint break between the overview and the conditions card. */
+.ov-divider { border: 0; border-top: 1px solid var(--line); margin: 22px 4px 0; }
+.ov-divider + .cond-card { margin-top: 22px; }

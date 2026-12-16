@@ -1886,6 +1886,7 @@ function Narrative({ value, others = [], conditions, onCondition, library, onCha
         <button className="add-row" type="button" onClick={onAdd}>
           + Add another item
         </button>
+        <hr className="ov-divider" />
         <div className={"card grp cond-card" + (conditions.skipped ? " skipped" : "")}>
           <div className="gh">
             <b>Environmental conditions</b>
