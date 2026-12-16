@@ -248,9 +248,10 @@ export const SECTIONS = [
   {
     id: "interior",
     guide: [
-      ["Seats and headliner", "Wear, tears and stains."],
-      ["Dash and controls", "Warning lights, trim and the cargo area."],
-      ["Odor and water", "Smoke, mildew and any signs of flooding."],
+      ["Seats and surfaces", "Seats, headliner, carpets, door panels and the cargo area."],
+      ["Dash and controls", "Condition of the dash, cluster, screen and switches, plus any warning lights still on."],
+      ["Odor and water", "Smoke, pet or mildew smell, and any damp carpet or silt."],
+      ["Shoot and tag", "Tag every photo [[ok]] or [[issue]], then caption it."],
     ],
     n: 6,
     name: "Interior",
