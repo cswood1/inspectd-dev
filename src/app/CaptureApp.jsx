@@ -1618,7 +1618,7 @@ function ReadingSheet({ shot, src, value, library, last, onChange, onClose, onRe
           {src ? <img src={src} alt="" /> : null}
           <div>
             <h3>{shot.label} tread depth</h3>
-            <p>Hold the mic and say the reading, or type it.{src ? "" : " A photo of the gauge is best practice."}</p>
+            <p>Type the reading, or hold the mic and say it.{src ? "" : " A photo of the gauge is best practice."}</p>
           </div>
         </div>
         <NoteField
