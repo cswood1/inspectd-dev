@@ -12,6 +12,7 @@ import {
   SEVERITY,
   SKIP_REASONS,
   WEATHER,
+  TREAD_SHOTS,
   WHEEL_SHOTS,
   groupOf,
   photoUrl,
@@ -295,6 +296,10 @@ export function findGaps(insp, photoUrls) {
     if (!photoUrls[item.id] && insp.skipped[item.id]) gaps.push({ key: `skip-${item.id}`, kind: "skip", label: `${item.caption} skipped`, reason: insp.skipped[item.id], section: "tires" });
     else if (!photoUrls[item.id]) gaps.push({ key: `miss-${item.id}`, kind: "need", label: `${item.caption} not taken`, section: "tires" });
   });
+  // Tread: the reading is required; the gauge photo is best practice.
+  TREAD_SHOTS.forEach((item) => {
+    if (!(insp.tread?.[item.id] || "").trim()) gaps.push({ key: `read-${item.id}`, kind: "need", label: `${item.caption} has no reading`, section: "tires" });
+  });
   if (!insp.keyCount) gaps.push({ key: "key-count", kind: "need", label: "Number of keys not recorded", section: "standard" });
   ["cold", "obd", "road"].forEach((id) => {
     if (!insp.steps[id]?.status) gaps.push({ key: `step-${id}`, kind: "need", label: `${STEP_INFO[id].title} has no answer`, section: STEP_SECTION[id] });
@@ -336,6 +341,7 @@ export default function CaptureApp() {
   const [shot, setShot] = useState(null);
   const [camReturn, setCamReturn] = useState("standard"); // where the guided camera goes back to
   const [target, setTarget] = useState(null); // { kind: "step" | "fn", id }
+  const [reading, setReading] = useState(null); // tread shot id whose reading sheet is open
   const [sheet, setSheet] = useState(null);
   const [how, setHow] = useState(false); // the How this works sheet over the current section
   const [toast, setToast] = useState("");
@@ -351,6 +357,7 @@ export default function CaptureApp() {
   useEffect(() => setHow(false), [screen]);
 
   const captured = (id) => !!library.photoUrls[id];
+  const treadDone = (id) => !!((insp.tread || {})[id] || "").trim();
   const handled = (id) => captured(id) || !!insp.skipped[id];
   const s1Handled = SECTION1_SHOTS.filter((item) => handled(item.id)).length;
   const section1Done = library.ready && s1Handled === SECTION1_SHOTS.length && !!insp.keyCount;
@@ -424,6 +431,13 @@ export default function CaptureApp() {
       return { ...prev, skipped, stamps: { ...prev.stamps, [current.id]: stampNow() } };
     });
     if (current.id === "id-vin") showToast("VIN plate captured");
+    if (current.kind === "tread") {
+      // Each gauge photo is followed straight away by its reading.
+      setShot(null);
+      setScreen(camReturn);
+      setReading(current.id);
+      return;
+    }
     advance(current, (id) => id === current.id || handled(id));
   };
 
@@ -541,6 +555,35 @@ export default function CaptureApp() {
             />
           )}
 
+          {screen === "loop" && reading && (
+            <ReadingSheet
+              shot={TREAD_SHOTS.find((item) => item.id === reading)}
+              src={library.photoUrls[reading]}
+              value={(insp.tread || {})[reading] || ""}
+              library={library}
+              last={!TREAD_SHOTS.some((item) => item.id !== reading && !treadDone(item.id))}
+              onChange={(text) => update((prev) => ({ ...prev, tread: { ...(prev.tread || {}), [reading]: text } }))}
+              onClose={() => setReading(null)}
+              onRetake={() => {
+                setShot(TREAD_SHOTS.find((item) => item.id === reading));
+                setReading(null);
+                setCamReturn("loop");
+                setScreen("camera");
+              }}
+              onSave={() => {
+                const index = TREAD_SHOTS.findIndex((item) => item.id === reading);
+                const order = [...TREAD_SHOTS.slice(index + 1), ...TREAD_SHOTS.slice(0, index)];
+                const next = order.find((item) => !treadDone(item.id));
+                setReading(null);
+                if (next) {
+                  setShot(next);
+                  setCamReturn("loop");
+                  setScreen("camera");
+                } else showToast("Tread depth complete");
+              }}
+            />
+          )}
+
           {screen === "camera" && shot && (
             <Camera
               shot={shot}
@@ -548,7 +591,15 @@ export default function CaptureApp() {
               photoUrls={library.photoUrls}
               onBack={() => setScreen(camReturn)}
               onAccept={acceptShot}
-              onSkip={() => setSheet({ kind: "skip" })}
+              onSkip={() => {
+                // A tread corner can go without its photo: straight to the reading.
+                if (shot.kind === "tread") {
+                  const id = shot.id;
+                  setShot(null);
+                  setScreen(camReturn);
+                  setReading(id);
+                } else setSheet({ kind: "skip" });
+              }}
             />
           )}
 
@@ -642,8 +693,17 @@ export default function CaptureApp() {
               onOverview={() => setHow(true)}
               onCamera={() => setScreen("loopcam")}
               standard={section.id === "tires" ? WHEEL_SHOTS : null}
+              tread={section.id === "tires" ? TREAD_SHOTS : null}
+              readings={insp.tread || {}}
+              tireMatch={insp.tireMatch || ""}
+              onTireMatch={(text) => update((prev) => ({ ...prev, tireMatch: text }))}
+              library={library}
               skipped={insp.skipped}
               onShot={(item) => {
+                if (item.kind === "tread" && (captured(item.id) || (insp.tread || {})[item.id])) {
+                  setReading(item.id);
+                  return;
+                }
                 setShot(item);
                 setCamReturn("loop");
                 setScreen("camera");
@@ -1098,7 +1158,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
   const index = group.findIndex((item) => item.id === shot.id);
   const last = [...group.slice(0, index)].reverse().find((item) => photoUrls[item.id]);
   const demo = photoUrl(shot.id);
-  const groupName = shot.kind === "car" ? "Exterior 360" : shot.kind === "wheel" ? "Wheels and tires" : shot.kind === "keys" ? "Keys" : "Identity";
+  const groupName = shot.kind === "car" ? "Exterior 360" : shot.kind === "wheel" ? "Wheels and tires" : shot.kind === "tread" ? "Tread depth" : shot.kind === "keys" ? "Keys" : "Identity";
   const lastThumb = (
     <div className="last" aria-hidden="true">
       {last ? <MiniShot shot={last} src={shotImage(last.id, photoUrls)} /> : null}
@@ -1110,7 +1170,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
       <span className="mic">
         <IconChevron />
       </span>
-      <em>Skip</em>
+      <em>{shot.kind === "tread" ? "No photo" : "Skip"}</em>
     </button>
   );
   if (shot.kind === "car") {
@@ -1188,7 +1248,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
             <span className="mic">
               <IconChevron />
             </span>
-            <em>Skip</em>
+            <em>{shot.kind === "tread" ? "No photo" : "Skip"}</em>
           </button>
         )}
       />
@@ -1441,8 +1501,29 @@ function ChoiceSheet({ title, sub, options, tone, onPick, onClose }) {
 
 /* ---------- sections 3 to 7: the photo loop ---------- */
 
-function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera, onEdit, onContinue, standard, skipped = {}, onShot }) {
+function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera, onEdit, onContinue, standard, tread, readings = {}, tireMatch = "", onTireMatch, library, skipped = {}, onShot }) {
   const issues = photos.filter((photo) => photo.status === "issue").length;
+  const wheelsDone = !!standard && standard.every((item) => shotImage(item.id, photoUrls) || skipped[item.id]);
+  const guidedDone = wheelsDone && (tread || []).every((item) => (readings[item.id] || "").trim());
+  const slot = (item, extra, done) => {
+    const src = shotImage(item.id, photoUrls);
+    const isSkipped = !src && skipped[item.id];
+    return (
+      <button
+        key={item.id}
+        type="button"
+        data-shot={item.id}
+        className={"named" + (src ? " d has-photo" : done ? " d" : "") + (isSkipped ? " sk" : "")}
+        onClick={() => onShot(item)}
+      >
+        {src ? <img className="thumb" src={src} alt="" /> : null}
+        <span className="nm-label">
+          {item.label}
+          {isSkipped ? <small>Skipped</small> : extra}
+        </span>
+      </button>
+    );
+  };
   return (
     <section className="scr" data-screen="loop">
       <StatusBar />
@@ -1454,26 +1535,32 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
             <div className="gh">
               <b>Wheels and tires</b>
             </div>
+            <div className="named-grid w4">{standard.map((item) => slot(item, null))}</div>
+            <div className="tire-match">
+              <b>Tire match</b>
+              <span>Optional</span>
+              <div className="tm-field">
+                <NoteField
+                  value={tireMatch}
+                  onChange={onTireMatch}
+                  placeholder="Any mismatch in brand, size or wear?"
+                  targetId="tire-match"
+                  targetLabel="Tire match"
+                  library={library}
+                />
+              </div>
+            </div>
+          </div>
+        ) : null}
+        {tread ? (
+          <div className="card grp">
+            <div className="gh">
+              <b>Tread depth</b>
+            </div>
             <div className="named-grid w4">
-              {standard.map((item) => {
-                const src = shotImage(item.id, photoUrls);
-                const isSkipped = !src && skipped[item.id];
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-shot={item.id}
-                    className={"named" + (src ? " d has-photo" : "") + (isSkipped ? " sk" : "")}
-                    onClick={() => onShot(item)}
-                  >
-                    {src ? <img className="thumb" src={src} alt="" /> : null}
-                    <span className="nm-label">
-                      {item.label}
-                      {isSkipped ? <small>Skipped</small> : null}
-                    </span>
-                  </button>
-                );
-              })}
+              {tread.map((item) =>
+                slot(item, readings[item.id] ? <small className="rd">{readings[item.id]}</small> : shotImage(item.id, photoUrls) ? <small>No reading</small> : null, !!readings[item.id]),
+              )}
             </div>
           </div>
         ) : null}
@@ -1500,7 +1587,7 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
           </div>
         ) : (
           <div className="card stub">
-            <p>No photos yet. Open the camera and work through the section in your own order.</p>
+            <p>{tread ? "No more photos yet. Open the camera for the brakes, curb rash and anything else worth showing." : "No photos yet. Open the camera and work through the section in your own order."}</p>
           </div>
         )}
       </div>
@@ -1508,7 +1595,7 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
         <button className="btn" type="button" onClick={onCamera}>
           <IconCam /> {photos.length ? "Keep shooting" : "Open camera"}
         </button>
-        {photos.length ? (
+        {photos.length || guidedDone ? (
           <button className="next-link" type="button" onClick={onContinue}>
             {continueLabel(section.id)} <IconChevron />
           </button>
@@ -1516,6 +1603,43 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
       </div>
       <HomeInd />
     </section>
+  );
+}
+
+/* After each gauge photo: the reading for that corner. */
+function ReadingSheet({ shot, src, value, library, last, onChange, onClose, onRetake, onSave }) {
+  const ready = !!(value || "").trim();
+  return (
+    <>
+      <div className="sheet-bg" aria-hidden="true" onClick={onClose} />
+      <div className="sheet cap-sheet" role="dialog" aria-label={`${shot.label} tread depth`}>
+        <div className="grab" />
+        <div className="cap-head">
+          {src ? <img src={src} alt="" /> : null}
+          <div>
+            <h3>{shot.label} tread depth</h3>
+            <p>Hold the mic and say the reading, or type it.{src ? "" : " A photo of the gauge is best practice."}</p>
+          </div>
+        </div>
+        <NoteField
+          value={value}
+          onChange={onChange}
+          placeholder="Reading, such as 6/32."
+          targetId={shot.id}
+          targetLabel={`${shot.label} tread depth`}
+          library={library}
+          onSubmit={() => (ready ? onSave() : null)}
+        />
+        <div className="cap-actions">
+          <button className="side-btn light" type="button" onClick={onRetake}>
+            {src ? "Retake" : "Take photo"}
+          </button>
+          <button className="btn" type="button" disabled={!ready} onClick={onSave}>
+            <IconCheck /> {last ? "Save" : "Save, next tire"}
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
 

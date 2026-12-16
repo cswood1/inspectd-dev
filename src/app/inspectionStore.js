@@ -15,6 +15,8 @@ export function freshInspection() {
     functions: STARTER_FUNCTIONS.map((name, index) => ({ id: `fn-${index}`, name, starter: true })),
     section2Done: false,
     photos: [], // free captures in sections 3 to 7: { id, section, status, severity, caption }
+    tread: {}, // tread shot id -> reading, such as 6/32
+    tireMatch: "", // optional note on mismatched tires
     narrative: "",
     gapReasons: {}, // gap key -> reason
     attested: false,
