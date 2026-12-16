@@ -961,7 +961,7 @@ function HowSheet({ section, onClose }) {
               <span className="ov-n">{index + 1}</span>
               <div>
                 <b>{title}</b>
-                <p>{text}</p>
+                <p>{guideText(text)}</p>
               </div>
             </li>
           ))}
@@ -1569,6 +1569,23 @@ function CaptionFields({ photo, library, onChange, onSubmit }) {
   );
 }
 
+/* Guide text can show the photo loop buttons as small chips: [[ok]] and [[issue]]. */
+function guideText(text) {
+  return text.split(/(\[\[ok\]\]|\[\[issue\]\])/).map((part, index) =>
+    part === "[[ok]]" ? (
+      <span key={index} className="mini-pick ok">
+        <IconCheck /> No issue
+      </span>
+    ) : part === "[[issue]]" ? (
+      <span key={index} className="mini-pick issue">
+        <IconLook /> Issue
+      </span>
+    ) : (
+      part
+    )
+  );
+}
+
 function CaptionSheet({ photo, src, library, onChange, onSave, onDiscard }) {
   const issue = photo.status === "issue";
   const ready = (photo.caption || "").trim() && (!issue || photo.severity);
@@ -1580,8 +1597,8 @@ function CaptionSheet({ photo, src, library, onChange, onSave, onDiscard }) {
         <div className="cap-head">
           {src ? <img src={src} alt="" /> : null}
           <div>
-            <h3>{issue ? "Describe the issue" : "What is this?"}</h3>
-            <p>{issue ? "Hold the mic and say the part, the problem and how bad." : "Hold the mic and name it. A word or two is enough."}</p>
+            <h3>{issue ? "Describe the issue" : "Provide a caption"}</h3>
+            <p>{issue ? "Hold the mic and say the part, the problem and how bad." : "Hold the mic and give a brief caption or description. A word or two is enough."}</p>
           </div>
         </div>
         <div className="mark-toggle" role="group" aria-label="Mark the photo">
