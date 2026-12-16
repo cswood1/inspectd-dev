@@ -22,7 +22,7 @@ import { shotImage, useCaptureLibrary } from "./captureStore.js";
 import { stampNow, useInspection } from "./inspectionStore.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteField } from "./NoteField.jsx";
-import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconTrash, IconUpload, SignalIcon } from "./icons.jsx";
+import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconLook, IconTrash, IconUpload, SignalIcon } from "./icons.jsx";
 
 /* ---------- frame and chrome ---------- */
 
@@ -1589,7 +1589,7 @@ function CaptionSheet({ photo, src, library, onChange, onSave, onDiscard }) {
             <IconCheck /> No issue
           </button>
           <button type="button" className={"mt issue" + (issue ? " on" : "")} onClick={() => onChange({ status: "issue" })}>
-            Issue
+            <IconLook /> Issue
           </button>
         </div>
         <CaptionFields photo={photo} library={library} onChange={onChange} onSubmit={() => (ready ? onSave() : null)} />
@@ -1615,10 +1615,10 @@ function PhotoEdit({ photo, src, library, onChange, onBack, onDelete }) {
         {src ? <img className="edit-img" src={src} alt="" /> : null}
         <div className="seg2">
           <button type="button" className={photo.status !== "issue" ? "on" : ""} onClick={() => onChange({ status: "ok", severity: "" })}>
-            No issue
+            <IconCheck /> No issue
           </button>
           <button type="button" className={photo.status === "issue" ? "on" : ""} onClick={() => onChange({ status: "issue" })}>
-            Issue
+            <IconLook /> Issue
           </button>
         </div>
         <CaptionFields photo={photo} library={library} onChange={onChange} onSubmit={onBack} />
