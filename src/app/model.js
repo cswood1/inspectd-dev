@@ -177,7 +177,7 @@ export const SECTIONS = [
   {
     id: "standard",
     guide: [
-      ["Same on every inspection", "Everything in this section is captured the same way every time, before the detailed inspection starts."],
+      ["Same on every inspection", "Everything in this section is captured the same way every time, before the detailed inspection starts.", "info"],
       ["Identity", "VIN plate, door sticker and odometer. Key on, engine off."],
       ["Exterior 360", "Eight guided photos around the car. This is the baseline set; damage is logged in the sections that follow."],
       ["Keys", "Ask the on-site contact for every key and fob that comes with the car. Lay them out together, take one photo, and record how many."],
