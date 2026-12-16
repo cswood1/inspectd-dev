@@ -1,0 +1,7 @@
+/* The demo's page styles: the same base reset and Inter font as the dev app, so buttons and headings look the same. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+
+@tailwind base;
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: #cbd5e1; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
