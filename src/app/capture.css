@@ -1581,3 +1581,5 @@
 .start-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .start-tags span { padding: 7px 12px; border-radius: 999px; background: #e8eef7; color: var(--navy); font-size: 14px; font-weight: 600; line-height: 1.2; }
 .start-tags span.more { background: transparent; border: 1.5px dashed #94a3b8; color: #475569; padding: 5.5px 11px; }
+/* Inspector overview: other items below the overview note. */
+.other-lbl { margin-top: 18px; }

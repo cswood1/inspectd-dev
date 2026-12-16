@@ -295,12 +295,12 @@ export const SECTIONS = [
   {
     id: "narrative",
     guide: [
-      ["Summarize", "The vehicle's overall condition, in your own words."],
-      ["Add the rest", "Anything you noticed that did not fit a section."],
+      ["Overview", "Provide your inspection overview and any additional thoughts."],
+      ["Other items", "Anything that did not fit a section: tap Add another item, name it, then mark it [[ok]] or [[issue]]."],
     ],
     n: 9,
     name: "Inspector overview",
-    purpose: "Your summary of the vehicle, in your own words.",
+    purpose: "Your overview of the inspection, plus anything that did not fit a section.",
     cover: ["Your overall assessment", "Anything that did not fit a section"],
     how: "note",
   },
