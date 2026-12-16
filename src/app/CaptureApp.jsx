@@ -372,7 +372,7 @@ export default function CaptureApp() {
   const handled = (id) => captured(id) || !!insp.skipped[id];
   const s1Handled = SECTION1_SHOTS.filter((item) => handled(item.id)).length;
   const section1Done = library.ready && s1Handled === SECTION1_SHOTS.length && !!insp.keyCount;
-  const started = s1Handled > 0 || !!insp.conditions.weather;
+  const started = s1Handled > 0;
   const gateOf = (section) => sectionGate(section, { section1Done, section2Done: insp.section2Done });
 
   const getRecord = (t) => {
@@ -825,6 +825,10 @@ export default function CaptureApp() {
             <Narrative
               value={insp.narrative}
               others={insp.others || []}
+              conditions={insp.conditions}
+              onCondition={(key, choice) =>
+                update((prev) => ({ ...prev, conditions: { ...prev.conditions, [key]: prev.conditions[key] === choice ? "" : choice } }))
+              }
               onAdd={addOther}
               onOpen={(id) => {
                 setTarget({ kind: "other", id });
@@ -1080,8 +1084,6 @@ function Chips({ options, value, onPick }) {
 
 function StandardCapture({ insp, update, photoUrls, handledCount, done, onContinue, onBack, onOverview, onOpen }) {
   const total = SECTION1_SHOTS.length;
-  const setCondition = (key, value) =>
-    update((prev) => ({ ...prev, conditions: { ...prev.conditions, [key]: prev.conditions[key] === value ? "" : value } }));
   const cell = (item) => {
     const src = shotImage(item.id, photoUrls);
     const skipped = !src && insp.skipped[item.id];
@@ -1098,15 +1100,6 @@ function StandardCapture({ insp, update, photoUrls, handledCount, done, onContin
       </div>
       <div className="scroll">
         <SectionHint onOverview={onOverview} />
-        <div className="card grp">
-          <div className="gh">
-            <b>Environmental conditions</b>
-          </div>
-          <div className="lbl">Weather</div>
-          <Chips options={WEATHER} value={insp.conditions.weather} onPick={(value) => setCondition("weather", value)} />
-          <div className="lbl">Lighting</div>
-          <Chips options={LIGHTING} value={insp.conditions.lighting} onPick={(value) => setCondition("lighting", value)} />
-        </div>
         <div className="card grp">
           <div className="gh">
             <b>Identity</b>
@@ -1857,13 +1850,23 @@ function PhotoEdit({ photo, src, library, onChange, onBack, onDelete }) {
 
 /* ---------- 9, 10 and after ---------- */
 
-function Narrative({ value, others = [], library, onChange, onOverview, onBack, onContinue, onAdd, onOpen }) {
+function Narrative({ value, others = [], conditions, onCondition, library, onChange, onOverview, onBack, onContinue, onAdd, onOpen }) {
   return (
     <section className="scr" data-screen="narrative">
       <StatusBar />
       <Bar small="Section 9" title="Inspector overview" onBack={onBack} />
       <div className="scroll">
         <SectionHint onOverview={onOverview} />
+        <div className="card grp">
+          <div className="gh">
+            <b>Environmental conditions</b>
+          </div>
+          <div className="lbl">Weather</div>
+          <Chips options={WEATHER} value={conditions.weather} onPick={(choice) => onCondition("weather", choice)} />
+          <div className="lbl">Lighting</div>
+          <Chips options={LIGHTING} value={conditions.lighting} onPick={(choice) => onCondition("lighting", choice)} />
+        </div>
+        <div className="lbl ov-lbl">Overview</div>
         <NoteField
           value={value}
           onChange={onChange}
