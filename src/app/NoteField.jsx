@@ -2,12 +2,13 @@ import { useEffect, useRef } from "react";
 import { IconMic } from "./icons.jsx";
 import { useHoldTalk } from "./holdTalk.js";
 import { newNoteId } from "./captureStore.js";
+import { DEMO, demoScript } from "./demo.js";
 
-const canTranscribe = typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+const canTranscribe = DEMO || (typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition));
 
 /* One note field everywhere: a text box with a full-width Hold to talk button under it. Spoken words
    land in the box, where they can be read and fixed; typing works too, and Return saves. */
-export function NoteField({ value, onChange, placeholder, targetId, targetLabel, library, onSubmit }) {
+export function NoteField({ value, onChange, placeholder, targetId, targetLabel, library, onSubmit, demoHint = "" }) {
   const talk = useHoldTalk();
   const ended = useRef(false);
   const boxRef = useRef(null);
@@ -24,7 +25,7 @@ export function NoteField({ value, onChange, placeholder, targetId, targetLabel,
 
   const down = (event) => {
     ended.current = false;
-    talk.begin(event);
+    talk.begin(event, DEMO ? demoScript(targetId, demoHint) : "");
   };
   const up = async () => {
     if (ended.current) return;

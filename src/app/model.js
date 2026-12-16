@@ -48,7 +48,7 @@ export const JOB = {
     "Seller is home all afternoon. Call 15 minutes before arriving.",
   ],
   attachments: [
-    { src: "/portal/reports/20260616-150555-e65ab2/images/img-042.webp", label: "Rear damage, sent by client" },
+    { src: `${import.meta.env.BASE_URL || "/"}portal/reports/20260616-150555-e65ab2/images/img-042.webp`, label: "Rear damage, sent by client" },
   ],
   /* NHTSA recalls issued for the 2018 Crosstrek. Whether each is still open on this VIN is not known. */
   watch: [

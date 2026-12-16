@@ -1483,6 +1483,7 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
               targetLabel={title}
               library={library}
               onSubmit={onSave}
+              demoHint={`:${status}`}
             />
             {info.photo ? (
               <div className="ph-strip">
@@ -1785,6 +1786,7 @@ function CaptionFields({ photo, library, onChange, onSubmit }) {
         targetLabel={issue ? "Issue" : "Caption"}
         library={library}
         onSubmit={onSubmit}
+        demoHint={`${photo.section}:${photo.status}`}
       />
       {issue ? (
         <>

@@ -73,6 +73,12 @@ real camera and microphone and keeps everything on the phone: inspection state i
 
 The design notes behind it live in the Capture app flow spec doc.
 
+**Shareable demo.** `npm run build:demo` writes a self-contained static copy of the capture app to `dist-demo/`
+(no access gate, relative paths, host it anywhere). It never asks for the camera or microphone: the shutter drops
+in a sample photo that fits the shot, and Hold to talk types a sample note word by word. Demo-only behaviour is
+behind `VITE_CAPTURE_DEMO`, set only by `vite.demo.config.js`, so `/app` here is unchanged. Sample photos and
+notes are in `src/app/demo.js`.
+
 ### External surfaces
 
 | Area / tab | File | What it is |
