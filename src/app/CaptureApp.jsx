@@ -676,7 +676,7 @@ export default function CaptureApp() {
               </div>
               <ShotCamera
                 shotKey={`${section.id}-loop`}
-                hint="Take a photo, then mark it."
+                hint="Take a photo, then tag it."
                 caption={null}
                 placeholder={<Scene kind="id" />}
                 overlay={<Overlay />}
