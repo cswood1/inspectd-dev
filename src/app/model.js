@@ -281,9 +281,9 @@ export const SECTIONS = [
   {
     id: "road",
     guide: [
-      ["Only if it is safe", "And only if the seller allows it."],
-      ["Drive", "Steering, braking, shifting, noises and warning lights."],
-      ["Answer and talk", "OK, Issue or Couldn't drive, then talk through the drive."],
+      ["Check first", "Drive only if it is safe and the seller allows it. If not, mark Couldn't drive and say why."],
+      ["Conduct a short road test", "Steering, braking, shifting, noises and warning lights."],
+      ["Record your findings", "Mark OK, Issue or Couldn't drive, then add your notes."],
     ],
     n: 8,
     name: "Road test",
