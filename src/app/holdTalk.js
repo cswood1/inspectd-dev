@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { DEMO } from "./demo.js";
 
 const MIN_HOLD_MS = 350;
 
@@ -34,7 +35,10 @@ export function useHoldTalk() {
     stopStream();
   }, []);
 
-  const begin = (event) => {
+  const demoTimer = useRef(null);
+  const demoText = useRef("");
+
+  const begin = (event, script = "") => {
     if (event.button != null && event.button !== 0) return;
     event.preventDefault();
     try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* pointer capture is optional */ }
@@ -47,6 +51,22 @@ export function useHoldTalk() {
     transcript.current = "";
     setMicMessage("");
     setLiveText("");
+
+    if (DEMO) {
+      // The demo types a sample note word by word, as live transcription would.
+      const words = (script || "").split(" ").filter(Boolean);
+      demoText.current = script || "";
+      let count = 0;
+      setListening(true);
+      window.clearInterval(demoTimer.current);
+      demoTimer.current = window.setInterval(() => {
+        count += 1;
+        transcript.current = words.slice(0, count).join(" ");
+        setLiveText(transcript.current);
+        if (count >= words.length) window.clearInterval(demoTimer.current);
+      }, 140);
+      return;
+    }
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       holding.current = false;
@@ -117,6 +137,14 @@ export function useHoldTalk() {
     const elapsed = Date.now() - started.current;
     holding.current = false;
     session.current += 1;
+    if (DEMO) {
+      // Letting go early still keeps the whole sample note.
+      window.clearInterval(demoTimer.current);
+      setListening(false);
+      setLiveText("");
+      if (elapsed < MIN_HOLD_MS) return Promise.resolve({ tooShort: true });
+      return Promise.resolve({ tooShort: false, audio: null, transcript: demoText.current });
+    }
     const recorder = recorderRef.current;
     const speech = speechRef.current;
     recorderRef.current = null;

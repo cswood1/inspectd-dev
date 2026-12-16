@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { IconCheck, IconLook, IconTarget } from "./icons.jsx";
+import { DEMO, demoPhotoUrl } from "./demo.js";
 
 async function openEnvironmentCamera() {
-  if (!navigator.mediaDevices?.getUserMedia) {
+  if (DEMO || !navigator.mediaDevices?.getUserMedia) {
     const error = new Error("no getUserMedia");
     error.name = "NotSupportedError";
     throw error;
@@ -32,9 +33,13 @@ async function openEnvironmentCamera() {
 const SAMPLE_REPORT = "/portal/reports/20261028-120952-5a7c31";
 let samples = null;
 let sampleIndex = 0;
-const isDesktop = () => typeof window !== "undefined" && window.matchMedia && !window.matchMedia("(pointer: coarse)").matches;
+const isDesktop = () => DEMO || (typeof window !== "undefined" && window.matchMedia && !window.matchMedia("(pointer: coarse)").matches);
 
-async function nextSample() {
+async function nextSample(shotKey) {
+  if (DEMO) {
+    const res = await fetch(demoPhotoUrl(shotKey));
+    return res.ok ? res.blob() : null;
+  }
   if (!samples) {
     const res = await fetch(`${SAMPLE_REPORT}/report.json`);
     const report = await res.json();
@@ -200,7 +205,7 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
   };
 
   const takeSample = async () => {
-    const blob = await nextSample().catch(() => null);
+    const blob = await nextSample(shotKey).catch(() => null);
     if (!blob) return;
     setFlash(true);
     window.setTimeout(() => setFlash(false), 350);
