@@ -3,14 +3,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import CaptureApp from "./CaptureApp.jsx";
+import "./demo.css";
 
-const style = document.createElement("style");
-style.textContent = `
-  html, body, #root { margin: 0; padding: 0; height: 100%; background: #cbd5e1; }
-  * { box-sizing: border-box; }
-  body { font-family: Inter, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
-`;
-document.head.appendChild(style);
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
