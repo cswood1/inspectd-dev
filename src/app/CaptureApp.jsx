@@ -1951,9 +1951,10 @@ function sectionReview(section, insp, photoUrls, gaps) {
   } else if (LOOP.includes(id)) {
     let n = insp.photos.filter((photo) => photo.section === id).length;
     if (id === "tires") n += [...WHEEL_SHOTS, ...TREAD_SHOTS].filter((item) => photoUrls[item.id]).length;
-    summary = `${n} ${n === 1 ? "photo" : "photos"} · about ${section.target} recommended`;
+    summary = `${n} ${n === 1 ? "photo" : "photos"} · ${section.target} recommended`;
     tooFew = n < Math.ceil(section.target / 2);
     short = n < Math.ceil(section.target * 0.75);
+    if (tooFew) lines.push("Add more or give a reason.");
   } else if (id === "road") {
     summary = insp.steps.road?.status ? statusLabel(insp.steps.road) : "No answer";
     short = insp.steps.road?.status === "couldnt";
