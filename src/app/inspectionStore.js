@@ -18,6 +18,7 @@ export function freshInspection() {
     tread: {}, // tread shot id -> reading, such as 6/32
     tireMatch: "", // optional note on mismatched tires
     narrative: "",
+    others: [], // items added in the inspector overview that did not fit a section
     gapReasons: {}, // gap key -> reason
     attested: false,
     submittedAt: "",

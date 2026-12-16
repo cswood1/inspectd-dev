@@ -270,6 +270,17 @@ const FUNCTION_INFO = {
   photoLabel: "Add photo",
 };
 
+/* Items added in the inspector overview: anything that did not fit a section. */
+const OTHER_INFO = {
+  answers: [
+    ["ok", "No issue", "Worth noting, nothing wrong"],
+    ["issue", "Issue", "Something is off"],
+  ],
+  notes: { ok: "Anything worth noting? Optional.", issue: "What is off?" },
+  photo: true,
+  photoLabel: "Add photo",
+};
+
 const SAMPLE_REPORT_URL = "https://www.inspectd.com/report/partner/coldstart/0478d0ec97b23857f015d67e4220c06ad1c54d6c81a1457a19ce7d5dfa5352a3";
 const LOOP = ["exterior", "tires", "hood", "interior", "underbody"];
 const STEP_SECTION = { cold: "systems", obd: "systems", road: "road" };
@@ -315,7 +326,7 @@ export function findGaps(insp, photoUrls) {
 
 function statusLabel(record) {
   if (!record || !record.status) return "";
-  if (record.status === "ok") return "OK";
+  if (record.status === "ok") return record.id?.startsWith("ot-") ? "No issue" : "OK";
   if (record.status === "couldnt") return "Couldn't conduct";
   const sev = SEVERITY.find(([id]) => id === record.severity);
   return sev ? `Issue · ${sev[1]}` : "Issue";
@@ -367,6 +378,7 @@ export default function CaptureApp() {
   const getRecord = (t) => {
     if (!t) return null;
     if (t.kind === "step") return insp.steps[t.id] || {};
+    if (t.kind === "other") return (insp.others || []).find((item) => item.id === t.id) || null;
     return insp.functions.find((fn) => fn.id === t.id) || null;
   };
   const patchRecord = (t, patch) => {
@@ -374,6 +386,7 @@ export default function CaptureApp() {
       if (t.kind === "step") {
         return { ...prev, steps: { ...prev.steps, [t.id]: { ...(prev.steps[t.id] || {}), ...patch } } };
       }
+      if (t.kind === "other") return { ...prev, others: (prev.others || []).map((item) => (item.id === t.id ? { ...item, ...patch } : item)) };
       return { ...prev, functions: prev.functions.map((fn) => (fn.id === t.id ? { ...fn, ...patch } : fn)) };
     });
   };
@@ -463,17 +476,25 @@ export default function CaptureApp() {
   const saveRecord = () => {
     const record = getRecord(target) || {};
     if (target.kind === "fn" && !(record.name || "").trim()) return showToast("Name what you checked first");
+    if (target.kind === "other" && !(record.name || "").trim()) return showToast("Name the item first");
     if (!record.status) return showToast("Choose an answer first");
     if (record.status === "issue" && !record.severity) return showToast("Choose how bad it is");
     if (record.status !== "ok" && !(record.note || "").trim()) return showToast(record.status === "issue" ? "Say or type what was off" : "Say or type why");
     if (target.id === "road") continueFrom("road");
-    else setScreen(target.kind === "fn" ? "functions" : "systems");
+    else setScreen(target.kind === "fn" ? "functions" : target.kind === "other" ? "narrative" : "systems");
   };
 
   const addFunction = (name = "") => {
     const id = `fn-${Date.now().toString(36)}`;
     update((prev) => ({ ...prev, functions: [...prev.functions, { id, name }] }));
     setTarget({ kind: "fn", id });
+    setScreen("record");
+  };
+
+  const addOther = () => {
+    const id = `ot-${Date.now().toString(36)}`;
+    update((prev) => ({ ...prev, others: [...(prev.others || []), { id, name: "" }] }));
+    setTarget({ kind: "other", id });
     setScreen("record");
   };
 
@@ -646,7 +667,10 @@ export default function CaptureApp() {
                 if (target.kind === "fn" && !record.starter && !record.status) {
                   update((prev) => ({ ...prev, functions: prev.functions.filter((fn) => fn.id !== target.id) }));
                 }
-                setScreen(target.kind === "fn" ? "functions" : target.id === "road" ? "sections" : "systems");
+                if (target.kind === "other" && !record.status) {
+                  update((prev) => ({ ...prev, others: (prev.others || []).filter((item) => item.id !== target.id) }));
+                }
+                setScreen(target.kind === "fn" ? "functions" : target.kind === "other" ? "narrative" : target.id === "road" ? "sections" : "systems");
               }}
               onPhoto={() => setScreen("recordcam")}
               onOverview={target.id === "road" ? () => {
@@ -666,7 +690,7 @@ export default function CaptureApp() {
                   <IconBack />
                 </button>
                 <div className="t">
-                  <small>{target.id === "road" ? "Road test" : "Cold start and systems check"}</small>
+                  <small>{target.id === "road" ? "Road test" : target.kind === "other" ? "Inspector overview" : "Cold start and systems check"}</small>
                   <b>{target.kind === "step" ? STEP_INFO[target.id].photoLabel : record?.name || "Function"}</b>
                 </div>
               </div>
@@ -800,6 +824,12 @@ export default function CaptureApp() {
           {screen === "narrative" && (
             <Narrative
               value={insp.narrative}
+              others={insp.others || []}
+              onAdd={addOther}
+              onOpen={(id) => {
+                setTarget({ kind: "other", id });
+                setScreen("record");
+              }}
               library={library}
               onChange={(narrative) => update((prev) => ({ ...prev, narrative }))}
               onOverview={() => {
@@ -1357,11 +1387,20 @@ function Functions({ functions, onBack, onOpen, onAdd, onOverview }) {
 
 function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUpload, onSave, onOverview }) {
   const step = target.kind === "step" ? STEP_INFO[target.id] : null;
-  const info = step || FUNCTION_INFO;
+  const other = target.kind === "other";
+  const info = step || (other ? OTHER_INFO : FUNCTION_INFO);
   const fileRef = useRef(null);
   const name = record.name || "";
-  const title = step ? step.title : name || "Add a function";
-  const prompt = step ? step.prompt : name ? `Check the ${name.toLowerCase()} and tell us how it works.` : "Name what you checked, then tell us how it works.";
+  const title = step ? step.title : name || (other ? "Add an item" : "Add a function");
+  const prompt = step
+    ? step.prompt
+    : other
+      ? name
+        ? "Mark it No issue or Issue, then add a note."
+        : "Name the item, then mark it No issue or Issue."
+      : name
+        ? `Check the ${name.toLowerCase()} and tell us how it works.`
+        : "Name what you checked, then tell us how it works.";
   const photos = record.photos || [];
   const status = record.status || "";
   const onFile = (event) => {
@@ -1379,14 +1418,14 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
   return (
     <section className="scr" data-screen="record">
       <StatusBar />
-      <Bar small={target.id === "road" ? "Section 8" : step ? "Cold start and systems check" : "Functions check"} title={title} onBack={onBack} />
+      <Bar small={target.id === "road" ? "Section 8" : other ? "Inspector overview" : step ? "Cold start and systems check" : "Functions check"} title={title} onBack={onBack} />
       <div className="scroll">
         {onOverview ? <SectionHint onOverview={onOverview}>Only if it is safe and allowed</SectionHint> : null}
         {!step && !record.starter ? (
           <input
             className="fn-name"
             value={name}
-            placeholder="What did you check? For example, sunroof"
+            placeholder={other ? "What is it? For example, aftermarket tint" : "What did you check? For example, sunroof"}
             onChange={(event) => onChange({ name: event.target.value })}
           />
         ) : null}
@@ -1817,7 +1856,7 @@ function PhotoEdit({ photo, src, library, onChange, onBack, onDelete }) {
 
 /* ---------- 9, 10 and after ---------- */
 
-function Narrative({ value, library, onChange, onOverview, onBack, onContinue }) {
+function Narrative({ value, others = [], library, onChange, onOverview, onBack, onContinue, onAdd, onOpen }) {
   return (
     <section className="scr" data-screen="narrative">
       <StatusBar />
@@ -1827,11 +1866,29 @@ function Narrative({ value, library, onChange, onOverview, onBack, onContinue })
         <NoteField
           value={value}
           onChange={onChange}
-          placeholder="Hold the mic and talk through the vehicle as you would to the buyer."
+          placeholder="Provide your inspection overview and any additional thoughts."
           targetId="narrative"
           targetLabel="Inspector overview"
           library={library}
         />
+        <div className="lbl other-lbl">Other items</div>
+        {others.length ? (
+          <div className="card grp">
+            {others.map((item) => (
+              <button key={item.id} className={"ck" + (item.status ? " done" : "")} type="button" onClick={() => onOpen(item.id)}>
+                <StatusDot record={item} />
+                <span>
+                  <b>{item.name || "Unnamed"}</b>
+                  {item.status ? <span className="s">{[statusLabel(item), item.note].filter(Boolean).join(" · ")}</span> : null}
+                </span>
+                <IconChevron />
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <button className="add-row" type="button" onClick={onAdd}>
+          + Add another item
+        </button>
       </div>
       <div className="foot">
         <button className="btn" type="button" onClick={onContinue} disabled={!value.trim()}>
@@ -1851,6 +1908,9 @@ function allIssues(insp) {
   });
   insp.functions.forEach((fn) => {
     if (fn.status === "issue") lines.push({ key: fn.id, where: fn.name, text: fn.note, severity: fn.severity });
+  });
+  (insp.others || []).forEach((item) => {
+    if (item.status === "issue") lines.push({ key: item.id, where: item.name, text: item.note, severity: item.severity });
   });
   insp.photos.forEach((photo) => {
     if (photo.status === "issue") {
