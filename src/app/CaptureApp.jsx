@@ -846,6 +846,7 @@ export default function CaptureApp() {
               insp={insp}
               photoUrls={library.photoUrls}
               update={update}
+              library={library}
               onBack={() => setScreen("sections")}
               onGo={(id) => {
                 setSectionId(id);
@@ -1921,14 +1922,20 @@ function allIssues(insp) {
   return lines;
 }
 
-function Review({ insp, photoUrls, update, onBack, onGo, onSubmit }) {
+function Review({ insp, photoUrls, update, library, onBack, onGo, onSubmit }) {
   const gaps = findGaps(insp, photoUrls);
   const needs = gaps.filter((gap) => gap.kind === "need");
   const open = needs.filter((gap) => !(insp.gapReasons[gap.key] || "").trim());
   const issues = allIssues(insp);
   const photoCount = Object.keys(photoUrls).length;
-  const setReason = (key, value) => update((prev) => ({ ...prev, gapReasons: { ...prev.gapReasons, [key]: value } }));
   const submitted = !!insp.submittedAt;
+  const [reasonFor, setReasonFor] = useState(null);
+  const [draft, setDraft] = useState("");
+  const saveReason = () => {
+    const key = reasonFor.key;
+    update((prev) => ({ ...prev, gapReasons: { ...prev.gapReasons, [key]: draft } }));
+    setReasonFor(null);
+  };
   return (
     <section className="scr" data-screen="review">
       <StatusBar />
@@ -1939,17 +1946,17 @@ function Review({ insp, photoUrls, update, onBack, onGo, onSubmit }) {
             <b>This inspection</b>
           </div>
           <dl className="kv tight">
+            <dt>Vehicle</dt>
+            <dd>{JOB.name}</dd>
             <dt>Photos</dt>
             <dd>{photoCount}</dd>
             <dt>Issues</dt>
             <dd>{issues.length}</dd>
-            <dt>Conditions</dt>
-            <dd>{[insp.conditions.weather, insp.conditions.lighting].filter(Boolean).join(" · ") || "Not set"}</dd>
           </dl>
         </div>
         <div className={"card grp" + (gaps.length ? "" : " good")}>
           <div className="gh">
-            <b>{gaps.length ? "Gaps" : "No gaps"}</b>
+            <b>{gaps.length ? "Needs attention" : "Nothing needs attention"}</b>
             {needs.length ? <span>{open.length ? `${open.length} need a reason` : "All explained"}</span> : null}
           </div>
           {gaps.map((gap) => (
@@ -1957,15 +1964,20 @@ function Review({ insp, photoUrls, update, onBack, onGo, onSubmit }) {
               <button type="button" className="gap-go" onClick={() => onGo(gap.section)}>
                 <b>{gap.label}</b>
                 {gap.kind === "skip" ? <small>Reason: {gap.reason}</small> : null}
+                {gap.kind === "need" && (insp.gapReasons[gap.key] || "").trim() ? <small>Reason: {insp.gapReasons[gap.key]}</small> : null}
                 {gap.kind === "info" ? <small>For information. Fewer photos can be right.</small> : null}
               </button>
               {gap.kind === "need" ? (
-                <input
-                  className="gap-why"
-                  value={insp.gapReasons[gap.key] || ""}
-                  placeholder="Why? A few words"
-                  onChange={(event) => setReason(gap.key, event.target.value)}
-                />
+                <button
+                  type="button"
+                  className="gap-why-btn"
+                  onClick={() => {
+                    setDraft(insp.gapReasons[gap.key] || "");
+                    setReasonFor(gap);
+                  }}
+                >
+                  {(insp.gapReasons[gap.key] || "").trim() ? "Edit reason" : "Add a reason"}
+                </button>
               ) : null}
             </div>
           ))}
@@ -1999,9 +2011,40 @@ function Review({ insp, photoUrls, update, onBack, onGo, onSubmit }) {
       </div>
       <div className="foot">
         <button className="btn" type="button" disabled={submitted || open.length > 0 || !insp.attested} onClick={onSubmit}>
-          <IconCheck /> {submitted ? "Submitted" : open.length ? `${open.length} gaps need a reason` : !insp.attested ? "Confirm to submit" : "Submit inspection"}
+          <IconCheck /> {submitted ? "Submitted" : open.length ? `${open.length} ${open.length === 1 ? "item needs" : "items need"} a reason` : !insp.attested ? "Confirm to submit" : "Submit inspection"}
         </button>
       </div>
+      {reasonFor ? (
+        <>
+          <div className="sheet-bg" aria-hidden="true" onClick={() => setReasonFor(null)} />
+          <div className="sheet cap-sheet" role="dialog" aria-label="Add a reason">
+            <div className="grab" />
+            <div className="cap-head">
+              <div>
+                <h3>{reasonFor.label}</h3>
+                <p>Say or type why, in a few words.</p>
+              </div>
+            </div>
+            <NoteField
+              value={draft}
+              onChange={setDraft}
+              placeholder="For example, seller would not allow it."
+              targetId={`reason-${reasonFor.key}`}
+              targetLabel={reasonFor.label}
+              library={library}
+              onSubmit={() => (draft.trim() ? saveReason() : null)}
+            />
+            <div className="cap-actions">
+              <button className="side-btn light" type="button" onClick={() => setReasonFor(null)}>
+                Cancel
+              </button>
+              <button className="btn" type="button" disabled={!draft.trim()} onClick={saveReason}>
+                <IconCheck /> Save reason
+              </button>
+            </div>
+          </div>
+        </>
+      ) : null}
       <HomeInd />
     </section>
   );

@@ -1583,3 +1583,5 @@
 .start-tags span.more { background: transparent; border: 1.5px dashed #94a3b8; color: #475569; padding: 5.5px 11px; }
 /* Inspector overview: other items below the overview note. */
 .other-lbl { margin-top: 18px; }
+/* Review: a plain button opens the reason sheet. */
+.cap-phone .gap-why-btn { margin-top: 8px; padding: 0; background: none; border: 0; font: 700 13px var(--head); color: var(--cobalt); }
