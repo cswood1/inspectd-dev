@@ -294,9 +294,9 @@ export const SECTIONS = [
   {
     id: "narrative",
     guide: [
-      ["Conditions", "The weather and lighting during the inspection, since both affect what the photos can show."],
       ["Overview", "Provide your inspection overview and any additional thoughts."],
       ["Other items", "Anything that did not fit a section: tap Add another item, name it, then mark it [[ok]] or [[issue]]."],
+      ["Conditions", "The weather and lighting during the inspection, since both affect what the photos can show."],
     ],
     n: 9,
     name: "Inspector overview",
