@@ -923,11 +923,11 @@ function Details({ started, onStart, onReset }) {
           </div>
         </div>
         <div className="card brief">
-          <h4>Brief</h4>
+          <h4>Inspector brief</h4>
           <div className="fg">
             <div className="gl">
               <i />
-              From {JOB.client}
+              From client
             </div>
             <ul>
               {JOB.request.map((line) => (
