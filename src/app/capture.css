@@ -1577,3 +1577,6 @@
   font: 700 13px var(--head);
 }
 .start-foot { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); line-height: 1.6; }
+/* What to capture: the areas as tags, in no set order. */
+.start-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.start-tags span { padding: 7px 12px; border-radius: 999px; background: #e8eef7; color: var(--navy); font-size: 14px; font-weight: 600; line-height: 1.2; }
