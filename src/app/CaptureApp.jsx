@@ -23,7 +23,7 @@ import { shotImage, useCaptureLibrary } from "./captureStore.js";
 import { stampNow, useInspection } from "./inspectionStore.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteField } from "./NoteField.jsx";
-import { DEMO } from "./demo.js";
+import { DEMO, demoSceneUrl } from "./demo.js";
 import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconLook, IconTrash, IconUpload, SignalIcon } from "./icons.jsx";
 
 /* ---------- frame and chrome ---------- */
@@ -1251,7 +1251,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
           shotKey={shot.id}
           hint={shot.hint}
           caption={shot.caption}
-          placeholder={demo ? <img className="scene" src={demo} alt="" /> : <Scene kind="car" />}
+          placeholder={DEMO ? <img className="scene" src={demoSceneUrl(shot.id)} alt="" /> : demo ? <img className="scene" src={demo} alt="" /> : <Scene kind="car" />}
           overlay={<Overlay shot={shot} landscape />}
           onAccept={onAccept}
           header={(
@@ -1303,7 +1303,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
         shotKey={shot.id}
         hint={shot.hint}
         caption={shot.caption}
-        placeholder={demo ? <img className="scene" src={demo} alt="" /> : <Scene kind={shot.kind} />}
+        placeholder={DEMO ? <img className="scene" src={demoSceneUrl(shot.id)} alt="" /> : demo ? <img className="scene" src={demo} alt="" /> : <Scene kind={shot.kind} />}
         overlay={<Overlay shot={shot} />}
         onAccept={onAccept}
         left={(

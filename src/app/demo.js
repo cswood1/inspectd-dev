@@ -28,17 +28,30 @@ function card(title, sub) {
   );
 }
 
-/* The car as the walk-around outline shows it at this angle, on a plain ground. */
-function car(angle) {
+/* The car at this angle, drawn from the walk-around outline: a dark gray SUV in a parking lot. In the
+   viewfinder it sits a little off the outline (offset), so it is clear the car is lined up to the guide;
+   the saved shot is the car itself. The frame matches the landscape overlay's. */
+function car(angle, offset = false) {
   const { body, detail } = overlayFor(angle, JOB.body);
+  const shift = offset ? `translate(170 291) scale(0.93) translate(-195 -285)` : "";
+  const stalls = Array.from({ length: 11 }, (_, i) => `<path d="M${-200 + i * 80},500 L${-150 + i * 80},350" stroke="#e5e7eb" stroke-width="2.2" opacity="0.8"/>`).join("");
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 120 390 300" preserveAspectRatio="xMidYMid meet">` +
-    `<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbe7f3"/><stop offset="1" stop-color="#eef3f8"/></linearGradient></defs>` +
-    `<rect x="0" y="0" width="400" height="600" fill="url(#s)"/>` +
-    `<rect x="0" y="360" width="400" height="200" fill="#c9d1da"/>` +
-    `<path d="${body}" fill="#556274" stroke="#1f2937" stroke-width="2" stroke-linejoin="round"/>` +
-    `<path d="${detail}" fill="none" stroke="#cbd5e1" stroke-width="1.4" stroke-linejoin="round"/>` +
-    `</svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1062" height="696" viewBox="-95 100 580 370" preserveAspectRatio="xMidYMid slice">` +
+    `<defs>` +
+    `<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bcd3ea"/><stop offset="1" stop-color="#e8eef5"/></linearGradient>` +
+    `<linearGradient id="lot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b939e"/><stop offset="1" stop-color="#6b7380"/></linearGradient>` +
+    `<linearGradient id="paint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7b8696"/><stop offset="0.45" stop-color="#4b5563"/><stop offset="1" stop-color="#2b323c"/></linearGradient>` +
+    `<radialGradient id="shade" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#1f2937" stop-opacity="0.55"/><stop offset="1" stop-color="#1f2937" stop-opacity="0"/></radialGradient>` +
+    `</defs>` +
+    `<rect x="-200" y="0" width="800" height="360" fill="url(#sky)"/>` +
+    `<rect x="-200" y="236" width="800" height="10" fill="#a7b3a1" opacity="0.7"/>` +
+    `<rect x="-200" y="246" width="800" height="300" fill="url(#lot)"/>` +
+    stalls +
+    `<g transform="${shift}">` +
+    `<ellipse cx="195" cy="${offset ? 380 : 378}" rx="150" ry="12" fill="url(#shade)"/>` +
+    `<path d="${body}" fill="url(#paint)" stroke="#111827" stroke-width="1.6" stroke-linejoin="round"/>` +
+    `<path d="${detail}" fill="#111827" fill-opacity="0.55" fill-rule="evenodd" stroke="#cbd5e1" stroke-width="0.9" stroke-linejoin="round"/>` +
+    `</g></svg>`
   );
 }
 
@@ -159,6 +172,17 @@ function drawingFor(shotKey = "") {
   if (shotKey === "obd-cam") return card("Sample photo", "OBD scanner");
   if (shotKey === "road-cam") return card("Sample photo", "Road test");
   return card("Sample photo", "");
+}
+
+/* What the viewfinder shows before the shutter, as an image address: for the walk-around, the car a
+   little off the outline; for other guided shots, the same drawing as the photo. */
+export function demoSceneUrl(shotKey = "") {
+  let drawing;
+  if (/^c-\d+$/.test(shotKey)) {
+    const angles = [0, -45, -90, -135, 180, 135, 90, 45];
+    drawing = car(angles[Number(shotKey.slice(2))] ?? 0, true);
+  } else drawing = drawingFor(shotKey);
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawing)}`;
 }
 
 /* The stand-in for this shot, as an image file. */
