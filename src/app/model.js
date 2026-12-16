@@ -20,7 +20,7 @@ export function photoUrl(id) {
 }
 
 /* Starts dead front, then steps 30 degrees at a time down the passenger side, across the rear and up the driver side. */
-export const ANGLES = [0, -30, -60, -90, -120, -150, 180, 150, 120, 90, 60, 30];
+export const ANGLES = [0, -45, -90, -135, 180, 135, 90, 45];
 
 /* Inspection IDs: INS, then year and month (2612 is December 2026), then C for consumer or E for enterprise,
    then a random three-character code. */
@@ -86,18 +86,14 @@ export const ID_SHOTS = [
 
 /* Positive angles are on the driver side (the car's left), 0 is straight on at the front. */
 const PLACES = {
-  30: "Front, driver corner",
   0: "Front",
-  "-30": "Front, passenger corner",
-  "-60": "Passenger side, front",
-  "-90": "Passenger side, full",
-  "-120": "Passenger side, rear",
-  "-150": "Rear, passenger corner",
+  "-45": "Front, passenger corner",
+  "-90": "Passenger side",
+  "-135": "Rear, passenger corner",
   180: "Rear",
-  150: "Rear, driver corner",
-  120: "Driver side, rear",
-  90: "Driver side, full",
-  60: "Driver side, front",
+  135: "Rear, driver corner",
+  90: "Driver side",
+  45: "Front, driver corner",
 };
 
 export const CLOSED_SHOTS = ANGLES.map((angle, index) => ({
@@ -183,7 +179,7 @@ export const SECTIONS = [
     guide: [
       ["Same on every inspection", "Everything in this section is captured the same way every time, before the detailed inspection starts."],
       ["Identity", "VIN plate, door sticker and odometer. Key on, engine off."],
-      ["Exterior 360", "Twelve guided photos around the car. This is the baseline set; damage is logged in the sections that follow."],
+      ["Exterior 360", "Eight guided photos around the car. This is the baseline set; damage is logged in the sections that follow."],
       ["Keys", "Ask the on-site contact for every key and fob that comes with the car. Lay them out together, take one photo, and record how many."],
     ],
     n: 1,

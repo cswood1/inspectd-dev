@@ -1,7 +1,7 @@
-"""Builds the 12 walk-around overlays for each body type from a simple 3D model.
+"""Builds the 8 walk-around overlays for each body type from a simple 3D model.
 
 Each body type is described in metres: a side profile for the lower body (bumper to beltline), a roof profile for
-the greenhouse, wheel positions and sizes. The script lofts those into solids, views them from 12 positions around
+the greenhouse, wheel positions and sizes. The script lofts those into solids, views them from 8 positions around
 the car with a phone-height perspective camera, and writes two SVG paths per angle:
 
   body    the outer silhouette, unioned and lightly smoothed
@@ -22,7 +22,7 @@ from pathlib import Path
 from shapely.geometry import MultiPoint, Polygon
 from shapely.ops import unary_union
 
-ANGLES = [0, -30, -60, -90, -120, -150, 180, 150, 120, 90, 60, 30]
+ANGLES = [0, -45, -90, -135, 180, 135, 90, 45]
 VIEW_W, VIEW_H = 390, 520
 FIT_W, FIT_H = 330, 185  # the largest box an overlay may fill; front and rear views are height-bound
 CENTER = (195, 285)

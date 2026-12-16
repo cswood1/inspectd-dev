@@ -5,10 +5,10 @@ import { resolve } from "node:path";
 
 /*
  * The shareable capture app demo: npm run build:demo writes a self-contained static site to dist-demo/,
- * with relative paths so it can be hosted anywhere. It copies only the sample photos the demo uses.
+ * with relative paths (or DEMO_BASE) so it can be hosted anywhere. Its photos are drawn in the page; the only
+ * file it copies is the client's reference photo shown in the brief.
  * The dev app (npm run build, Vercel) is untouched.
  */
-const REPORT = "portal/reports/20261028-120952-5a7c31/images";
 const ATTACH = "portal/reports/20260616-150555-e65ab2/images/img-042.webp";
 
 function copyDemoImages() {
@@ -16,10 +16,7 @@ function copyDemoImages() {
     name: "copy-demo-images",
     apply: "build",
     async closeBundle() {
-      const { DEMO_IMAGE_FILES } = await import("./scripts/demo-images.js");
       const out = resolve("dist-demo");
-      mkdirSync(resolve(out, REPORT), { recursive: true });
-      for (const file of DEMO_IMAGE_FILES) copyFileSync(resolve("public", REPORT, file), resolve(out, REPORT, file));
       mkdirSync(resolve(out, ATTACH, ".."), { recursive: true });
       copyFileSync(resolve("public", ATTACH), resolve(out, ATTACH));
       // The demo page becomes the site's index.
@@ -30,7 +27,8 @@ function copyDemoImages() {
 }
 
 export default defineConfig({
-  base: "./",
+  // Relative by default; DEMO_BASE=/app/demo/ for hosting at inspectd.com/app/demo.
+  base: process.env.DEMO_BASE || "./",
   define: { "import.meta.env.VITE_CAPTURE_DEMO": JSON.stringify("1") },
   plugins: [react(), copyDemoImages()],
   publicDir: false,

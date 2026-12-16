@@ -1167,7 +1167,15 @@ function StandardCapture({ insp, update, photoUrls, handledCount, done, onContin
                   aria-label={`${item.caption}${c.src ? ", captured" : c.skipped ? ", skipped" : ""}`}
                   onClick={() => onOpen(item)}
                 >
-                  {c.src ? <img className="thumb" src={c.src} alt="" /> : c.skipped ? "–" : item.index + 1}
+                  {c.src ? (
+                    <img className="thumb" src={c.src} alt="" />
+                  ) : c.skipped ? (
+                    "–"
+                  ) : (
+                    <svg className="ang-ov" viewBox="15 175 360 220" aria-hidden="true">
+                      <path d={overlayFor(item.angle, JOB.body).body} />
+                    </svg>
+                  )}
                 </button>
               );
             })}

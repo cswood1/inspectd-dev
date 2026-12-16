@@ -439,7 +439,7 @@
 .scr.dark .seg2 button { color: rgba(255, 255, 255, 0.75); }
 .scr.dark .seg2 button.on { background: #fff; color: var(--navy); }
 
-.ang-grid { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 6px; margin-top: 10px; }
+.ang-grid { display: grid; grid-template-columns: repeat(4, minmax(44px, 1fr)); gap: 6px; margin-top: 10px; }
 .cap-phone .ang {
   height: 48px;
   min-height: 44px;
@@ -1623,3 +1623,7 @@
 .dd-links a { font: 700 13px var(--head); color: var(--cobalt); text-decoration: none; }
 /* Address and phone number as plain blue links, like in a message. */
 .dd-link { color: var(--cobalt); text-decoration: none; }
+/* Exterior 360: eight larger tiles, each showing the outline it asks for. */
+.cap-phone .ang { height: 58px; }
+.ang-ov { width: 86%; height: 86%; }
+.ang-ov path { fill: none; stroke: #64748b; stroke-width: 7; stroke-linejoin: round; }

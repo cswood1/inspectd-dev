@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { IconCheck, IconLook, IconTarget } from "./icons.jsx";
-import { DEMO, demoPhotoUrl } from "./demo.js";
+import { DEMO, demoPhotoBlob } from "./demo.js";
 
 async function openEnvironmentCamera() {
   if (DEMO || !navigator.mediaDevices?.getUserMedia) {
@@ -36,10 +36,7 @@ let sampleIndex = 0;
 const isDesktop = () => DEMO || (typeof window !== "undefined" && window.matchMedia && !window.matchMedia("(pointer: coarse)").matches);
 
 async function nextSample(shotKey) {
-  if (DEMO) {
-    const res = await fetch(demoPhotoUrl(shotKey));
-    return res.ok ? res.blob() : null;
-  }
+  if (DEMO) return demoPhotoBlob(shotKey);
   if (!samples) {
     const res = await fetch(`${SAMPLE_REPORT}/report.json`);
     const report = await res.json();
