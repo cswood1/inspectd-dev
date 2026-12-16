@@ -1612,8 +1612,19 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
             </div>
           </div>
         ) : (
-          <div className="card stub">
-            <p>No photos yet. Open the camera and work through the section in your own order.</p>
+          <div className="card grp start-card">
+            <div className="gh">
+              <b>What to capture</b>
+            </div>
+            <ol className="start-list">
+              {section.cover.map((item, index) => (
+                <li key={item}>
+                  <span className="n">{index + 1}</span>
+                  {item}
+                </li>
+              ))}
+            </ol>
+            <p className="start-foot">Tag each photo {guideText("[[ok]] or [[issue]]")}</p>
           </div>
         )}
       </div>
