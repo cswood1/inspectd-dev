@@ -827,7 +827,10 @@ export default function CaptureApp() {
               others={insp.others || []}
               conditions={insp.conditions}
               onCondition={(key, choice) =>
-                update((prev) => ({ ...prev, conditions: { ...prev.conditions, [key]: prev.conditions[key] === choice ? "" : choice } }))
+                update((prev) => ({
+                  ...prev,
+                  conditions: { ...prev.conditions, [key]: key === "skipped" ? choice : prev.conditions[key] === choice ? "" : choice },
+                }))
               }
               onAdd={addOther}
               onOpen={(id) => {
@@ -1857,16 +1860,6 @@ function Narrative({ value, others = [], conditions, onCondition, library, onCha
       <Bar small="Section 9" title="Inspector overview" onBack={onBack} />
       <div className="scroll">
         <SectionHint onOverview={onOverview} />
-        <div className="card grp">
-          <div className="gh">
-            <b>Environmental conditions</b>
-          </div>
-          <div className="lbl">Weather</div>
-          <Chips options={WEATHER} value={conditions.weather} onPick={(choice) => onCondition("weather", choice)} />
-          <div className="lbl">Lighting</div>
-          <Chips options={LIGHTING} value={conditions.lighting} onPick={(choice) => onCondition("lighting", choice)} />
-        </div>
-        <div className="lbl ov-lbl">Overview</div>
         <NoteField
           value={value}
           onChange={onChange}
@@ -1893,6 +1886,24 @@ function Narrative({ value, others = [], conditions, onCondition, library, onCha
         <button className="add-row" type="button" onClick={onAdd}>
           + Add another item
         </button>
+        <div className={"card grp cond-card" + (conditions.skipped ? " skipped" : "")}>
+          <div className="gh">
+            <b>Environmental conditions</b>
+            <button type="button" className="cond-skip" onClick={() => onCondition("skipped", !conditions.skipped)}>
+              {conditions.skipped ? "Undo" : "Skip"}
+            </button>
+          </div>
+          {conditions.skipped ? (
+            <p className="cond-note">Skipped.</p>
+          ) : (
+            <>
+              <div className="lbl">Weather</div>
+              <Chips options={WEATHER} value={conditions.weather} onPick={(choice) => onCondition("weather", choice)} />
+              <div className="lbl">Lighting</div>
+              <Chips options={LIGHTING} value={conditions.lighting} onPick={(choice) => onCondition("lighting", choice)} />
+            </>
+          )}
+        </div>
       </div>
       <div className="foot">
         <button className="btn" type="button" onClick={onContinue} disabled={!value.trim()}>

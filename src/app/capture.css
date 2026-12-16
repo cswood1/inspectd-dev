@@ -1608,3 +1608,8 @@
 .rv-sec .gap-why-btn { margin: 0 0 10px 34px; }
 .rv-car { color: var(--cobalt); }
 .ov-lbl { margin-top: 18px; }
+/* Environmental conditions, last in the inspector overview, with a Skip. */
+.cond-card { margin-top: 18px; }
+.cap-phone .cond-skip { background: none; border: 0; padding: 0; font: 700 13px var(--head); color: var(--cobalt); }
+.cond-card .gh { display: flex; align-items: center; justify-content: space-between; }
+.cond-note { margin: 6px 0 2px; font-size: 13.5px; color: var(--muted); }
