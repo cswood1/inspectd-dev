@@ -159,6 +159,13 @@ export const SEVERITY = [
 export const SECTIONS = [
   {
     id: "standard",
+    guide: [
+      ["Same on every inspection", "Everything in this section is captured the same way every time, before the detailed inspection starts."],
+      ["Conditions", "Set the weather and lighting."],
+      ["Identity", "VIN plate, door sticker and odometer. Key on, engine off."],
+      ["Exterior 360", "Twelve guided photos around the car. This is the baseline set; damage is logged in the sections that follow."],
+      ["Keys", "Ask the owner for every key and fob that comes with the car. Lay them out together, take one photo, and record how many."],
+    ],
     n: 1,
     name: "Vehicle ID",
     /* No overview card: the screen shows what to shoot and the outlines show how. */

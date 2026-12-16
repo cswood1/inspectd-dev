@@ -1001,6 +1001,7 @@ function StandardCapture({ insp, update, photoUrls, handledCount, done, onContin
         </div>
       </div>
       <div className="scroll">
+        <SectionHint onOverview={onOverview} />
         <div className="card grp">
           <div className="gh">
             <b>Conditions</b>
