@@ -38,6 +38,15 @@ export function IconCheck() {
   );
 }
 
+export function IconLook() {
+  return (
+    <Icon>
+      <circle {...stroke} strokeWidth="2.4" cx="10.5" cy="10.5" r="6" />
+      <path {...stroke} strokeWidth="2.4" d="M15 15l5 5" />
+    </Icon>
+  );
+}
+
 export function IconCam() {
   return (
     <Icon>

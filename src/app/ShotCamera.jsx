@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { IconCheck, IconTarget } from "./icons.jsx";
+import { IconCheck, IconLook, IconTarget } from "./icons.jsx";
 
 async function openEnvironmentCamera() {
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -225,7 +225,7 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
             <IconCheck /> No issue
           </button>
           <button className="pick issue" type="button" onClick={() => accept("issue")} disabled={busy}>
-            Issue
+            <IconLook /> Issue
           </button>
         </div>
       ) : phase === "preview" ? (

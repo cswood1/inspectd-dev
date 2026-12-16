@@ -1520,3 +1520,6 @@
 .cap-phone .mark-toggle .mt.ok.on { background: var(--ok); border-color: var(--ok); color: #fff; }
 .cap-phone .mark-toggle .mt.issue.on { background: var(--warn); border-color: var(--warn); color: #111827; }
 .cap-phone .pick { white-space: nowrap; }
+.cap-phone .pick svg { width: 20px; height: 20px; }
+.cap-phone .seg2 button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.seg2 button svg { width: 15px; height: 15px; }
