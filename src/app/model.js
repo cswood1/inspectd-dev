@@ -264,9 +264,11 @@ export const SECTIONS = [
   {
     id: "underbody",
     guide: [
-      ["Frame", "Damage or signs of prior repair."],
-      ["Rust", "Surface or structural."],
-      ["Leaks and wear", "Oil, coolant, exhaust and suspension."],
+      ["Frame and structure", "Rails, crossmembers and welds, with any bends, damage or signs of prior repair."],
+      ["Rust", "Surface rust versus scale or holes, with a close-up wherever it's more than surface."],
+      ["Leaks", "Fresh drips or seepage from the engine, transmission, differential or coolant."],
+      ["Suspension and exhaust", "Worn bushings, torn boots, leaking shocks, and loose or rusted exhaust hangers."],
+      ["Shoot and tag", "Tag every photo [[ok]] or [[issue]], then caption it."],
     ],
     n: 7,
     name: "Underbody",
