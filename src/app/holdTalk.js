@@ -38,7 +38,8 @@ export function useHoldTalk() {
   const demoTimer = useRef(null);
   const demoText = useRef("");
 
-  const begin = (event, script = "") => {
+  const scriptedRef = useRef(false);
+  const begin = (event, script = "", scripted = DEMO) => {
     if (event.button != null && event.button !== 0) return;
     event.preventDefault();
     try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* pointer capture is optional */ }
@@ -52,7 +53,8 @@ export function useHoldTalk() {
     setMicMessage("");
     setLiveText("");
 
-    if (DEMO) {
+    scriptedRef.current = scripted;
+    if (scripted) {
       // The demo types a sample note word by word, as live transcription would.
       const words = (script || "").split(" ").filter(Boolean);
       demoText.current = script || "";
@@ -137,7 +139,7 @@ export function useHoldTalk() {
     const elapsed = Date.now() - started.current;
     holding.current = false;
     session.current += 1;
-    if (DEMO) {
+    if (scriptedRef.current) {
       // Letting go early still keeps the whole sample note.
       window.clearInterval(demoTimer.current);
       setListening(false);
