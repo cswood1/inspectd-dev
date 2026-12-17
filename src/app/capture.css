@@ -1649,3 +1649,10 @@
 .ls-stage .capchip { left: 18px; bottom: 8px; min-height: 0; padding: 4px 10px; border-radius: 10px; max-width: 70%; }
 .ls-stage .capchip small { display: inline; font-size: 9px; margin-right: 6px; }
 .ls-stage .capchip b { display: inline; font-size: 12px; }
+
+/* Drawn Vehicle ID stand-ins share the dotted box's grid, so they stretch with it rather than crop. */
+.vf .scene.fill { object-fit: fill; }
+
+/* The desktop frame turns a quarter left for the walk-around and back again after. */
+.cap-stage:not(.is-narrow) .cap-fit { transition: transform 0.6s cubic-bezier(0.65, 0, 0.35, 1); will-change: transform; }
+.cap-fit.unturning { pointer-events: none; }

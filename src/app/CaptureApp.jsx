@@ -23,7 +23,7 @@ import { shotImage, useCaptureLibrary } from "./captureStore.js";
 import { stampNow, useInspection } from "./inspectionStore.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteField } from "./NoteField.jsx";
-import { DEMO, demoSceneUrl } from "./demo.js";
+import { DEMO, demoSceneUrl, fillsFrame, hasMockShot } from "./demo.js";
 import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconLook, IconTrash, IconUpload, SignalIcon } from "./icons.jsx";
 
 /* ---------- frame and chrome ---------- */
@@ -422,6 +422,30 @@ export default function CaptureApp() {
   };
 
 
+  /* On a desktop, the phone frame turns a quarter left for the walk-around, as a phone held sideways
+     would: the camera opens upright, holds a beat, then turns. Leaving turns it back first, then moves on. */
+  const turnWanted = !narrow && screen === "camera" && shot?.kind === "car";
+  const [turnedFrame, setTurnedFrame] = useState(false);
+  const [unturning, setUnturning] = useState(false);
+  useEffect(() => {
+    if (!turnWanted) {
+      setTurnedFrame(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setTurnedFrame(true), 450);
+    return () => window.clearTimeout(timer);
+  }, [turnWanted]);
+  const leaveTurned = (go) => {
+    if (!turnedFrame) return go();
+    setTurnedFrame(false);
+    setUnturning(true);
+    window.setTimeout(() => {
+      setUnturning(false);
+      go();
+    }, 620);
+  };
+  const turnScale = Math.min(1, (window.innerWidth - 36) / (844 * scale), (window.innerHeight - 36) / (390 * scale));
+
   /* Section 1 camera: advance through the group, skipping shots already handled. */
   const advance = (from, nowHandled) => {
     const group = groupOf(from);
@@ -429,11 +453,15 @@ export default function CaptureApp() {
     const next = group.slice(index + 1).find((item) => !nowHandled(item.id));
     if (next) setShot(next);
     else {
-      setShot(null);
-      setScreen(camReturn);
-      if (camReturn !== "standard") return;
-      const remaining = SECTION1_SHOTS.filter((item) => !nowHandled(item.id)).length;
-      if (!remaining) showToast("Vehicle ID complete");
+      const finish = () => {
+        setShot(null);
+        setScreen(camReturn);
+        if (camReturn !== "standard") return;
+        const remaining = SECTION1_SHOTS.filter((item) => !nowHandled(item.id)).length;
+        if (!remaining) showToast("Vehicle ID complete");
+      };
+      if (from.kind === "car") leaveTurned(finish);
+      else finish();
     }
   };
 
@@ -538,7 +566,10 @@ export default function CaptureApp() {
 
   return (
     <div className={"cap-stage" + (narrow ? " is-narrow" : "")}>
-      <div className="cap-fit" style={narrow ? undefined : { width: 390 * scale, height: 844 * scale }}>
+      <div
+        className={"cap-fit" + (unturning ? " unturning" : "")}
+        style={narrow ? undefined : { width: 390 * scale, height: 844 * scale, transform: turnedFrame ? `rotate(-90deg) scale(${turnScale})` : "none" }}
+      >
         <div className="cap-phone" style={narrow ? undefined : { transform: `scale(${scale})` }}>
           {screen === "details" && (
             <Details started={started} onStart={() => (section1Done ? setScreen("sections") : enterSection("standard"))} onReset={startOver} />
@@ -612,7 +643,7 @@ export default function CaptureApp() {
               shot={shot}
               handled={handled}
               photoUrls={library.photoUrls}
-              onBack={() => setScreen(camReturn)}
+              onBack={() => leaveTurned(() => setScreen(camReturn))}
               onAccept={acceptShot}
               onSkip={() => {
                 // A tread corner can go without its photo: straight to the reading.
@@ -1227,6 +1258,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
   const index = group.findIndex((item) => item.id === shot.id);
   const last = [...group.slice(0, index)].reverse().find((item) => photoUrls[item.id]);
   const demo = photoUrl(shot.id);
+  const drawn = DEMO || hasMockShot(shot.id);
   const groupName = shot.kind === "car" ? "Exterior 360" : shot.kind === "wheel" ? "Wheels and tires" : shot.kind === "tread" ? "Tread depth" : shot.kind === "keys" ? "Keys" : "Identity";
   const lastThumb = (
     <div className="last" aria-hidden="true">
@@ -1251,7 +1283,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
           shotKey={shot.id}
           hint={shot.hint}
           caption={shot.caption}
-          placeholder={DEMO ? <img className="scene" src={demoSceneUrl(shot.id)} alt="" /> : demo ? <img className="scene" src={demo} alt="" /> : <Scene kind="car" />}
+          placeholder={drawn ? <img className="scene" src={demoSceneUrl(shot.id)} alt="" /> : demo ? <img className="scene" src={demo} alt="" /> : <Scene kind="car" />}
           overlay={<Overlay shot={shot} landscape />}
           onAccept={onAccept}
           header={(
@@ -1303,7 +1335,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
         shotKey={shot.id}
         hint={shot.hint}
         caption={shot.caption}
-        placeholder={DEMO ? <img className="scene" src={demoSceneUrl(shot.id)} alt="" /> : demo ? <img className="scene" src={demo} alt="" /> : <Scene kind={shot.kind} />}
+        placeholder={drawn ? <img className={"scene" + (fillsFrame(shot.id) ? " fill" : "")} src={demoSceneUrl(shot.id)} alt="" /> : demo ? <img className="scene" src={demo} alt="" /> : <Scene kind={shot.kind} />}
         overlay={<Overlay shot={shot} />}
         onAccept={onAccept}
         left={(

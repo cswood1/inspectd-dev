@@ -2,7 +2,9 @@
    for the camera or the microphone. The shutter drops in a simple drawn stand-in for the shot (the VIN
    plate, door sticker, odometer, keys, the guided outline of the car or wheel, a tread gauge, or a plain
    sample card), and Hold to talk types a sample note word by word, as live transcription would. */
-import { JOB, overlayFor } from "./model.js";
+import { ID_SHOTS, JOB, KEY_SHOTS, overlayFor } from "./model.js";
+
+const ID_FRAMES = Object.fromEntries([...ID_SHOTS, ...KEY_SHOTS].map((shot) => [shot.id, shot.frame]));
 
 export const DEMO = import.meta.env.VITE_CAPTURE_DEMO === "1";
 
@@ -84,67 +86,203 @@ function tread() {
   );
 }
 
+/* Vehicle ID stand-ins are drawn on the viewfinder's own 390 x 520 grid, the same grid as the dotted
+   box, so each subject sits centered in its box (a little crooked, as a real shot would be). */
+const PW = 390;
+const PH = 520;
+const portrait = (body, defs = "") =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${PW * 2}" height="${PH * 2}" viewBox="0 0 ${PW} ${PH}" preserveAspectRatio="none">` +
+  `<defs>${defs}<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="1.5" dy="4" stdDeviation="3.5" flood-color="#000" flood-opacity="0.45"/></filter></defs>${body}</svg>`;
+const centerOf = (frame) => [frame.x + frame.w / 2, frame.y + frame.h / 2];
+const barcode = (x, y, w, h, seed = 7) => {
+  let out = "";
+  let at = x;
+  let n = seed;
+  while (at < x + w) {
+    n = (n * 9301 + 49297) % 233280;
+    const bar = 0.6 + (n % 4) * 0.55;
+    out += `<rect x="${at.toFixed(2)}" y="${y}" width="${bar.toFixed(2)}" height="${h}" fill="#111"/>`;
+    at += bar + 0.7 + ((n >> 3) % 3) * 0.5;
+  }
+  return out;
+};
+
+/* The VIN plate on the dash, seen through the windshield: textured dash, the glass's dotted frit band,
+   and sky glare across the glass. */
 function vinPlate() {
-  const bars = Array.from({ length: 46 }, (_, i) => `<rect x="${260 + i * 15}" y="470" width="${i % 3 ? 6 : 10}" height="80" fill="#0f172a"/>`).join("");
-  return svg(
-    `<rect width="${W}" height="${H}" fill="#1e293b"/><g transform="translate(600 400) scale(0.6) translate(-600 -420)">` +
-      `<rect x="200" y="250" width="800" height="340" rx="18" fill="#cbd5e1" stroke="#64748b" stroke-width="6"/>` +
-      `<text x="600" y="340" text-anchor="middle" ${FONT} font-size="34" font-weight="700" fill="#334155">VEHICLE IDENTIFICATION NUMBER</text>` +
-      `<text x="600" y="430" text-anchor="middle" ${MONO} font-size="62" font-weight="700" fill="#0f172a">${esc(JOB.vin)}</text>` +
-      bars +
-      `</g>`,
+  const [cx, cy] = centerOf(ID_FRAMES["id-vin"]);
+  const vents = Array.from({ length: 18 }, (_, i) => `<rect x="${40 + i * 17}" y="410" width="9" height="34" rx="3" fill="#0b0e12"/>`).join("");
+  const frit = Array.from({ length: 4 }, (_, row) =>
+    Array.from({ length: 50 }, (_, i) => `<circle cx="${i * 8 + (row % 2) * 4}" cy="${486 - row * 7}" r="${2.6 - row * 0.6}" fill="#05070a"/>`).join(""),
+  ).join("");
+  return portrait(
+    `<rect width="${PW}" height="${PH}" fill="url(#dash)"/>` +
+      `<rect width="${PW}" height="${PH}" fill="url(#grain)" opacity="0.6"/>` +
+      `<path d="M0,120 C120,104 270,104 390,120 L390,0 L0,0 Z" fill="#0f1318"/>` +
+      `<path d="M0,120 C120,104 270,104 390,120" fill="none" stroke="#2c333d" stroke-width="2"/>` +
+      vents +
+      `<rect x="0" y="490" width="${PW}" height="30" fill="#05070a"/>` +
+      frit +
+      `<g transform="translate(${cx} ${cy}) rotate(-3.5)" filter="url(#sh)">` +
+      `<rect x="-128" y="-40" width="256" height="80" rx="5" fill="url(#alu)" stroke="#6b7684" stroke-width="1.2"/>` +
+      `<rect x="-122" y="-34" width="244" height="68" rx="3" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="0.8"/>` +
+      `<circle cx="-116" cy="0" r="3.4" fill="#8a94a1" stroke="#5c6672" stroke-width="0.8"/><circle cx="116" cy="0" r="3.4" fill="#8a94a1" stroke="#5c6672" stroke-width="0.8"/>` +
+      `<text x="1" y="-4" text-anchor="middle" ${MONO} font-size="17.5" font-weight="700" letter-spacing="1.4" fill="#f3f5f7">${esc(JOB.vin)}</text>` +
+      `<text x="0" y="-5" text-anchor="middle" ${MONO} font-size="17.5" font-weight="700" letter-spacing="1.4" fill="#2a3038">${esc(JOB.vin)}</text>` +
+      `<g transform="translate(-96 8)">${barcode(0, 0, 192, 20, 11)}</g>` +
+      `</g>` +
+      `<path d="M-20,0 L120,0 L-20,330 Z" fill="#fff" opacity="0.07"/>` +
+      `<path d="M210,0 L300,0 L130,520 L60,520 Z" fill="#fff" opacity="0.06"/>` +
+      `<path d="M330,0 L350,0 L190,520 L176,520 Z" fill="#fff" opacity="0.08"/>`,
+    `<linearGradient id="dash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262c35"/><stop offset="0.6" stop-color="#1b2028"/><stop offset="1" stop-color="#12161c"/></linearGradient>` +
+      `<pattern id="grain" width="3" height="3" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.55" fill="#3a424e"/><circle cx="2.4" cy="2.2" r="0.4" fill="#0d1014"/></pattern>` +
+      `<linearGradient id="alu" x1="0" y1="0" x2="0.15" y2="1"><stop offset="0" stop-color="#e7ebef"/><stop offset="0.5" stop-color="#c3cad2"/><stop offset="1" stop-color="#a3acb7"/></linearGradient>`,
   );
 }
 
+/* The door jamb sticker on the painted jamb, with the weatherstrip, spot welds and the latch striker. */
 function doorSticker() {
+  const [cx, cy] = centerOf(ID_FRAMES["id-jamb"]);
   const rows = [
-    ["MFD BY", "SUBARU CORPORATION"],
+    ["MFD. BY", "SUBARU CORPORATION"],
     ["DATE", "02/18"],
-    ["GVWR", "4385 LB"],
-    ["FRONT GAWR", "2370 LB"],
-    ["REAR GAWR", "2205 LB"],
-    ["TIRES", "225/60R17 98H"],
-    ["COLD PRESSURE", "F 33 PSI  R 32 PSI"],
+    ["GVWR", "1990 KG (4385 LB)"],
+    ["GAWR FR", "1075 KG (2370 LB)"],
+    ["GAWR RR", "1000 KG (2205 LB)"],
   ]
-    .map(([k, v], i) => `<text x="230" y="${255 + i * 50}" ${FONT} font-size="30" fill="#475569">${k}</text><text x="560" y="${255 + i * 50}" ${MONO} font-size="30" font-weight="700" fill="#0f172a">${v}</text>`)
+    .map(([k, v], i) => `<text x="-112" y="${-44 + i * 13}" ${FONT} font-size="7.6" font-weight="600" fill="#3b4048">${k}</text><text x="-58" y="${-44 + i * 13}" ${MONO} font-size="7.8" font-weight="700" fill="#14171b">${v}</text>`)
     .join("");
-  return svg(
-    `<rect width="${W}" height="${H}" fill="#3b4656"/><g transform="translate(600 400) scale(0.6) translate(-600 -420)">` +
-      `<rect x="180" y="160" width="840" height="520" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="4"/>` +
-      `<rect x="180" y="160" width="840" height="50" rx="14" fill="#e2e8f0"/>` +
-      `<text x="600" y="196" text-anchor="middle" ${FONT} font-size="28" font-weight="700" fill="#334155">VEHICLE INFORMATION</text>` +
+  const fine = Array.from({ length: 3 }, (_, i) => `<rect x="-112" y="${24 + i * 6}" width="${210 - i * 38}" height="2.4" rx="1" fill="#9aa1aa"/>`).join("");
+  const welds = Array.from({ length: 9 }, (_, i) => `<circle cx="336" cy="${70 + i * 48}" r="4" fill="#3c434d" stroke="#646d79" stroke-width="0.8"/>`).join("");
+  return portrait(
+    `<rect width="${PW}" height="${PH}" fill="url(#paint)"/>` +
+      `<rect x="0" y="0" width="34" height="${PH}" fill="#15181c"/>` +
+      `<rect x="30" y="0" width="14" height="${PH}" rx="7" fill="#272b31"/>` +
+      `<rect x="34" y="0" width="3" height="${PH}" fill="#3b414a"/>` +
+      `<rect x="320" y="0" width="70" height="${PH}" fill="url(#pillar)"/>` +
+      welds +
+      `<g transform="translate(352 438)"><rect x="-20" y="-26" width="40" height="52" rx="5" fill="url(#chrome)" stroke="#4b5360"/><path d="M-8,-12 h14 a8,8 0 0 1 0,24 h-14" fill="none" stroke="#2a3038" stroke-width="5"/></g>` +
+      `<g transform="translate(${cx} ${cy}) rotate(2.2)" filter="url(#sh)">` +
+      `<rect x="-124" y="-86" width="248" height="172" rx="5" fill="#f6f4ee"/>` +
+      `<rect x="-124" y="-86" width="248" height="22" rx="5" fill="#e3e0d6"/><rect x="-124" y="-70" width="248" height="6" fill="#e3e0d6"/>` +
+      `<text x="0" y="-71" text-anchor="middle" ${FONT} font-size="9" font-weight="800" letter-spacing="0.6" fill="#1f2328">VEHICLE INFORMATION</text>` +
       rows +
-      `<text x="230" y="640" ${MONO} font-size="34" font-weight="700" fill="#0f172a">VIN ${esc(JOB.vin)}</text></g>`,
+      fine +
+      `<text x="-112" y="56" ${MONO} font-size="9.4" font-weight="700" fill="#14171b">VIN ${esc(JOB.vin)}</text>` +
+      `<g transform="translate(-112 62)">${barcode(0, 0, 150, 16, 5)}</g>` +
+      `<text x="112" y="74" text-anchor="end" ${FONT} font-size="8" font-weight="700" fill="#3b4048">TYPE: MPV</text>` +
+      `</g>` +
+      `<path d="M0,0 L390,0 L390,180 Q200,120 0,240 Z" fill="#fff" opacity="0.05"/>`,
+    `<linearGradient id="paint" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b7380"/><stop offset="0.5" stop-color="#4d5460"/><stop offset="1" stop-color="#363c46"/></linearGradient>` +
+      `<linearGradient id="pillar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2f353e"/><stop offset="0.25" stop-color="#58606c"/><stop offset="1" stop-color="#3c434d"/></linearGradient>` +
+      `<linearGradient id="chrome" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e5e9ee"/><stop offset="0.5" stop-color="#9aa3ae"/><stop offset="1" stop-color="#cfd5dc"/></linearGradient>`,
   );
 }
 
+/* The cluster with the key on and the engine off: both dials, the odometer display in the middle, and
+   the usual warning lamps lit. */
 function odometer() {
-  const gauge = (cx) =>
-    `<circle cx="${cx}" cy="360" r="190" fill="none" stroke="#334155" stroke-width="16"/>` +
-    Array.from({ length: 9 }, (_, i) => {
-      const a = ((140 + i * 32.5) * Math.PI) / 180;
-      return `<line x1="${cx + 150 * Math.cos(a)}" y1="${360 + 150 * Math.sin(a)}" x2="${cx + 175 * Math.cos(a)}" y2="${360 + 175 * Math.sin(a)}" stroke="#e2e8f0" stroke-width="6"/>`;
-    }).join("") +
-    `<line x1="${cx}" y1="360" x2="${cx - 110}" y2="440" stroke="#f97316" stroke-width="8" stroke-linecap="round"/>`;
-  return svg(
-    `<rect width="${W}" height="${H}" fill="#0b1220"/>` +
-      gauge(330) +
-      gauge(870) +
-      `<rect x="440" y="560" width="320" height="90" rx="14" fill="#111827" stroke="#334155" stroke-width="4"/>` +
-      `<text x="600" y="622" text-anchor="middle" ${MONO} font-size="48" font-weight="700" fill="#e2e8f0">${esc((JOB.miles || "").replace(" mi", ""))}</text>` +
-      `<text x="600" y="690" text-anchor="middle" ${FONT} font-size="26" fill="#94a3b8">ODO mi</text>`,
+  const [cx, cy] = centerOf(ID_FRAMES["id-odo"]);
+  const dial = (x, labels) => {
+    const ticks = Array.from({ length: 41 }, (_, i) => {
+      const a = ((135 + i * 6.75) * Math.PI) / 180;
+      const long = i % 5 === 0;
+      const r0 = long ? 112 : 120;
+      return `<line x1="${(x + r0 * Math.cos(a)).toFixed(1)}" y1="${(cy + r0 * Math.sin(a)).toFixed(1)}" x2="${(x + 128 * Math.cos(a)).toFixed(1)}" y2="${(cy + 128 * Math.sin(a)).toFixed(1)}" stroke="#dbe4ee" stroke-width="${long ? 2.4 : 1.1}"/>`;
+    }).join("");
+    const nums = labels.map((t, i) => {
+      const a = ((135 + i * (270 / (labels.length - 1))) * Math.PI) / 180;
+      return `<text x="${(x + 96 * Math.cos(a)).toFixed(1)}" y="${(cy + 96 * Math.sin(a) + 4).toFixed(1)}" text-anchor="middle" ${FONT} font-size="11" font-weight="600" fill="#cfd8e3">${t}</text>`;
+    }).join("");
+    return `<circle cx="${x}" cy="${cy}" r="134" fill="#0a0d12" stroke="#2b3542" stroke-width="3"/>` +
+      `<circle cx="${x}" cy="${cy}" r="131" fill="none" stroke="#3aa0ff" stroke-opacity="0.35" stroke-width="2"/>` +
+      ticks + nums +
+      `<line x1="${x}" y1="${cy}" x2="${(x + 100 * Math.cos((140 * Math.PI) / 180)).toFixed(1)}" y2="${(cy + 100 * Math.sin((140 * Math.PI) / 180)).toFixed(1)}" stroke="#ff5a1f" stroke-width="4" stroke-linecap="round"/>` +
+      `<circle cx="${x}" cy="${cy}" r="12" fill="#1b2129" stroke="#3b4552"/>`;
+  };
+  const lamp = (x, color, shape) => `<g transform="translate(${x} 0)" fill="${color}">${shape}</g>`;
+  const battery = `<rect x="-8" y="-5" width="16" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="-6" y="-8" width="3" height="3"/><rect x="3" y="-8" width="3" height="3"/>`;
+  const brake = `<circle r="7" fill="none" stroke="currentColor" stroke-width="2"/><rect x="-1.2" y="-4.5" width="2.4" height="5.5"/><rect x="-1.2" y="2.4" width="2.4" height="2.2"/>`;
+  const engine = `<path d="M-9,-4 h4 v-3 h6 v3 h3 l2,2 h3 v7 h-3 l-2,2 h-13 z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>`;
+  const oil = `<path d="M-9,2 l5,-5 h7 l3,-3 l3,2 l-2,2 l2,1 v4 h-14 z" fill="currentColor"/><circle cx="8" cy="5" r="1.6"/>`;
+  return portrait(
+    `<rect width="${PW}" height="${PH}" fill="url(#hood)"/>` +
+      `<path d="M-30,150 Q195,96 420,150 L420,420 Q195,452 -30,420 Z" fill="#05070a"/>` +
+      dial(-10, ["0", "1", "2", "3", "4", "5", "6", "7", "8"]) +
+      dial(400, ["0", "20", "40", "60", "80", "100", "120", "140", "160"]) +
+      `<g transform="translate(${cx} ${cy}) rotate(-1.6)">` +
+      `<rect x="-86" y="-58" width="172" height="116" rx="12" fill="#06090d" stroke="#2c3644" stroke-width="2"/>` +
+      `<rect x="-78" y="-50" width="156" height="100" rx="8" fill="url(#lcd)"/>` +
+      `<text x="-66" y="-26" ${FONT} font-size="11" font-weight="700" fill="#7fb6ff">P</text>` +
+      `<text x="66" y="-26" text-anchor="end" ${FONT} font-size="10" fill="#9fb3c8">34°F</text>` +
+      `<text x="-66" y="6" ${FONT} font-size="9" font-weight="700" fill="#9fb3c8">ODO</text>` +
+      `<text x="66" y="10" text-anchor="end" ${MONO} font-size="22" font-weight="700" fill="#f1f6ff">${esc((JOB.miles || "").replace(" mi", ""))}</text>` +
+      `<text x="66" y="24" text-anchor="end" ${FONT} font-size="8.5" fill="#9fb3c8">mi</text>` +
+      `<text x="-66" y="38" ${FONT} font-size="8.5" fill="#9fb3c8">TRIP A  212.4</text>` +
+      `</g>` +
+      `<g transform="translate(${cx - 60} 378)" style="color:#ff3b30">${lamp(0, "#ff3b30", battery)}${lamp(32, "#ff3b30", brake)}${lamp(64, "#ffb020", engine)}<g style="color:#ff3b30">${lamp(98, "#ff3b30", oil)}</g></g>` +
+      `<path d="M0,0 L390,0 L390,60 Q195,20 0,90 Z" fill="#fff" opacity="0.04"/>`,
+    `<linearGradient id="hood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1f27"/><stop offset="1" stop-color="#0c0f14"/></linearGradient>` +
+      `<linearGradient id="lcd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#132238"/><stop offset="1" stop-color="#0a1322"/></linearGradient>`,
   );
 }
 
+/* Both keys on a wooden table: the smart key fob and the spare, on one ring. */
 function keys() {
-  const fob = (x, rot) =>
-    `<g transform="rotate(${rot} ${x} 400)">` +
-    `<rect x="${x - 70}" y="250" width="140" height="210" rx="56" fill="#111827"/>` +
-    `<circle cx="${x}" cy="315" r="20" fill="#374151"/><circle cx="${x}" cy="375" r="20" fill="#374151"/>` +
-    `<rect x="${x - 16}" y="460" width="32" height="200" rx="6" fill="#cbd5e1"/>` +
-    `<path d="M${x + 16},500 l20,10 l-20,10 l20,10 l-20,10 l20,10 l-20,10" fill="none" stroke="#cbd5e1" stroke-width="8"/>` +
+  const [cx, cy] = centerOf(ID_FRAMES.keys);
+  const grain = Array.from({ length: 46 }, (_, i) => {
+    const y = i * 12 + ((i * 37) % 7);
+    const a = 3 + ((i * 13) % 6);
+    const op = (0.05 + ((i * 29) % 9) / 60).toFixed(2);
+    const w = (0.6 + ((i * 17) % 5) * 0.45).toFixed(2);
+    return `<path d="M-10,${y} C90,${y - a} 160,${y + a * 1.4} 250,${y - a * 0.4} S380,${y + a} 400,${y}" fill="none" stroke="#5a3618" stroke-opacity="${op}" stroke-width="${w}"/>`;
+  }).join("");
+  const icon = {
+    lock: `<rect x="-5" y="-1" width="10" height="8" rx="1.5" fill="#b9c0c9"/><path d="M-3,-1 v-3 a3,3 0 0 1 6,0 v3" fill="none" stroke="#b9c0c9" stroke-width="1.6"/>`,
+    unlock: `<rect x="-5" y="-1" width="10" height="8" rx="1.5" fill="#b9c0c9"/><path d="M-3,-1 v-3 a3,3 0 0 1 6,0" fill="none" stroke="#b9c0c9" stroke-width="1.6"/>`,
+    hatch: `<path d="M-7,5 v-4 l3,-5 h8 l3,5 v4 z" fill="none" stroke="#b9c0c9" stroke-width="1.5" stroke-linejoin="round"/><path d="M-4,1 h8" stroke="#b9c0c9" stroke-width="1.3"/>`,
+  };
+  const button = (y, kind) => `<g transform="translate(0 ${y})"><rect x="-17" y="-11" width="34" height="22" rx="9" fill="url(#btn)" stroke="#000" stroke-opacity="0.6"/>${icon[kind]}</g>`;
+  // The fob, with the ring through its top.
+  const fob =
+    `<g transform="translate(${cx - 34} ${cy + 8}) rotate(-16)" filter="url(#sh)">` +
+    `<rect x="-31" y="-58" width="62" height="114" rx="27" fill="url(#fob)" stroke="#000" stroke-width="1"/>` +
+    `<rect x="-28" y="-55" width="56" height="108" rx="25" fill="none" stroke="#6b737e" stroke-opacity="0.55" stroke-width="1"/>` +
+    `<path d="M-22,-40 Q-20,-52 -6,-54" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="2.4" stroke-linecap="round"/>` +
+    button(-22, "lock") + button(4, "unlock") + button(30, "hatch") +
+    `<circle cx="0" cy="47" r="5.5" fill="#c62828" stroke="#000" stroke-opacity="0.5"/>` +
+    `<rect x="-9" y="-70" width="18" height="16" rx="5" fill="#16191e" stroke="#000"/><circle cx="0" cy="-64" r="3.6" fill="#7a5130"/>` +
     `</g>`;
-  return svg(`<rect width="${W}" height="${H}" fill="#5b6472"/>` + fob(470, -12) + fob(740, 10));
+  // The spare: rubber head, cut steel blade.
+  const spare =
+    `<g transform="translate(${cx} ${cy - 28}) rotate(-30)" filter="url(#sh)">` +
+    `<path d="M-6,22 L-6,92 L2,100 L6,96 L6,90 L3,86 L6,80 L3,74 L6,68 L3,62 L6,56 L3,50 L6,44 L6,22 Z" fill="url(#steel)" stroke="#5f6772" stroke-width="0.8"/>` +
+    `<line x1="-2" y1="26" x2="-2" y2="92" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1"/>` +
+    `<rect x="-22" y="-40" width="44" height="64" rx="16" fill="url(#fob)" stroke="#000"/>` +
+    `<path d="M-14,-30 Q-12,-37 -2,-38" fill="none" stroke="#fff" stroke-opacity="0.3" stroke-width="2" stroke-linecap="round"/>` +
+    `<circle cx="0" cy="-28" r="4" fill="#7a5130"/>` +
+    `</g>`;
+  // The split ring joining them, drawn over both.
+  const rx = cx - 32;
+  const ry = cy - 60;
+  const ring =
+    `<g filter="url(#sh)"><ellipse cx="${rx}" cy="${ry}" rx="24" ry="19" fill="none" stroke="url(#ringm)" stroke-width="3.4" transform="rotate(-8 ${rx} ${ry})"/>` +
+    `<ellipse cx="${rx + 1}" cy="${ry}" rx="24" ry="19" fill="none" stroke="#fff" stroke-opacity="0.45" stroke-width="0.8" transform="rotate(-8 ${rx + 1} ${ry})"/></g>`;
+  return portrait(
+    `<rect width="${PW}" height="${PH}" fill="url(#wood)"/>` +
+      grain +
+      `<ellipse cx="320" cy="430" rx="22" ry="8" fill="none" stroke="#5a3618" stroke-opacity="0.25" stroke-width="2"/>` +
+      `<rect width="${PW}" height="${PH}" fill="url(#vig)"/>` +
+      spare +
+      fob +
+      ring,
+    `<linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c99a68"/><stop offset="0.55" stop-color="#b4834f"/><stop offset="1" stop-color="#94673a"/></linearGradient>` +
+      `<radialGradient id="vig" cx="0.5" cy="0.5" r="0.75"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.35"/></radialGradient>` +
+      `<linearGradient id="fob" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3f47"/><stop offset="0.45" stop-color="#16191e"/><stop offset="1" stop-color="#0a0b0d"/></linearGradient>` +
+      `<linearGradient id="btn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3038"/><stop offset="1" stop-color="#121519"/></linearGradient>` +
+      `<linearGradient id="steel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8d96a2"/><stop offset="0.4" stop-color="#e9edf1"/><stop offset="1" stop-color="#a5aeb9"/></linearGradient>` +
+      `<linearGradient id="ringm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1f4f7"/><stop offset="0.5" stop-color="#8b95a1"/><stop offset="1" stop-color="#dfe4ea"/></linearGradient>`,
+  );
 }
 
 const SECTION_NAMES = { exterior: "Exterior", tires: "Wheels, tires and brakes", hood: "Under the hood", interior: "Interior", underbody: "Underbody" };
@@ -173,6 +311,11 @@ function drawingFor(shotKey = "") {
   if (shotKey === "road-cam") return card("Sample photo", "Road test");
   return card("Sample photo", "");
 }
+
+/* Vehicle ID shots (identity, the walk-around and keys) use drawn stand-ins outside the demo too, so a
+   desktop click-through shows the right subject in each guide. */
+export const hasMockShot = (shotKey = "") => /^(id-(vin|jamb|odo)|keys|c-\d+)$/.test(shotKey);
+export const fillsFrame = (shotKey = "") => /^(id-|keys$)/.test(shotKey);
 
 /* What the viewfinder shows before the shutter, as an image address: for the walk-around, the car a
    little off the outline; for other guided shots, the same drawing as the photo. */
