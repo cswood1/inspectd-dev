@@ -628,3 +628,77 @@ export function sectionMock(section, index) {
   const list = SECTION_MOCKS[section];
   return list ? list[((index % list.length) + list.length) % list.length] : null;
 }
+
+/* ---------- Road test and the inspector overview ---------- */
+
+/* Through the windshield on the road test: a two-lane highway, the hood line and the cluster below. */
+export function roadPhoto() {
+  const dashes = pts(7, (i) => {
+    const t = i / 7;
+    const y = 250 + t * t * 260;
+    const w = 1.5 + t * 6;
+    const h = 4 + t * t * 40;
+    return `<path d="M${f1(195 + t * 8 - w / 2)},${f1(y)} L${f1(195 + t * 8 + w / 2)},${f1(y)} L${f1(195 + t * 12 + w)},${f1(y + h)} L${f1(195 + t * 12 - w)},${f1(y + h)} Z" fill="#f3f1e9" opacity="0.9"/>`;
+  });
+  return photo(
+    lin("sky", [[0, "#6f9fd0"], [0.6, "#b7d0e8"], [1, "#e6eef5"]]) +
+      lin("road", [[0, "#6d7076"], [1, "#3e4146"]]) +
+      lin("hill", [[0, "#7d9a73"], [1, "#5f7a58"]]) +
+      lin("dashtop", [[0, "#24282e"], [1, "#101215"]]) +
+      rad("glare", [[0, "#fff", 0.35], [1, "#fff", 0]], 0.7, 0.2, 0.5),
+    `<rect width="${W}" height="${H}" fill="url(#sky)"/>` +
+      `<path d="M-10,130 C40,110 90,96 140,108 C190,120 230,104 280,96 C330,88 370,104 400,112 L400,250 L-10,250 Z" fill="#8aa1b8" opacity="0.55" filter="url(#soft)"/>` +
+      `<path d="M-10,190 C60,170 120,176 170,196 C210,212 260,188 320,178 C360,172 390,182 400,186 L400,262 L-10,262 Z" fill="url(#hill)"/>` +
+      // road to the horizon, shoulders, centre dashes
+      `<path d="M188,248 L202,248 L420,520 L-30,520 Z" fill="url(#road)"/>` +
+      `<path d="M188,248 L-30,520" stroke="#f3f1e9" stroke-width="3"/><path d="M202,248 L420,520" stroke="#f3f1e9" stroke-width="3"/>` +
+      dashes +
+      `<rect x="0" y="240" width="${W}" height="280" filter="url(#grain)" opacity="0.15"/>` +
+      // a car well ahead
+      `<rect x="212" y="262" width="16" height="10" rx="2" fill="#2a2f36"/><rect x="213" y="268" width="3" height="2" fill="#e04b3a"/><rect x="224" y="268" width="3" height="2" fill="#e04b3a"/>` +
+      // windshield glare, the A-pillar, mirror and the dash below
+      `<rect width="${W}" height="${H}" fill="url(#glare)"/>` +
+      `<path d="M-10,0 L30,0 L-10,300 Z" fill="#0e1013"/>` +
+      `<path d="M150,0 L240,0 L238,36 C238,46 230,52 220,52 L170,52 C160,52 152,46 152,36 Z" fill="#15181c"/><rect x="158" y="8" width="74" height="36" rx="6" fill="#55657a" opacity="0.8"/>` +
+      `<path d="M-10,400 C100,380 290,380 400,400 L400,520 L-10,520 Z" fill="url(#dashtop)"/>` +
+      `<path d="M-10,404 C100,384 290,384 400,404" stroke="#3a4048" stroke-width="2" fill="none"/>` +
+      `<path d="M40,520 C60,450 120,420 190,420 C260,420 320,450 340,520" fill="none" stroke="#1a1d22" stroke-width="26"/>` +
+      `<path d="M58,500 C80,452 130,432 190,432" fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="3"/>`,
+  );
+}
+
+/* Aftermarket tint: the front door glass much darker than the windshield, with a lifted bubble at the edge. */
+export function tintPhoto() {
+  return photo(
+    lin("sky", [[0, "#a8c2dc"], [1, "#eef2f6"]]) +
+      lin("paint", PAINT, 0.2, 1) +
+      lin("tint", [[0, "#151a20"], [0.6, "#0b0e12"], [1, "#06080a"]], 0.3, 1) +
+      lin("factory", [[0, "#7f97ad"], [1, "#4d6276"]], 0.3, 1) +
+      lin("chrome", [[0, "#e9edf1"], [1, "#8d97a2"]]),
+    `<rect width="${W}" height="${H}" fill="url(#sky)"/>` +
+      `<path d="M0,70 Q90,52 170,66 T330,60 T400,64 V120 H0 Z" fill="#7d9a77" opacity="0.5" filter="url(#soft)"/>` +
+      // roof and pillars
+      `<path d="M-10,90 L400,70 L400,104 L-10,126 Z" fill="url(#paint)"/>` +
+      // windshield edge on the left: factory glass, light, you can see the seat through it
+      `<path d="M-10,126 L60,122 L20,300 L-10,302 Z" fill="url(#factory)" opacity="0.85"/>` +
+      `<path d="M-6,200 C10,190 26,196 30,214 L22,260 L-6,262 Z" fill="#2c333c" opacity="0.6"/>` +
+      `<path d="M60,122 L20,300" stroke="#0d0f12" stroke-width="14"/>` +
+      // front door glass, deep tint
+      `<path d="M74,120 L330,106 C362,104 380,120 386,140 L392,296 L34,304 Z" fill="url(#tint)"/>` +
+      `<path d="M120,118 L180,114 L86,300 L46,302 Z" fill="#fff" opacity="0.07"/>` +
+      `<path d="M230,112 L250,110 L170,298 L156,298 Z" fill="#fff" opacity="0.05"/>` +
+      // the film lifting at the edge: a pale bubble and a ragged gap near the trim
+      `<ellipse cx="350" cy="252" rx="22" ry="13" fill="#5f6b78" opacity="0.65"/><ellipse cx="346" cy="248" rx="10" ry="5" fill="#cfd8e2" opacity="0.5"/>` +
+      `<path d="M74,124 L330,110 C356,108 372,120 378,136" fill="none" stroke="#56606b" stroke-width="2.5" stroke-dasharray="7 3 4 5"/>` +
+      `<path d="M74,120 L330,106 C362,104 380,120 386,140 L392,296" fill="none" stroke="#0a0b0d" stroke-width="6"/>` +
+      `<path d="M34,304 L392,296" stroke="url(#chrome)" stroke-width="7"/>` +
+      // door below, with the mirror at the corner
+      `<path d="M-10,306 L400,298 L400,520 L-10,520 Z" fill="url(#paint)"/>` +
+      `<path d="M-10,340 C140,332 270,328 400,326" fill="none" stroke="#fff" stroke-opacity="0.14" stroke-width="14" filter="url(#blur2)"/>` +
+      `<path d="M-10,420 C140,414 270,410 400,408" fill="none" stroke="#c7cfd9" stroke-opacity="0.45" stroke-width="2"/>` +
+      `<rect x="240" y="440" width="96" height="24" rx="12" fill="#5d6672" stroke="#1c2127"/>` +
+      `<g filter="url(#sh)"><path d="M14,296 C6,270 18,250 52,248 C84,246 98,262 96,286 C94,312 76,328 48,330 C26,332 18,316 14,296 Z" fill="url(#paint)"/>` +
+      `<path d="M24,294 C20,274 30,262 52,260 C76,258 86,270 84,288 C82,306 70,316 50,318 C34,320 26,308 24,294 Z" fill="#9db6cf"/></g>` +
+      grainOver(0.12),
+  );
+}
