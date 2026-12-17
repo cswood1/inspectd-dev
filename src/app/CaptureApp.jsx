@@ -23,7 +23,7 @@ import { shotImage, useCaptureLibrary } from "./captureStore.js";
 import { stampNow, useInspection } from "./inspectionStore.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteField } from "./NoteField.jsx";
-import { DEMO, demoSceneUrl, fillsFrame, hasMockShot } from "./demo.js";
+import { DEMO, demoPhotoBlob, demoSceneUrl, fillsFrame, hasMockShot } from "./demo.js";
 import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconLook, IconTrash, IconUpload, SignalIcon } from "./icons.jsx";
 
 /* ---------- frame and chrome ---------- */
@@ -728,10 +728,10 @@ export default function CaptureApp() {
                 </div>
               </div>
               <ShotCamera
-                shotKey={`${target.id}-cam`}
+                shotKey={`${target.id}-cam${record?.status === "issue" ? "-issue" : ""}`}
                 hint={target.kind === "step" ? STEP_INFO[target.id].photoHint : "Fill the frame with what you checked."}
                 caption={target.kind === "step" ? STEP_INFO[target.id].photoLabel : record?.name || "Function"}
-                placeholder={<Scene kind="id" />}
+                placeholder={hasMockShot(`${target.id}-cam`) ? <img className="scene" src={demoSceneUrl(`${target.id}-cam${record?.status === "issue" ? "-issue" : ""}`)} alt="" /> : <Scene kind="id" />}
                 overlay={<Overlay />}
                 onAccept={acceptRecordPhoto}
                 left={<span className="last" aria-hidden="true" />}
@@ -1528,7 +1528,7 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
               targetLabel={title}
               library={library}
               onSubmit={onSave}
-              demoHint={`:${status}`}
+              demoHint={`${record.name || ""}:${status}`}
             />
             {info.photo ? (
               <div className="ph-strip">
@@ -1543,7 +1543,16 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
                   <IconCam />
                   <span>Take photo</span>
                 </button>
-                <button type="button" className="ph-add" onClick={() => fileRef.current?.click()}>
+                <button
+                  type="button"
+                  className="ph-add"
+                  onClick={() => {
+                    // On a desktop click-through, Upload drops in the sample scanner photo.
+                    const key = `${target.id}-cam${status === "issue" ? "-issue" : ""}`;
+                    if (hasMockShot(key) && !window.matchMedia("(pointer: coarse)").matches) onUpload(demoPhotoBlob(key));
+                    else fileRef.current?.click();
+                  }}
+                >
                   <IconUpload />
                   <span>Upload photo</span>
                 </button>

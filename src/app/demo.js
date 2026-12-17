@@ -285,6 +285,65 @@ function keys() {
   );
 }
 
+/* The OBD scanner in one hand, shot with the phone in the other: plugged in under the dash, showing the
+   code it found, or no codes. */
+function obdScanner(issue) {
+  const screen = issue
+    ? `<text x="-56" y="-66" ${FONT} font-size="8" font-weight="700" fill="#9fb3c8">READ CODES · 1 OF 1</text>` +
+      `<rect x="-58" y="-58" width="116" height="1" fill="#2c3a4c"/>` +
+      `<text x="-56" y="-38" ${MONO} font-size="20" font-weight="700" fill="#ffb020">P0420</text>` +
+      `<text x="-56" y="-24" ${FONT} font-size="7.4" fill="#e6edf5">Catalyst system efficiency</text>` +
+      `<text x="-56" y="-15" ${FONT} font-size="7.4" fill="#e6edf5">below threshold (bank 1)</text>` +
+      `<text x="-56" y="-3" ${FONT} font-size="7" font-weight="700" fill="#ff6b5e">STORED</text>`
+    : `<text x="-56" y="-66" ${FONT} font-size="8" font-weight="700" fill="#9fb3c8">READ CODES</text>` +
+      `<rect x="-58" y="-58" width="116" height="1" fill="#2c3a4c"/>` +
+      `<circle cx="-42" cy="-35" r="11" fill="#1f9d6b"/><path d="M-47,-35 l4,4 l7,-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<text x="-24" y="-38" ${FONT} font-size="11" font-weight="700" fill="#e6edf5">No codes</text>` +
+      `<text x="-24" y="-27" ${FONT} font-size="7.4" fill="#9fb3c8">Stored 0 · Pending 0</text>` +
+      `<text x="-56" y="-6" ${FONT} font-size="7.2" fill="#9fb3c8">Monitors ready 8 of 8</text>`;
+  const finger = (x, y, w, h, rot) =>
+    `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${h / 2}" fill="url(#skin)" stroke="#8a5a3c" stroke-opacity="0.5" stroke-width="0.8"/>` +
+    `<rect x="${-w / 2 + 2}" y="${-h / 2 + 2}" width="${h * 0.7}" height="${h - 4}" rx="${(h - 4) / 2}" fill="#e9b996" opacity="0.8"/></g>`;
+  return portrait(
+    `<rect width="${PW}" height="${PH}" fill="url(#cabin)"/>` +
+      // underside of the dash and the steering column
+      `<path d="M0,0 H390 V70 Q260,96 120,84 Q40,78 0,92 Z" fill="#15191f"/>` +
+      `<path d="M230,0 L330,0 L310,64 Q280,80 250,66 Z" fill="#20252d"/>` +
+      `<rect x="70" y="56" width="58" height="26" rx="4" fill="#0b0d10" stroke="#2c323a"/>` +
+      `<rect x="82" y="63" width="34" height="13" rx="3" fill="#30363f"/>` +
+      // carpet and pedal
+      `<rect x="0" y="380" width="${PW}" height="140" fill="url(#carpet)"/>` +
+      `<rect x="20" y="420" width="70" height="40" rx="8" fill="#2a2f36" transform="rotate(-8 55 440)"/>` +
+      // cable from the port to the scanner
+      `<path d="M99,80 C96,130 150,150 176,150" fill="none" stroke="#0b0d10" stroke-width="7" stroke-linecap="round"/>` +
+      // left hand: palm and wrist behind the scanner, from the lower left
+      `<path d="M30,520 C40,470 70,420 110,380 C140,350 190,340 230,356 C250,380 240,430 220,470 C205,500 200,515 198,520 Z" fill="url(#skin)" stroke="#8a5a3c" stroke-opacity="0.4"/>` +
+      `<g transform="translate(200 268) rotate(-7)" filter="url(#sh)">` +
+      `<rect x="-82" y="-128" width="164" height="252" rx="26" fill="url(#rubber)"/>` +
+      `<rect x="-70" y="-114" width="140" height="224" rx="18" fill="#1b2129"/>` +
+      `<rect x="-62" y="-82" width="124" height="92" rx="5" fill="url(#scr)"/>` +
+      screen +
+      `<text x="0" y="-92" text-anchor="middle" ${FONT} font-size="8" font-weight="800" letter-spacing="1.2" fill="#8a96a6">CODE READER</text>` +
+      `<circle cx="-24" cy="56" r="24" fill="#262d37" stroke="#3a4350"/><circle cx="-24" cy="56" r="9" fill="#323a46"/>` +
+      `<path d="M-24,38 l-4,5 h8 z M-24,74 l-4,-5 h8 z M-42,56 l5,-4 v8 z M-6,56 l-5,-4 v8 z" fill="#8a96a6"/>` +
+      `<rect x="16" y="36" width="36" height="16" rx="8" fill="#1f9d6b"/><text x="34" y="47.5" text-anchor="middle" ${FONT} font-size="8" font-weight="800" fill="#fff">YES</text>` +
+      `<rect x="16" y="60" width="36" height="16" rx="8" fill="#c0392b"/><text x="34" y="71.5" text-anchor="middle" ${FONT} font-size="8" font-weight="800" fill="#fff">NO</text>` +
+      `<rect x="-14" y="-128" width="28" height="12" rx="4" fill="#0b0d10"/>` +
+      `<path d="M-70,-110 Q-70,-120 -56,-122" fill="none" stroke="#fff" stroke-opacity="0.25" stroke-width="3" stroke-linecap="round"/>` +
+      `</g>` +
+      // fingertips curled round the right edge, thumb over the left edge
+      finger(286, 262, 26, 18, -7) + finger(290, 288, 28, 19, -7) + finger(293, 314, 26, 18, -7) + finger(296, 338, 22, 16, -7) +
+      `<path d="M92,414 C100,384 112,352 124,326 C130,312 144,312 146,326 C144,352 136,384 128,416 Z" fill="url(#skin)" stroke="#8a5a3c" stroke-opacity="0.5" stroke-width="0.8"/>` +
+      `<ellipse cx="136" cy="324" rx="5" ry="8" fill="#f4d3bd" opacity="0.85" transform="rotate(20 136 324)"/>` +
+      `<path d="M0,0 L390,0 L390,40 Q195,10 0,60 Z" fill="#fff" opacity="0.03"/>`,
+    `<linearGradient id="cabin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3039"/><stop offset="1" stop-color="#191d23"/></linearGradient>` +
+      `<linearGradient id="carpet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22262c"/><stop offset="1" stop-color="#121418"/></linearGradient>` +
+      `<linearGradient id="rubber" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb935"/><stop offset="0.5" stop-color="#f29a0c"/><stop offset="1" stop-color="#c57405"/></linearGradient>` +
+      `<linearGradient id="scr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1c2e"/><stop offset="1" stop-color="#0a1320"/></linearGradient>` +
+      `<linearGradient id="skin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e2ae8a"/><stop offset="0.6" stop-color="#cf966f"/><stop offset="1" stop-color="#b47b55"/></linearGradient>`,
+  );
+}
+
 const SECTION_NAMES = { exterior: "Exterior", tires: "Wheels, tires and brakes", hood: "Under the hood", interior: "Interior", underbody: "Underbody" };
 
 function drawingFor(shotKey = "") {
@@ -307,14 +366,14 @@ function drawingFor(shotKey = "") {
     return card(list[n % list.length][0], `Sample photo · ${SECTION_NAMES[loop[1]]}`);
   }
   if (shotKey === "cold-cam") return card("Sample photo", "Dash at start-up");
-  if (shotKey === "obd-cam") return card("Sample photo", "OBD scanner");
+  if (shotKey.startsWith("obd-cam")) return obdScanner(shotKey.endsWith("-issue"));
   if (shotKey === "road-cam") return card("Sample photo", "Road test");
   return card("Sample photo", "");
 }
 
 /* Vehicle ID shots (identity, the walk-around and keys) use drawn stand-ins outside the demo too, so a
    desktop click-through shows the right subject in each guide. */
-export const hasMockShot = (shotKey = "") => /^(id-(vin|jamb|odo)|keys|c-\d+)$/.test(shotKey);
+export const hasMockShot = (shotKey = "") => /^(id-(vin|jamb|odo)|keys|c-\d+|obd-cam(-issue)?)$/.test(shotKey);
 export const fillsFrame = (shotKey = "") => /^(id-|keys$)/.test(shotKey);
 
 /* What the viewfinder shows before the shutter, as an image address: for the walk-around, the car a
@@ -379,6 +438,27 @@ const SUBJECTS = {
 };
 const shown = {};
 
+/* Sample notes for each function: [No issue, Issue]. */
+const FUNCTION_NOTES = {
+  lights: ["Headlights, high beams, brake and reverse lights all work.", "Passenger low beam is out, the rest work. Minor."],
+  "turn signals": ["All four signals and the hazards flash normally.", "Rear passenger signal flashes fast, bulb likely out. Minor."],
+  horn: ["Horn works, loud and clear.", "Horn is weak and cuts out. Minor."],
+  wipers: ["Front and rear wipers work at every speed, washers spray.", "Front blades streak, due for replacement. Minor."],
+  windows: ["All four windows go up and down smoothly, auto up works.", "Rear driver window is slow going up. Minor."],
+  "heat and a/c": ["Heat gets hot, A/C blows cold, every fan speed and vent works.", "A/C blows cool but not cold. Moderate."],
+  "backup camera": ["Clear picture, guidelines show when in reverse.", "Picture is cloudy, the lens is hazy. Minor."],
+  "touchscreen and audio": ["Screen responds right away, radio and Bluetooth play through every speaker.", "Screen is slow to respond to touch. Minor."],
+  "power locks and key fob": ["Every door locks and unlocks from the fob and the switch.", "Fob lock button only works up close. Minor."],
+  "heated seats": ["Both front seats heat up on every setting.", "Driver seat heater does not warm up. Moderate."],
+  "power seats": ["Driver seat moves in every direction.", "Lumbar adjustment does not work. Minor."],
+  "power mirrors": ["Both mirrors adjust in every direction.", "Passenger mirror will not tilt down. Minor."],
+  sunroof: ["Opens, closes and tilts, no noise.", "Slow to close, with a grinding sound. Moderate."],
+  "remote start": ["Starts from the fob, runs and shuts off normally.", "Does not respond from the fob. Minor."],
+};
+
+/* Notes outside the demo that are typed out from a sample on a desktop click-through. */
+export const hasScript = (targetId = "") => /^(cold|obd|fn-)/.test(targetId);
+
 export function demoScript(targetId = "", hint = "") {
   const [section, status] = hint.split(":");
   if (SUBJECTS[section]) {
@@ -387,10 +467,24 @@ export function demoScript(targetId = "", hint = "") {
     const [part, issue] = list[(shown[section] || 0) % list.length];
     return status === "issue" ? issue : part;
   }
-  if (targetId === "cold") return status === "issue" ? "Slight tick at startup that faded after about ten seconds. Minor." : "Started right up. Smooth idle, no warning lights, no smoke.";
-  if (targetId === "obd") return status === "issue" ? "P0420, catalyst efficiency below threshold. Moderate." : "No stored, pending or permanent codes.";
+  if (targetId === "cold")
+    return status === "issue"
+      ? "Slight tick at startup that faded after about ten seconds. Minor."
+      : status === "couldnt"
+        ? "Engine was already warm when I arrived. Seller ran it this morning."
+        : "Started right up. Smooth idle, no warning lights, no smoke.";
+  if (targetId === "obd")
+    return status === "issue"
+      ? "P0420, catalyst efficiency below threshold, bank 1. Moderate."
+      : status === "couldnt"
+        ? "Scanner would not connect to the port."
+        : "No stored, pending or permanent codes. All monitors ready.";
   if (targetId === "road") return status === "issue" ? "Light pull to the right under braking. Minor." : "Tracks straight, brakes smooth, shifts clean. No noises at highway speed.";
-  if (targetId.startsWith("fn-")) return status === "issue" ? "Works, but the screen is slow to respond. Minor." : "Works as it should.";
+  if (targetId.startsWith("fn-")) {
+    const lines = FUNCTION_NOTES[section.trim().toLowerCase()];
+    if (lines) return status === "issue" ? lines[1] : lines[0];
+    return status === "issue" ? "Works, but not as it should. Minor." : "Works as it should.";
+  }
   if (targetId.startsWith("ot-")) return "Front windows look darker than factory.";
   if (targetId.startsWith("t-")) return "6/32, even wear";
   if (targetId === "tire-match") return "All four match, same brand and size, even wear.";

@@ -2,14 +2,18 @@ import { useEffect, useRef } from "react";
 import { IconMic } from "./icons.jsx";
 import { useHoldTalk } from "./holdTalk.js";
 import { newNoteId } from "./captureStore.js";
-import { DEMO, demoScript } from "./demo.js";
+import { DEMO, demoScript, hasScript } from "./demo.js";
 
-const canTranscribe = DEMO || (typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition));
+const desktop = typeof window !== "undefined" && window.matchMedia && !window.matchMedia("(pointer: coarse)").matches;
+const liveSpeech = (typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition));
 
 /* One note field everywhere: a text box with a full-width Hold to talk button under it. Spoken words
    land in the box, where they can be read and fixed; typing works too, and Return saves. */
 export function NoteField({ value, onChange, placeholder, targetId, targetLabel, library, onSubmit, demoHint = "" }) {
   const talk = useHoldTalk();
+  // The demo, and a desktop click-through of the systems checks, type out a sample note instead of recording.
+  const scripted = DEMO || (desktop && hasScript(targetId));
+  const canTranscribe = scripted || liveSpeech;
   const ended = useRef(false);
   const boxRef = useRef(null);
   const hasText = !!(value || "").trim();
@@ -25,7 +29,7 @@ export function NoteField({ value, onChange, placeholder, targetId, targetLabel,
 
   const down = (event) => {
     ended.current = false;
-    talk.begin(event, DEMO ? demoScript(targetId, demoHint) : "");
+    talk.begin(event, scripted ? demoScript(targetId, demoHint) : "", scripted);
   };
   const up = async () => {
     if (ended.current) return;
