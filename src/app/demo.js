@@ -3,7 +3,7 @@
    plate, door sticker, odometer, keys, the guided outline of the car or wheel, a tread gauge, or a plain
    sample card), and Hold to talk types a sample note word by word, as live transcription would. */
 import { ID_SHOTS, JOB, KEY_SHOTS, TREAD_SHOTS, overlayFor } from "./model.js";
-import { sectionMock, treadShot, wheelShot } from "./mockPhotos.js";
+import { roadPhoto, sectionMock, tintPhoto, treadShot, wheelShot } from "./mockPhotos.js";
 
 const ID_FRAMES = Object.fromEntries([...ID_SHOTS, ...KEY_SHOTS].map((shot) => [shot.id, shot.frame]));
 
@@ -335,14 +335,15 @@ function drawingFor(shotKey = "") {
   if (loop) return sectionMock(loop[1], Number(loop[2] || 0)).draw();
   if (shotKey === "cold-cam") return card("Sample photo", "Dash at start-up");
   if (shotKey.startsWith("obd-cam")) return obdScanner(shotKey.endsWith("-issue"));
-  if (shotKey === "road-cam") return card("Sample photo", "Road test");
+  if (shotKey.startsWith("road-cam")) return roadPhoto();
+  if (shotKey.startsWith("ot-")) return tintPhoto();
   return card("Sample photo", "");
 }
 
 /* Guided shots and free photos use drawn stand-ins outside the demo too, so a desktop click-through
    shows the right subject in each guide. */
 export const hasMockShot = (shotKey = "") =>
-  /^(id-(vin|jamb|odo)|keys|c-\d+|w-\w+|t-\w+|obd-cam(-issue)?|(exterior|tires|hood|interior|underbody)-loop(-\d+)?)$/.test(shotKey);
+  /^(id-(vin|jamb|odo)|keys|c-\d+|w-\w+|t-\w+|(obd|road)-cam(-issue)?|ot-\w+-cam(-issue)?|(exterior|tires|hood|interior|underbody)-loop(-\d+)?)$/.test(shotKey);
 export const fillsFrame = (shotKey = "") => /^(id-|keys$|t-)/.test(shotKey);
 
 /* What the viewfinder shows before the shutter, as an image address: for the walk-around, the car a
@@ -381,7 +382,7 @@ const FUNCTION_NOTES = {
 };
 
 /* Notes outside the demo that are typed out from a sample on a desktop click-through. */
-export const hasScript = (targetId = "") => /^(cold|obd|fn-|t-|tire-match|(exterior|tires|hood|interior|underbody)-)/.test(targetId);
+export const hasScript = (targetId = "") => /^(cold|obd|road|narrative|ot-|reason-|fn-|t-|tire-match|(exterior|tires|hood|interior|underbody)-)/.test(targetId);
 
 export function demoScript(targetId = "", hint = "") {
   const [section, status] = hint.split(":");
@@ -402,13 +403,21 @@ export function demoScript(targetId = "", hint = "") {
       : status === "couldnt"
         ? "Scanner would not connect to the port."
         : "No stored, pending or permanent codes. All monitors ready.";
-  if (targetId === "road") return status === "issue" ? "Light pull to the right under braking. Minor." : "Tracks straight, brakes smooth, shifts clean. No noises at highway speed.";
+  if (targetId === "road")
+    return status === "issue"
+      ? "Light pull to the right under braking. Minor."
+      : status === "couldnt"
+        ? "Seller would not allow a test drive."
+        : "Tracks straight, brakes smooth, shifts clean. No noises at highway speed.";
   if (targetId.startsWith("fn-")) {
     const lines = FUNCTION_NOTES[section.trim().toLowerCase()];
     if (lines) return status === "issue" ? lines[1] : lines[0];
     return status === "issue" ? "Works, but not as it should. Minor." : "Works as it should.";
   }
-  if (targetId.startsWith("ot-")) return "Front windows look darker than factory.";
+  if (targetId.startsWith("ot-"))
+    return status === "issue"
+      ? "Aftermarket tint on the front door windows, darker than the legal limit, film lifting at the rear edge. Minor."
+      : "Aftermarket tint on the front door windows and rear glass, in good shape.";
   if (targetId.startsWith("t-")) return "6/32, even wear";
   if (targetId === "tire-match") return "All four match, same brand and size, even wear.";
   if (targetId.startsWith("reason-")) return "Seller would not allow it.";
