@@ -545,7 +545,8 @@ export default function CaptureApp() {
     await library.putPhoto(id, blob);
     update((prev) => ({
       ...prev,
-      photos: [...prev.photos, { id, section: sectionId, status: status || "ok", severity: "", caption: "" }],
+      // mock: which sample drawing this was, so a click-through's sample caption matches it
+      photos: [...prev.photos, { id, section: sectionId, status: status || "ok", severity: "", caption: "", mock: prev.photos.filter((item) => item.section === sectionId).length }],
       stamps: { ...prev.stamps, [id]: stampNow() },
     }));
     setCaptionFor(id);
@@ -792,10 +793,13 @@ export default function CaptureApp() {
                 </span>
               </div>
               <ShotCamera
-                shotKey={`${section.id}-loop`}
+                shotKey={`${section.id}-loop-${insp.photos.filter((photo) => photo.section === section.id).length}`}
                 hint="Take a photo, then tag it."
                 caption={null}
-                placeholder={<Scene kind="id" />}
+                placeholder={(() => {
+                  const key = `${section.id}-loop-${insp.photos.filter((photo) => photo.section === section.id).length}`;
+                  return hasMockShot(key) ? <img className="scene" src={demoSceneUrl(key)} alt="" /> : <Scene kind="id" />;
+                })()}
                 overlay={<Overlay />}
                 onAccept={acceptLoopPhoto}
                 choices
@@ -1840,7 +1844,7 @@ function CaptionFields({ photo, library, onChange, onSubmit }) {
         targetLabel={issue ? "Issue" : "Caption"}
         library={library}
         onSubmit={onSubmit}
-        demoHint={`${photo.section}:${photo.status}`}
+        demoHint={`${photo.section}:${photo.status}:${photo.mock || 0}`}
       />
       {issue ? (
         <>
