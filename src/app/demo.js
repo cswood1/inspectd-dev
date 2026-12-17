@@ -2,7 +2,8 @@
    for the camera or the microphone. The shutter drops in a simple drawn stand-in for the shot (the VIN
    plate, door sticker, odometer, keys, the guided outline of the car or wheel, a tread gauge, or a plain
    sample card), and Hold to talk types a sample note word by word, as live transcription would. */
-import { ID_SHOTS, JOB, KEY_SHOTS, overlayFor } from "./model.js";
+import { ID_SHOTS, JOB, KEY_SHOTS, TREAD_SHOTS, overlayFor } from "./model.js";
+import { sectionMock, treadShot, wheelShot } from "./mockPhotos.js";
 
 const ID_FRAMES = Object.fromEntries([...ID_SHOTS, ...KEY_SHOTS].map((shot) => [shot.id, shot.frame]));
 
@@ -57,34 +58,7 @@ function car(angle, offset = false) {
   );
 }
 
-function wheel() {
-  const cx = 600, cy = 400;
-  const spokes = Array.from({ length: 5 }, (_, i) => {
-    const a = ((-90 + i * 72) * Math.PI) / 180;
-    return `<line x1="${cx + 60 * Math.cos(a)}" y1="${cy + 60 * Math.sin(a)}" x2="${cx + 190 * Math.cos(a)}" y2="${cy + 190 * Math.sin(a)}" stroke="#94a3b8" stroke-width="34" stroke-linecap="round"/>`;
-  }).join("");
-  return svg(
-    `<rect width="${W}" height="${H}" fill="#cbd5e1"/>` +
-      `<path d="M${cx - 360},${cy + 40} A370,370 0 0,1 ${cx + 360},${cy + 40} L${W},${cy + 40} L${W},0 L0,0 L0,${cy + 40} Z" fill="#556274"/>` +
-      `<rect x="0" y="${cy + 300}" width="${W}" height="${H}" fill="#9aa5b1"/>` +
-      `<circle cx="${cx}" cy="${cy}" r="320" fill="#1f2937"/>` +
-      `<circle cx="${cx}" cy="${cy}" r="215" fill="#475569"/>` +
-      spokes +
-      `<circle cx="${cx}" cy="${cy}" r="62" fill="#64748b"/>`,
-  );
-}
 
-function tread() {
-  const ribs = Array.from({ length: 6 }, (_, i) => `<rect x="${140 + i * 160}" y="0" width="70" height="${H}" fill="#111827"/>`).join("");
-  return svg(
-    `<rect width="${W}" height="${H}" fill="#273140"/>` +
-      ribs +
-      `<rect x="520" y="140" width="160" height="420" rx="20" fill="#e5e7eb" stroke="#475569" stroke-width="6"/>` +
-      `<rect x="585" y="560" width="30" height="120" fill="#cbd5e1"/>` +
-      `<text x="600" y="300" text-anchor="middle" ${MONO} font-size="64" font-weight="700" fill="#0f172a">6/32</text>` +
-      `<text x="600" y="360" text-anchor="middle" ${FONT} font-size="26" fill="#475569">inch</text>`,
-  );
-}
 
 /* Vehicle ID stand-ins are drawn on the viewfinder's own 390 x 520 grid, the same grid as the dotted
    box, so each subject sits centered in its box (a little crooked, as a real shot would be). */
@@ -344,8 +318,6 @@ function obdScanner(issue) {
   );
 }
 
-const SECTION_NAMES = { exterior: "Exterior", tires: "Wheels, tires and brakes", hood: "Under the hood", interior: "Interior", underbody: "Underbody" };
-
 function drawingFor(shotKey = "") {
   if (shotKey === "id-vin") return vinPlate();
   if (shotKey === "id-jamb") return doorSticker();
@@ -356,25 +328,22 @@ function drawingFor(shotKey = "") {
     const angles = [0, -45, -90, -135, 180, 135, 90, 45];
     return car(angles[shotIndex] ?? 0);
   }
-  if (shotKey.startsWith("w-")) return wheel();
-  if (shotKey.startsWith("t-")) return tread();
-  const loop = shotKey.match(/^(exterior|tires|hood|interior|underbody)-loop$/);
-  if (loop) {
-    const list = SUBJECTS[loop[1]];
-    const n = shown[loop[1]] === undefined ? 0 : shown[loop[1]] + 1;
-    shown[loop[1]] = n;
-    return card(list[n % list.length][0], `Sample photo · ${SECTION_NAMES[loop[1]]}`);
-  }
+  if (shotKey.startsWith("w-")) return wheelShot();
+  if (shotKey.startsWith("t-")) return treadShot(TREAD_SHOTS[0].frame);
+  // Free photos take their turn by how many the section already has: <section>-loop-<count>.
+  const loop = shotKey.match(/^(exterior|tires|hood|interior|underbody)-loop(?:-(\d+))?$/);
+  if (loop) return sectionMock(loop[1], Number(loop[2] || 0)).draw();
   if (shotKey === "cold-cam") return card("Sample photo", "Dash at start-up");
   if (shotKey.startsWith("obd-cam")) return obdScanner(shotKey.endsWith("-issue"));
   if (shotKey === "road-cam") return card("Sample photo", "Road test");
   return card("Sample photo", "");
 }
 
-/* Vehicle ID shots (identity, the walk-around and keys) use drawn stand-ins outside the demo too, so a
-   desktop click-through shows the right subject in each guide. */
-export const hasMockShot = (shotKey = "") => /^(id-(vin|jamb|odo)|keys|c-\d+|obd-cam(-issue)?)$/.test(shotKey);
-export const fillsFrame = (shotKey = "") => /^(id-|keys$)/.test(shotKey);
+/* Guided shots and free photos use drawn stand-ins outside the demo too, so a desktop click-through
+   shows the right subject in each guide. */
+export const hasMockShot = (shotKey = "") =>
+  /^(id-(vin|jamb|odo)|keys|c-\d+|w-\w+|t-\w+|obd-cam(-issue)?|(exterior|tires|hood|interior|underbody)-loop(-\d+)?)$/.test(shotKey);
+export const fillsFrame = (shotKey = "") => /^(id-|keys$|t-)/.test(shotKey);
 
 /* What the viewfinder shows before the shutter, as an image address: for the walk-around, the car a
    little off the outline; for other guided shots, the same drawing as the photo. */
@@ -392,51 +361,6 @@ export function demoPhotoBlob(shotKey) {
   return new Blob([drawingFor(shotKey)], { type: "image/svg+xml" });
 }
 
-/* What each free photo shows, by section, in turn: the card names it, and the sample caption matches,
-   as a part for No issue or as part, problem and severity for Issue. */
-const SUBJECTS = {
-  exterior: [
-    ["Driver front door", "Driver front door, door ding, minor"],
-    ["Rear bumper", "Rear bumper, scuff on the lower edge, minor"],
-    ["Hood", "Hood, rock chips at the leading edge, minor"],
-    ["Windshield", "Windshield, star chip on the passenger side, moderate"],
-    ["Passenger quarter panel", "Passenger quarter panel, scratch through the clear coat, minor"],
-    ["Tail lamp", "Driver tail lamp, cracked lens, moderate"],
-    ["Rear hatch", "Rear hatch, panel gap wider on the driver side, moderate"],
-    ["Driver mirror", "Driver mirror, scuffed housing, minor"],
-  ],
-  tires: [
-    ["Driver front brake through the spokes", "Driver front brake, rotor lip, moderate"],
-    ["Driver front wheel", "Driver front wheel, curb rash on the rim, minor"],
-    ["Passenger rear sidewall", "Passenger rear sidewall, scuff, minor"],
-    ["Spare tire", "Spare tire, low pressure, minor"],
-  ],
-  hood: [
-    ["Engine bay", "Engine bay, dirty and dusty, minor"],
-    ["Oil dipstick", "Oil dipstick, oil dark and due for a change, minor"],
-    ["Coolant reservoir", "Coolant reservoir, level below minimum, moderate"],
-    ["Battery", "Battery terminals, corrosion, minor"],
-    ["Valve cover", "Valve cover, light oil seep at the gasket, moderate"],
-    ["Serpentine belt", "Serpentine belt, cracking, moderate"],
-  ],
-  interior: [
-    ["Driver seat", "Driver seat bolster, wear in the leather, minor"],
-    ["Rear seats", "Rear seat, stain on the cushion, minor"],
-    ["Headliner", "Headliner, sagging at the rear, minor"],
-    ["Dash and cluster", "Dash, crack near the vent, minor"],
-    ["Cargo area", "Cargo area, torn carpet, minor"],
-    ["Center console", "Center console lid, scratched, minor"],
-    ["Driver door panel", "Driver door panel, scuffed trim, minor"],
-  ],
-  underbody: [
-    ["Front underbody", "Front splash shield, cracked, minor"],
-    ["Rear subframe", "Rear subframe, surface rust, minor"],
-    ["Exhaust", "Exhaust hanger, rusted, minor"],
-    ["Driver side rocker", "Driver rocker, scraped, minor"],
-    ["Rear differential", "Rear differential, light seep, moderate"],
-  ],
-};
-const shown = {};
 
 /* Sample notes for each function: [No issue, Issue]. */
 const FUNCTION_NOTES = {
@@ -457,15 +381,14 @@ const FUNCTION_NOTES = {
 };
 
 /* Notes outside the demo that are typed out from a sample on a desktop click-through. */
-export const hasScript = (targetId = "") => /^(cold|obd|fn-)/.test(targetId);
+export const hasScript = (targetId = "") => /^(cold|obd|fn-|t-|tire-match|(exterior|tires|hood|interior|underbody)-)/.test(targetId);
 
 export function demoScript(targetId = "", hint = "") {
   const [section, status] = hint.split(":");
-  if (SUBJECTS[section]) {
-    // The caption matches the last photo drawn for this section.
-    const list = SUBJECTS[section];
-    const [part, issue] = list[(shown[section] || 0) % list.length];
-    return status === "issue" ? issue : part;
+  const shown = sectionMock(section, Number(hint.split(":")[2] || 0));
+  if (shown) {
+    // The caption matches the photo: the part for No issue, or part, problem and severity for Issue.
+    return status === "issue" ? shown.issue : shown.part;
   }
   if (targetId === "cold")
     return status === "issue"
