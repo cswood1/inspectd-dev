@@ -206,16 +206,18 @@ const STEP_INFO = {
     answers: [
       ["ok", "OK", "No codes"],
       ["issue", "Issue", "Codes or readiness problems"],
-      ["couldnt", "Couldn't conduct", "No port access, or the scanner would not connect"],
+      ["couldnt", "Couldn't conduct", "No port access, or no connection"],
     ],
     notes: {
       ok: "Anything worth noting? Optional.",
-      issue: "Say or type each code, such as P0420. A photo of the scanner helps.",
+      issue: "Say or type each code, such as P0420.",
       couldnt: "Why could it not be done?",
     },
     photo: true,
     photoLabel: "Scanner screen",
     photoHint: "A photo of the scanner, or a screenshot from your scanner app.",
+    // Sits right under the answer, above the note, so it isn't missed.
+    photoFirst: "Scanner photo",
     upload: true,
   },
   road: {
@@ -1636,6 +1638,45 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
     setViewing(null);
     await library.deletePhoto(id);
   };
+  const photoStrip = info.photo ? (
+    <div className={"ph-strip" + (info.photoFirst ? " first" : "")}>
+      {info.photoFirst ? (
+        <div className="lbl">
+          {info.photoFirst} <em>Optional</em>
+        </div>
+      ) : null}
+      {photos.map((id) =>
+        library.photoUrls[id] ? (
+          <button key={id} type="button" className="ph-thumb" aria-label="Open photo" onClick={() => setViewing(id)}>
+            <img src={library.photoUrls[id]} alt="" />
+          </button>
+        ) : null,
+      )}
+      <button type="button" className="ph-add" aria-label="Take photo" onClick={onPhoto}>
+        <IconCam />
+        <span>
+          Take<i> photo</i>
+        </span>
+      </button>
+      <button
+        type="button"
+        className="ph-add"
+        aria-label="Upload photo"
+        onClick={() => {
+          // On a desktop click-through, Upload drops in the sample scanner photo.
+          const key = `${target.id}-cam${status === "issue" ? "-issue" : ""}`;
+          if (hasMockShot(key) && !window.matchMedia("(pointer: coarse)").matches) onUpload(demoPhotoBlob(key));
+          else fileRef.current?.click();
+        }}
+      >
+        <IconUpload />
+        <span>
+          Upload<i> photo</i>
+        </span>
+      </button>
+      <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
+    </div>
+  ) : null;
   return (
     <section className="scr" data-screen="record">
       <StatusBar />
@@ -1664,6 +1705,7 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
         </div>
         {status ? (
           <div className="answer-detail">
+            {info.photoFirst ? photoStrip : null}
             {status === "issue" ? (
               <>
                 <div className="lbl">How bad is it?</div>
@@ -1678,37 +1720,10 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
               targetLabel={title}
               library={library}
               onSubmit={onSave}
+              minHeight={info.photoFirst ? 64 : undefined}
               demoHint={`${record.name || ""}:${status}`}
             />
-            {info.photo ? (
-              <div className="ph-strip">
-                {photos.map((id) =>
-                  library.photoUrls[id] ? (
-                    <button key={id} type="button" className="ph-thumb" aria-label="Open photo" onClick={() => setViewing(id)}>
-                      <img src={library.photoUrls[id]} alt="" />
-                    </button>
-                  ) : null,
-                )}
-                <button type="button" className="ph-add" onClick={onPhoto}>
-                  <IconCam />
-                  <span>Take photo</span>
-                </button>
-                <button
-                  type="button"
-                  className="ph-add"
-                  onClick={() => {
-                    // On a desktop click-through, Upload drops in the sample scanner photo.
-                    const key = `${target.id}-cam${status === "issue" ? "-issue" : ""}`;
-                    if (hasMockShot(key) && !window.matchMedia("(pointer: coarse)").matches) onUpload(demoPhotoBlob(key));
-                    else fileRef.current?.click();
-                  }}
-                >
-                  <IconUpload />
-                  <span>Upload photo</span>
-                </button>
-                <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
-              </div>
-            ) : null}
+            {info.photoFirst ? null : photoStrip}
           </div>
         ) : null}
       </div>
