@@ -243,7 +243,7 @@ const FUNCTIONS_HOW = {
   name: "Functions check",
   guide: [
     ["Check the basics", "Go through each item on the list."],
-    ["Mark each one", "Tap it, then OK or Issue. For an issue, choose how bad it is and add a short note, such as front left headlight out."],
+    ["Mark each one", "Tap it, then OK or Issue. For an issue, add a short note, such as front left headlight out."],
     ["Add anything else", "Tap a common item, or use Add another, for anything else the car has."],
   ],
 };
@@ -1426,8 +1426,8 @@ function Drawer({ open, children }) {
   );
 }
 
-/* One function on the list. Tapping it opens OK and Issue under it. OK is done at once; Issue opens a
-   second drawer for how bad it is and a short note, and is done when it has both. */
+/* One function on the list. Tapping it opens OK and Issue under it. OK closes it at once; Issue opens
+   a second drawer for a short note, which stays open until Done. The report carries just that line. */
 function FunctionItem({ fn, open, library, onToggle, onClose, onChange, onToast }) {
   const itemRef = useRef(null);
   const nameRef = useRef(null);
@@ -1470,17 +1470,16 @@ function FunctionItem({ fn, open, library, onToggle, onClose, onChange, onToast 
       return onToast("Name what you checked first");
     }
     if (status === "ok") {
-      onChange({ status, severity: "", note: "" });
+      onChange({ status, note: "" });
       closeSoon(320);
     } else if (!issue) onChange({ status });
     return undefined;
   };
   const done = () => {
-    if (!fn.severity) return onToast("Choose how bad it is");
     if (!note && !recorded) return onToast("Say or type what is wrong");
     return onClose();
   };
-  const summary = issue ? [SEVERITY.find(([id]) => id === fn.severity)?.[1], note || (open ? "" : "Add a note")].filter(Boolean).join(" · ") : "";
+  const summary = issue ? note || (open ? "" : "Add a note") : "";
   return (
     <div className={"fn-item" + (open ? " open" : "")} ref={itemRef} data-fn={fn.name}>
       {fn.custom && open ? (
@@ -1501,7 +1500,7 @@ function FunctionItem({ fn, open, library, onToggle, onClose, onChange, onToast 
           </button>
         </div>
       ) : (
-        <button className={"ck" + (fn.status ? " done" : "")} type="button" aria-expanded={open} aria-label={[fn.name || "New item", statusLabel(fn)].filter(Boolean).join(", ")} onClick={onToggle}>
+        <button className={"ck" + (fn.status ? " done" : "")} type="button" aria-expanded={open} aria-label={[fn.name || "New item", issue ? "Issue" : statusLabel(fn)].filter(Boolean).join(", ")} onClick={onToggle}>
           <StatusDot record={fn} />
           <span>
             <b>{fn.name || "New item"}</b>
@@ -1522,14 +1521,6 @@ function FunctionItem({ fn, open, library, onToggle, onClose, onChange, onToast 
           </div>
           <Drawer open={issue}>
             <div className="fn-issue">
-              <div className="lbl">How bad is it?</div>
-              <SeverityChips
-                value={fn.severity}
-                onPick={(severity) => {
-                  onChange({ severity });
-                  if (note) closeSoon(450);
-                }}
-              />
               <NoteField
                 value={fn.note || ""}
                 onChange={(value) => onChange({ note: value })}
@@ -1539,14 +1530,11 @@ function FunctionItem({ fn, open, library, onToggle, onClose, onChange, onToast 
                 library={library}
                 minHeight={64}
                 onSubmit={done}
-                onSpoken={() => (fn.severity ? closeSoon(1300) : null)}
                 demoHint={`${fn.name || ""}:issue`}
               />
-              {note || recorded ? (
-                <button type="button" className="fn-done" onClick={done}>
-                  Done
-                </button>
-              ) : null}
+              <button type="button" className="fn-done" disabled={!note && !recorded} onClick={done}>
+                <IconCheck /> Done
+              </button>
             </div>
           </Drawer>
         </div>
@@ -1570,6 +1558,8 @@ function Functions({ functions, library, onBack, onChange, onAdd, onDropUnmarked
       if (!openRef.current) onDropUnmarked();
     }, 260);
   };
+  // The bottom button steps aside while an issue is open, so Hold to talk and Done stand alone.
+  const noting = functions.some((fn) => fn.id === openId && fn.status === "issue");
   return (
     <section className="scr" data-screen="functions">
       <StatusBar />
@@ -1610,7 +1600,7 @@ function Functions({ functions, library, onBack, onChange, onAdd, onDropUnmarked
           ) : null;
         })()}
       </div>
-      <div className="foot">
+      <div className={"foot" + (noting ? " away" : "")} inert={noting ? "" : undefined}>
         <button className="btn" type="button" onClick={onBack}>
           <IconCheck /> Back to the section
         </button>
@@ -2168,7 +2158,7 @@ function allIssues(insp) {
     if (r?.status === "issue") lines.push({ key: id, where: STEP_INFO[id].title, text: r.note, severity: r.severity });
   });
   insp.functions.forEach((fn) => {
-    if (fn.status === "issue") lines.push({ key: fn.id, where: fn.name, text: fn.note, severity: fn.severity });
+    if (fn.status === "issue") lines.push({ key: fn.id, where: fn.name, text: fn.note });
   });
   (insp.others || []).forEach((item) => {
     if (item.status === "issue") lines.push({ key: item.id, where: item.name, text: item.note, severity: item.severity });

@@ -1663,7 +1663,7 @@
 .start-list li::before { content: ""; position: absolute; left: 1px; top: calc(0.65em - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
 .start-more { margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
 
-/* Functions check: each item opens in place. A row, then OK and Issue, then severity and a note. */
+/* Functions check: each item opens in place. A row, then OK and Issue, then a short note. */
 .fn-item { border-bottom: 1px solid var(--line); }
 .fn-item:last-child { border-bottom: 0; }
 .fn-item > .ck { border-bottom: 0; }
@@ -1697,9 +1697,11 @@
 .fn-pick.ok.on svg { color: #fff; }
 .fn-pick.issue.on i { color: #111827; }
 .fn-issue { padding-top: 14px; }
-.fn-issue .lbl { margin-top: 0; }
-.fn-issue .sev-chips { margin-bottom: 10px; }
-.cap-phone .fn-done { display: block; margin: 8px auto 0; height: 40px; padding: 0 22px; font: 700 15px var(--head); color: var(--cobalt); background: none; }
+.cap-phone .fn-done { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 10px; height: 48px; border-radius: 14px; border: 1.5px solid var(--navy); background: #fff; color: var(--navy); font: 700 16px var(--head); }
+.fn-done svg { width: 18px; height: 18px; }
+.cap-phone .fn-done:disabled { border-color: var(--line); background: var(--soft); color: #94a3b8; }
+[data-screen="functions"] .foot { max-height: 120px; transition: max-height 0.24s ease, padding 0.24s ease, opacity 0.16s ease; }
+.cap-phone [data-screen="functions"] .foot.away { max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .drawer, .fn-item > .ck > svg { transition: none; }
 }
