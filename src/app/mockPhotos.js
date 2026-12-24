@@ -603,9 +603,9 @@ export const SECTION_MOCKS = {
     { draw: bumperScuff, part: "Rear bumper, passenger corner", issue: "Rear bumper, passenger corner, scuffs and scratches through the paint with a small crack, moderate" },
   ],
   tires: [
-    { draw: brake, part: "Driver front brake through the spokes", issue: "Driver front brake, lip on the rotor edge, minor" },
-    { draw: sidewall, part: "Passenger rear tire sidewall, size and date code", issue: "Passenger rear sidewall, scuff, minor" },
-    { draw: curbRash, part: "Driver front wheel", issue: "Driver front wheel, curb rash along the rim lip, moderate" },
+    { draw: brake, part: "Brake rotor and caliper through the spokes", issue: "Brake rotor, lip on the edge, minor" },
+    { draw: sidewall, part: "Sidewall, tire size and date code", issue: "Sidewall, scuff, minor" },
+    { draw: curbRash, part: "Wheel rim", issue: "Wheel, curb rash along the rim lip, moderate" },
   ],
   hood: [
     { draw: engineBay, part: "Engine bay overview", issue: "Engine bay, dusty, minor" },
