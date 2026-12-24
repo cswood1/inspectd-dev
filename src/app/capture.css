@@ -1724,3 +1724,7 @@
 /* Two or more photos: shorter labels, so everything stays on one line. */
 .cap-phone .ph-strip.first .ph-thumb ~ .ph-thumb ~ .ph-add { flex-basis: 78px; }
 .ph-strip.first .ph-thumb ~ .ph-thumb ~ .ph-add i { display: none; }
+/* Checks: a small Save in the page, in the photo buttons' blue. */
+.cap-phone .save-sm { display: flex; align-items: center; justify-content: center; gap: 7px; height: 44px; margin: 18px auto 4px; padding: 0 26px; border: 1.5px solid var(--cobalt); border-radius: 14px; background: #f0f5ff; color: var(--cobalt); font: 700 15px var(--head); }
+.save-sm svg { width: 17px; height: 17px; }
+[data-screen="record"] .scroll { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
