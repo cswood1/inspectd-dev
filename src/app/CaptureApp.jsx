@@ -1631,7 +1631,20 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
     event.target.value = "";
     if (file && (!file.type || file.type.startsWith("image/"))) onUpload(file);
   };
-  const pick = (value) => onChange({ status: value, severity: value === "issue" ? record.severity || "" : "" });
+  const pageRef = useRef(null);
+  const pick = (value) => {
+    onChange({ status: value, severity: value === "issue" ? record.severity || "" : "" });
+    // On a phone, bring the note and Save into view, without scrolling the chosen answer away.
+    window.setTimeout(() => {
+      const page = pageRef.current;
+      const chosen = page?.querySelector(".answer.on");
+      if (!chosen) return;
+      const zoom = page.getBoundingClientRect().height / page.offsetHeight || 1;
+      const above = (chosen.getBoundingClientRect().top - page.getBoundingClientRect().top) / zoom - 8;
+      const below = page.scrollHeight - page.clientHeight - page.scrollTop;
+      if (below > 0) page.scrollBy({ top: Math.max(0, Math.min(above, below)), behavior: "smooth" });
+    }, 60);
+  };
   const [viewing, setViewing] = useState(null);
   const removePhoto = async (id) => {
     onChange({ photos: photos.filter((item) => item !== id) });
@@ -1681,7 +1694,7 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
     <section className="scr" data-screen="record">
       <StatusBar />
       <Bar small={target.id === "road" ? "Section 8" : other ? "Inspector overview" : "Cold start and systems check"} title={title} onBack={onBack} />
-      <div className="scroll">
+      <div className="scroll" ref={pageRef}>
         {onOverview ? <SectionHint onOverview={onOverview}>Only if it is safe and allowed</SectionHint> : null}
         {other ? (
           <input
@@ -1724,13 +1737,12 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
               demoHint={`${record.name || ""}:${status}`}
             />
             {info.photoFirst ? null : photoStrip}
+            {/* Small and in the page, after the note, so it never sits against Hold to talk. */}
+            <button className="save-sm" type="button" onClick={onSave}>
+              <IconCheck /> Save
+            </button>
           </div>
         ) : null}
-      </div>
-      <div className="foot">
-        <button className="btn" type="button" disabled={!status} onClick={onSave}>
-          <IconCheck /> Save
-        </button>
       </div>
       {viewing && library.photoUrls[viewing] ? (
         <div className="viewer photo-viewer" role="dialog" aria-label="Photo">
