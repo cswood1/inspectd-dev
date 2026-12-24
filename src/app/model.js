@@ -192,7 +192,7 @@ export const SECTIONS = [
     guide: [
       ["Cold start", "Start the engine cold, before anyone has run it. Choose OK, Issue or Couldn't conduct, then tell us what you noticed: cranking, smoke, smell, noise and idle."],
       ["OBD scan", "Plug in your scanner and run a full scan without clearing codes. Add a photo of the scanner or a screenshot from its app, and say or type any codes."],
-      ["Functions check", "Check each function on the list and mark it OK or Issue. Add anything else you test, such as the rear camera, heated seats or sunroof."],
+      ["Functions check", "Tap each function on the list and mark it OK or Issue. Add anything else you test, such as the rear camera, heated seats or sunroof."],
     ],
     n: 2,
     name: "Cold start and systems check",

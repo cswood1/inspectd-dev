@@ -1662,3 +1662,50 @@
 .start-list li { position: relative; padding-left: 13px; font-size: 14px; line-height: 1.3; color: var(--fg); }
 .start-list li::before { content: ""; position: absolute; left: 1px; top: calc(0.65em - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
 .start-more { margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
+
+/* Functions check: each item opens in place. A row, then OK and Issue, then severity and a note. */
+.fn-item { border-bottom: 1px solid var(--line); }
+.fn-item:last-child { border-bottom: 0; }
+.fn-item > .ck { border-bottom: 0; }
+.fn-item > .ck > svg { transition: transform 0.22s ease; }
+.fn-item.open > .ck > svg { transform: rotate(90deg); }
+.ck .st { transition: background 0.18s ease, border-color 0.18s ease; }
+.drawer { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.24s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.18s ease; }
+.drawer.open { grid-template-rows: 1fr; opacity: 1; }
+.drawer-in { min-height: 0; overflow: hidden; }
+.fn-body { padding: 4px 0 14px; }
+.fn-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cap-phone .fn-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  border-radius: 24px;
+  border: 1.5px solid var(--c);
+  background: #fff;
+  color: var(--fg);
+  font: 700 15px var(--head);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.fn-pick.ok { --c: var(--ok); }
+.fn-pick.issue { --c: var(--warn); }
+.fn-pick svg { width: 17px; height: 17px; color: var(--ok); }
+.fn-pick i { font: 800 17px/1 var(--head); color: #b45309; }
+.cap-phone .fn-pick.ok.on { background: var(--ok); color: #fff; }
+.cap-phone .fn-pick.issue.on { background: var(--warn); color: #111827; }
+.fn-pick.ok.on svg { color: #fff; }
+.fn-pick.issue.on i { color: #111827; }
+.fn-issue { padding-top: 14px; }
+.fn-issue .lbl { margin-top: 0; }
+.fn-issue .sev-chips { margin-bottom: 10px; }
+.cap-phone .fn-done { display: block; margin: 8px auto 0; height: 40px; padding: 0 22px; font: 700 15px var(--head); color: var(--cobalt); background: none; }
+@media (prefers-reduced-motion: reduce) {
+  .drawer, .fn-item > .ck > svg { transition: none; }
+}
+.cap-phone .ck.naming input { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; border-bottom: 2px solid var(--cobalt); border-radius: 0; background: none; outline: none; font: 700 16px var(--head); color: var(--fg); }
+.ck.naming input::placeholder { color: #94a3b8; font-weight: 500; }
+.cap-phone .fn-shut { display: grid; place-items: center; width: 32px; height: 44px; margin-right: -4px; background: none; color: inherit; }
+.fn-shut svg { transform: rotate(90deg); }
+.fn-item > .naming + .drawer .fn-body { padding-top: 10px; }
+.fn-picks.wait { opacity: 0.45; }

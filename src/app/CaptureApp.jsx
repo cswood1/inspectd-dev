@@ -243,7 +243,7 @@ const FUNCTIONS_HOW = {
   name: "Functions check",
   guide: [
     ["Check the basics", "Go through each item on the list."],
-    ["Mark each one", "OK, or Issue with how bad and a short note, such as front left headlight out. A photo is optional."],
+    ["Mark each one", "Tap it, then OK or Issue. For an issue, choose how bad it is and add a short note, such as front left headlight out."],
     ["Add anything else", "Tap a common item, or use Add another, for anything else the car has."],
   ],
 };
@@ -260,16 +260,6 @@ const COMMON_FUNCTIONS = [
   "Sunroof",
   "Remote start",
 ];
-
-const FUNCTION_INFO = {
-  answers: [
-    ["ok", "OK", "Works as it should"],
-    ["issue", "Issue", "Not working right"],
-  ],
-  notes: { ok: "Anything worth noting? Optional.", issue: "What is wrong with it?" },
-  photo: true,
-  photoLabel: "Add photo",
-};
 
 /* Items added in the inspector overview: anything that did not fit a section. */
 const OTHER_INFO = {
@@ -352,7 +342,7 @@ export default function CaptureApp() {
   const [sectionId, setSectionId] = useState(null);
   const [shot, setShot] = useState(null);
   const [camReturn, setCamReturn] = useState("standard"); // where the guided camera goes back to
-  const [target, setTarget] = useState(null); // { kind: "step" | "fn", id }
+  const [target, setTarget] = useState(null); // { kind: "step" | "other", id }
   const [reading, setReading] = useState(null); // tread shot id whose reading sheet is open
   const [sheet, setSheet] = useState(null);
   const [how, setHow] = useState(false); // the How this works sheet over the current section
@@ -505,21 +495,24 @@ export default function CaptureApp() {
 
   const saveRecord = () => {
     const record = getRecord(target) || {};
-    if (target.kind === "fn" && !(record.name || "").trim()) return showToast("Name what you checked first");
     if (target.kind === "other" && !(record.name || "").trim()) return showToast("Name the item first");
     if (!record.status) return showToast("Choose an answer first");
     if (record.status === "issue" && !record.severity) return showToast("Choose how bad it is");
     if (record.status !== "ok" && !(record.note || "").trim()) return showToast(record.status === "issue" ? "Say or type what was off" : "Say or type why");
     if (target.id === "road") continueFrom("road");
-    else setScreen(target.kind === "fn" ? "functions" : target.kind === "other" ? "narrative" : "systems");
+    else setScreen(target.kind === "other" ? "narrative" : "systems");
   };
 
+  /* Functions are checked in place on their list. An added one is dropped if it was closed without being
+     marked, or, for one the inspector typed, without a name. */
+  const keepFunction = (fn) => fn.starter || (fn.custom ? !!(fn.name || "").trim() : !!fn.status);
   const addFunction = (name = "") => {
     const id = `fn-${Date.now().toString(36)}`;
-    update((prev) => ({ ...prev, functions: [...prev.functions, { id, name }] }));
-    setTarget({ kind: "fn", id });
-    setScreen("record");
+    update((prev) => ({ ...prev, functions: [...prev.functions.filter(keepFunction), { id, name, custom: !name }] }));
+    return id;
   };
+  const dropUnmarked = () =>
+    update((prev) => (prev.functions.every(keepFunction) ? prev : { ...prev, functions: prev.functions.filter(keepFunction) }));
 
   const addOther = () => {
     const id = `ot-${Date.now().toString(36)}`;
@@ -682,12 +675,15 @@ export default function CaptureApp() {
             <Functions
               functions={insp.functions}
               onOverview={() => setHow(FUNCTIONS_HOW)}
-              onBack={() => setScreen("systems")}
-              onOpen={(id) => {
-                setTarget({ kind: "fn", id });
-                setScreen("record");
+              library={library}
+              onBack={() => {
+                dropUnmarked();
+                setScreen("systems");
               }}
+              onChange={(id, patch) => patchRecord({ kind: "fn", id }, patch)}
               onAdd={addFunction}
+              onDropUnmarked={dropUnmarked}
+              onToast={showToast}
             />
           )}
 
@@ -698,13 +694,10 @@ export default function CaptureApp() {
               library={library}
               onChange={(patch) => patchRecord(target, patch)}
               onBack={() => {
-                if (target.kind === "fn" && !record.starter && !record.status) {
-                  update((prev) => ({ ...prev, functions: prev.functions.filter((fn) => fn.id !== target.id) }));
-                }
                 if (target.kind === "other" && !record.status) {
                   update((prev) => ({ ...prev, others: (prev.others || []).filter((item) => item.id !== target.id) }));
                 }
-                setScreen(target.kind === "fn" ? "functions" : target.kind === "other" ? "narrative" : target.id === "road" ? "sections" : "systems");
+                setScreen(target.kind === "other" ? "narrative" : target.id === "road" ? "sections" : "systems");
               }}
               onPhoto={() => setScreen("recordcam")}
               onOverview={target.id === "road" ? () => {
@@ -725,13 +718,13 @@ export default function CaptureApp() {
                 </button>
                 <div className="t">
                   <small>{target.id === "road" ? "Road test" : target.kind === "other" ? "Inspector overview" : "Cold start and systems check"}</small>
-                  <b>{target.kind === "step" ? STEP_INFO[target.id].photoLabel : record?.name || "Function"}</b>
+                  <b>{target.kind === "step" ? STEP_INFO[target.id].photoLabel : record?.name || "Item"}</b>
                 </div>
               </div>
               <ShotCamera
                 shotKey={`${target.id}-cam${record?.status === "issue" ? "-issue" : ""}`}
                 hint={target.kind === "step" ? STEP_INFO[target.id].photoHint : "Fill the frame with what you checked."}
-                caption={target.kind === "step" ? STEP_INFO[target.id].photoLabel : record?.name || "Function"}
+                caption={target.kind === "step" ? STEP_INFO[target.id].photoLabel : record?.name || "Item"}
                 placeholder={hasMockShot(`${target.id}-cam`) ? <img className="scene" src={demoSceneUrl(`${target.id}-cam${record?.status === "issue" ? "-issue" : ""}`)} alt="" /> : <Scene kind="id" />}
                 overlay={<Overlay />}
                 onAccept={acceptRecordPhoto}
@@ -1411,7 +1404,172 @@ function Systems({ insp, onBack, onOverview, onOpenStep, onFunctions, onDone }) 
   );
 }
 
-function Functions({ functions, onBack, onOpen, onAdd, onOverview }) {
+/* A drawer that opens in place and unmounts once it has closed. */
+function Drawer({ open, children }) {
+  const [mounted, setMounted] = useState(open);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      const timer = window.setTimeout(() => setWide(true), 20);
+      return () => window.clearTimeout(timer);
+    }
+    setWide(false);
+    const timer = window.setTimeout(() => setMounted(false), 260);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+  if (!mounted) return null;
+  return (
+    <div className={"drawer" + (wide ? " open" : "")}>
+      <div className="drawer-in">{children}</div>
+    </div>
+  );
+}
+
+/* One function on the list. Tapping it opens OK and Issue under it. OK is done at once; Issue opens a
+   second drawer for how bad it is and a short note, and is done when it has both. */
+function FunctionItem({ fn, open, library, onToggle, onClose, onChange, onToast }) {
+  const itemRef = useRef(null);
+  const nameRef = useRef(null);
+  const closing = useRef(0);
+  const issue = fn.status === "issue";
+  const named = !!(fn.name || "").trim();
+  const note = (fn.note || "").trim();
+  const recorded = library.notes.some((item) => item.targetId === fn.id);
+  const stay = () => window.clearTimeout(closing.current);
+  const closeSoon = (wait) => {
+    stay();
+    closing.current = window.setTimeout(onClose, wait);
+  };
+  useEffect(() => stay, []);
+  useEffect(() => {
+    if (!open) stay();
+    else if (fn.custom && !fn.name) nameRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  // Keep the whole item in view as its drawers open.
+  useEffect(() => {
+    if (!open) return undefined;
+    const timer = window.setTimeout(() => {
+      const item = itemRef.current;
+      const box = item?.closest(".scroll");
+      if (!box) return;
+      const a = item.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      const zoom = b.height / box.offsetHeight || 1;
+      const below = (a.bottom - b.bottom) / zoom + 14;
+      const room = (a.top - b.top) / zoom - 8;
+      if (below > 0) box.scrollBy({ top: Math.min(below, Math.max(room, 0)), behavior: "smooth" });
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [open, issue]);
+
+  const mark = (status) => {
+    if (!named) {
+      nameRef.current?.focus({ preventScroll: true });
+      return onToast("Name what you checked first");
+    }
+    if (status === "ok") {
+      onChange({ status, severity: "", note: "" });
+      closeSoon(320);
+    } else if (!issue) onChange({ status });
+    return undefined;
+  };
+  const done = () => {
+    if (!fn.severity) return onToast("Choose how bad it is");
+    if (!note && !recorded) return onToast("Say or type what is wrong");
+    return onClose();
+  };
+  const summary = issue ? [SEVERITY.find(([id]) => id === fn.severity)?.[1], note || (open ? "" : "Add a note")].filter(Boolean).join(" · ") : "";
+  return (
+    <div className={"fn-item" + (open ? " open" : "")} ref={itemRef} data-fn={fn.name}>
+      {fn.custom && open ? (
+        // Add another: the row itself is the text field, so the item is named where it will stay.
+        <div className="ck naming">
+          <StatusDot record={fn} />
+          <input
+            ref={nameRef}
+            value={fn.name || ""}
+            placeholder="Name it, such as cooled seats"
+            aria-label="What did you check?"
+            enterKeyHint="done"
+            onChange={(event) => onChange({ name: event.target.value })}
+            onKeyDown={(event) => (event.key === "Enter" ? event.currentTarget.blur() : null)}
+          />
+          <button type="button" className="fn-shut" aria-label="Close" onClick={onToggle}>
+            <IconChevron />
+          </button>
+        </div>
+      ) : (
+        <button className={"ck" + (fn.status ? " done" : "")} type="button" aria-expanded={open} aria-label={[fn.name || "New item", statusLabel(fn)].filter(Boolean).join(", ")} onClick={onToggle}>
+          <StatusDot record={fn} />
+          <span>
+            <b>{fn.name || "New item"}</b>
+            {summary ? <span className="s">{summary}</span> : null}
+          </span>
+          <IconChevron />
+        </button>
+      )}
+      <Drawer open={open}>
+        <div className="fn-body" onPointerDownCapture={stay} onKeyDownCapture={stay}>
+          <div className={"fn-picks" + (named ? "" : " wait")}>
+            <button type="button" className={"fn-pick ok" + (fn.status === "ok" ? " on" : "")} aria-pressed={fn.status === "ok"} onClick={() => mark("ok")}>
+              <IconCheck /> OK
+            </button>
+            <button type="button" className={"fn-pick issue" + (issue ? " on" : "")} aria-pressed={issue} onClick={() => mark("issue")}>
+              <i>!</i> Issue
+            </button>
+          </div>
+          <Drawer open={issue}>
+            <div className="fn-issue">
+              <div className="lbl">How bad is it?</div>
+              <SeverityChips
+                value={fn.severity}
+                onPick={(severity) => {
+                  onChange({ severity });
+                  if (note) closeSoon(450);
+                }}
+              />
+              <NoteField
+                value={fn.note || ""}
+                onChange={(value) => onChange({ note: value })}
+                placeholder="What is wrong? For example, front left headlight out"
+                targetId={fn.id}
+                targetLabel={fn.name || "Function"}
+                library={library}
+                minHeight={64}
+                onSubmit={done}
+                onSpoken={() => (fn.severity ? closeSoon(1300) : null)}
+                demoHint={`${fn.name || ""}:issue`}
+              />
+              {note || recorded ? (
+                <button type="button" className="fn-done" onClick={done}>
+                  Done
+                </button>
+              ) : null}
+            </div>
+          </Drawer>
+        </div>
+      </Drawer>
+    </div>
+  );
+}
+
+function Functions({ functions, library, onBack, onChange, onAdd, onDropUnmarked, onToast, onOverview }) {
+  const [openId, setOpenId] = useState(null);
+  const openRef = useRef(null);
+  const show = (id) => {
+    openRef.current = id;
+    setOpenId(id);
+  };
+  const close = (id) => {
+    if (openRef.current !== id) return;
+    show(null);
+    // An added item left unmarked or unnamed goes once its drawer has closed.
+    window.setTimeout(() => {
+      if (!openRef.current) onDropUnmarked();
+    }, 260);
+  };
   return (
     <section className="scr" data-screen="functions">
       <StatusBar />
@@ -1420,17 +1578,19 @@ function Functions({ functions, onBack, onOpen, onAdd, onOverview }) {
         <SectionHint onOverview={onOverview} />
         <div className="card grp">
           {functions.map((fn) => (
-            <button key={fn.id} className={"ck" + (fn.status ? " done" : "")} type="button" onClick={() => onOpen(fn.id)}>
-              <StatusDot record={fn} />
-              <span>
-                <b>{fn.name || "Unnamed"}</b>
-                {fn.status ? <span className="s">{[statusLabel(fn), fn.note].filter(Boolean).join(" · ")}</span> : null}
-              </span>
-              <IconChevron />
-            </button>
+            <FunctionItem
+              key={fn.id}
+              fn={fn}
+              open={openId === fn.id}
+              library={library}
+              onToggle={() => (openId === fn.id ? close(fn.id) : show(fn.id))}
+              onClose={() => close(fn.id)}
+              onChange={(patch) => onChange(fn.id, patch)}
+              onToast={onToast}
+            />
           ))}
         </div>
-        <button className="add-row" type="button" onClick={() => onAdd("")}>
+        <button className="add-row" type="button" onClick={() => show(onAdd(""))}>
           + Add another
         </button>
         {(() => {
@@ -1441,7 +1601,7 @@ function Functions({ functions, onBack, onOpen, onAdd, onOverview }) {
               <div className="lbl common-lbl">Common items</div>
               <div className="chips common-chips">
                 {left.map((item) => (
-                  <button key={item} type="button" className="chip" onClick={() => onAdd(item)}>
+                  <button key={item} type="button" className="chip" onClick={() => show(onAdd(item))}>
                     + {item}
                   </button>
                 ))}
@@ -1463,19 +1623,15 @@ function Functions({ functions, onBack, onOpen, onAdd, onOverview }) {
 function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUpload, onSave, onOverview }) {
   const step = target.kind === "step" ? STEP_INFO[target.id] : null;
   const other = target.kind === "other";
-  const info = step || (other ? OTHER_INFO : FUNCTION_INFO);
+  const info = step || OTHER_INFO;
   const fileRef = useRef(null);
   const name = record.name || "";
-  const title = step ? step.title : name || (other ? "Add an item" : "Add a function");
+  const title = step ? step.title : name || "Add an item";
   const prompt = step
     ? step.prompt
-    : other
-      ? name
-        ? "Mark it No issue or Issue, then add a note."
-        : "Name the item, then mark it No issue or Issue."
-      : name
-        ? `Check the ${name.toLowerCase()} and tell us how it works.`
-        : "Name what you checked, then tell us how it works.";
+    : name
+      ? "Mark it No issue or Issue, then add a note."
+      : "Name the item, then mark it No issue or Issue.";
   const photos = record.photos || [];
   const status = record.status || "";
   const onFile = (event) => {
@@ -1493,14 +1649,14 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
   return (
     <section className="scr" data-screen="record">
       <StatusBar />
-      <Bar small={target.id === "road" ? "Section 8" : other ? "Inspector overview" : step ? "Cold start and systems check" : "Functions check"} title={title} onBack={onBack} />
+      <Bar small={target.id === "road" ? "Section 8" : other ? "Inspector overview" : "Cold start and systems check"} title={title} onBack={onBack} />
       <div className="scroll">
         {onOverview ? <SectionHint onOverview={onOverview}>Only if it is safe and allowed</SectionHint> : null}
-        {!step && !record.starter ? (
+        {other ? (
           <input
             className="fn-name"
             value={name}
-            placeholder={other ? "What is it? For example, aftermarket tint" : "What did you check? For example, sunroof"}
+            placeholder="What is it? For example, aftermarket tint"
             onChange={(event) => onChange({ name: event.target.value })}
           />
         ) : null}
