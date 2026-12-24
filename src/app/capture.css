@@ -1729,7 +1729,7 @@
 .save-sm svg { width: 17px; height: 17px; }
 [data-screen="record"] .scroll { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 
-/* Vehicle ID: a faint, slow glow on the next step. A guide only; every tile still opens. */
+/* Vehicle ID, and the wheels and tread: a faint, slow glow on the next step. A guide only; every tile still opens. */
 @keyframes next-glow {
   0%, 100% { box-shadow: 0 0 0 0 rgba(0, 97, 239, 0), 0 0 0 0 rgba(0, 97, 239, 0); border-color: rgba(0, 97, 239, 0.32); }
   50% { box-shadow: 0 0 0 3px rgba(0, 97, 239, 0.1), 0 0 14px 1px rgba(0, 97, 239, 0.22); border-color: rgba(0, 97, 239, 0.7); }
