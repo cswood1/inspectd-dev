@@ -5,6 +5,7 @@
  * /app             Capture app
  * /client          Client portal
  * /ops             Operations
+ * /vinadvocate     VINadvocate, with /car and /inspected under it
  *
  * /enterprise, /provider, /internal and /embedded keep the other demo
  * surfaces reachable. Operations sidebar links (/dashboard, /dashboard/clients,
@@ -23,6 +24,7 @@ const VIEW_PATH = {
   "platform-enterprise": "/enterprise",
   "platform-provider": "/provider",
   "platform-internal": "/internal",
+  "platform-vinadvocate": "/vinadvocate",
   search: "/embedded",
   vdp: "/embedded",
   "dn-srp": "/embedded",
@@ -57,6 +59,7 @@ export function surfaceOfView(view) {
   if (view === "platform-enterprise") return "enterprise";
   if (view === "platform-provider") return "provider";
   if (view === "platform-internal") return "internal";
+  if (view === "platform-vinadvocate") return "vinadvocate";
   if (EMBEDDED_VIEWS.has(view)) return "embedded";
   return "platform";
 }
@@ -65,6 +68,7 @@ export function matchSurface(pathname) {
   const path = normalizePath(pathname);
   if (path === "/" || path === "/platform") return { path, view: "home", surface: "platform" };
   if (path === "/app") return { path, view: "capture-app", surface: "app" };
+  if (/^\/vinadvocate(\/|$)/.test(path)) return { path, view: "platform-vinadvocate", surface: "vinadvocate" };
   if (path === "/client") return { path, view: "platform-portal", surface: "client" };
   if (path === "/ops") return { path, view: "platform-ops", surface: "ops" };
   if (OPS_SECTIONS[path]) return { path, view: "platform-ops", surface: "ops", opsSection: OPS_SECTIONS[path] };

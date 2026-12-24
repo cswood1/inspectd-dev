@@ -11,6 +11,7 @@ const PLATFORM_VIEWS = new Set([
   "platform-enterprise",
   "platform-provider",
   "platform-internal",
+  "platform-vinadvocate",
 ]);
 
 function sectionOf(view) {
@@ -40,6 +41,7 @@ const PLATFORM_SURFACES = [
   { view: "platform-enterprise", label: "Enterprise" },
   { view: "platform-provider", label: "Provider" },
   { view: "platform-internal", label: "Internal" },
+  { view: "platform-vinadvocate", label: "VINadvocate" },
 ];
 
 const EXTERNAL_AREAS = [
