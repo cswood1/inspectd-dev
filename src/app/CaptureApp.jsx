@@ -593,6 +593,7 @@ export default function CaptureApp() {
               update={update}
               photoUrls={library.photoUrls}
               handledCount={s1Handled}
+              nextId={library.ready ? SECTION1_SHOTS.find((item) => !handled(item.id))?.id || (insp.keyCount ? "" : "key-count") : ""}
               done={section1Done}
               onContinue={() => continueFrom("standard")}
               onBack={() => setScreen("sections")}
@@ -1149,13 +1150,28 @@ function Chips({ options, value, onPick }) {
   );
 }
 
-function StandardCapture({ insp, update, photoUrls, handledCount, done, onContinue, onBack, onOverview, onOpen }) {
+/* nextId is the first thing still to do, in order. It gets a faint glow as a guide; anything can be tapped. */
+function StandardCapture({ insp, update, photoUrls, handledCount, nextId, done, onContinue, onBack, onOverview, onOpen }) {
   const total = SECTION1_SHOTS.length;
   const cell = (item) => {
     const src = shotImage(item.id, photoUrls);
     const skipped = !src && insp.skipped[item.id];
-    return { src, skipped, cls: (src ? " d has-photo" : "") + (skipped ? " sk" : "") };
+    return { src, skipped, cls: (src ? " d has-photo" : "") + (skipped ? " sk" : "") + (item.id === nextId ? " next" : "") };
   };
+  // On a small phone the next step can be below the fold, such as the keys after the 360.
+  const pageRef = useRef(null);
+  useEffect(() => {
+    if (!nextId) return undefined;
+    const timer = window.setTimeout(() => {
+      const page = pageRef.current;
+      const next = page?.querySelector(".next")?.closest(".card");
+      if (!next) return;
+      const zoom = page.getBoundingClientRect().height / page.offsetHeight || 1;
+      const below = (next.getBoundingClientRect().bottom - page.getBoundingClientRect().bottom) / zoom + 12;
+      if (below > 0) page.scrollBy({ top: below, behavior: "smooth" });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [nextId]);
   return (
     <section className="scr" data-screen="standard">
       <StatusBar />
@@ -1165,7 +1181,7 @@ function StandardCapture({ insp, update, photoUrls, handledCount, done, onContin
           <i style={{ width: `${(handledCount / total) * 100}%` }} />
         </div>
       </div>
-      <div className="scroll">
+      <div className="scroll" ref={pageRef}>
         <SectionHint onOverview={onOverview} />
         <div className="card grp">
           <div className="gh">
@@ -1233,7 +1249,7 @@ function StandardCapture({ insp, update, photoUrls, handledCount, done, onContin
                 </button>
               );
             })}
-            <div className="key-count">
+            <div className={"key-count" + (nextId === "key-count" ? " next" : "")}>
               <div className="lbl">How many keys?</div>
               <Chips options={KEY_COUNTS} value={insp.keyCount} onPick={(value) => update((prev) => ({ ...prev, keyCount: prev.keyCount === value ? "" : value }))} />
             </div>

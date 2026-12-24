@@ -1728,3 +1728,18 @@
 .cap-phone .save-sm { display: flex; align-items: center; justify-content: center; gap: 7px; height: 44px; margin: 18px auto 4px; padding: 0 26px; border: 1.5px solid var(--cobalt); border-radius: 14px; background: #f0f5ff; color: var(--cobalt); font: 700 15px var(--head); }
 .save-sm svg { width: 17px; height: 17px; }
 [data-screen="record"] .scroll { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+
+/* Vehicle ID: a faint, slow glow on the next step. A guide only; every tile still opens. */
+@keyframes next-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0, 97, 239, 0), 0 0 0 0 rgba(0, 97, 239, 0); border-color: rgba(0, 97, 239, 0.32); }
+  50% { box-shadow: 0 0 0 3px rgba(0, 97, 239, 0.1), 0 0 14px 1px rgba(0, 97, 239, 0.22); border-color: rgba(0, 97, 239, 0.7); }
+}
+.cap-phone .named.next, .cap-phone .ang.next, .cap-phone .key-count.next .chip { background: #f3f7ff; border-color: rgba(0, 97, 239, 0.55); animation: next-glow 2.6s ease-in-out infinite; }
+.cap-phone .named.next, .cap-phone .key-count.next .chip { color: var(--navy); }
+.ang.next .ang-ov path { stroke: var(--navy); }
+@media (prefers-reduced-motion: reduce) {
+  .cap-phone .named.next, .cap-phone .ang.next, .cap-phone .key-count.next .chip { animation: none; box-shadow: 0 0 0 3px rgba(0, 97, 239, 0.12); }
+}
+/* Four chips at once: the outline only, no halo. */
+@keyframes next-line { 0%, 100% { border-color: rgba(0, 97, 239, 0.25); } 50% { border-color: rgba(0, 97, 239, 0.7); } }
+.cap-phone .key-count.next .chip { animation-name: next-line; background: #fff; }
