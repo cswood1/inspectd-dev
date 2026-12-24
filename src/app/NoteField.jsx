@@ -9,7 +9,7 @@ const liveSpeech = (typeof window !== "undefined" && !!(window.SpeechRecognition
 
 /* One note field everywhere: a text box with a full-width Hold to talk button under it. Spoken words
    land in the box, where they can be read and fixed; typing works too, and Return saves. */
-export function NoteField({ value, onChange, placeholder, targetId, targetLabel, library, onSubmit, onSpoken, minHeight = 92, demoHint = "" }) {
+export function NoteField({ value, onChange, placeholder, targetId, targetLabel, library, onSubmit, minHeight = 92, demoHint = "" }) {
   const talk = useHoldTalk();
   // The demo, and a desktop click-through of the systems checks, type out a sample note instead of recording.
   const scripted = DEMO || (desktop && hasScript(targetId));
@@ -50,7 +50,6 @@ export function NoteField({ value, onChange, placeholder, targetId, targetLabel,
     });
     if (result.transcript) {
       onChange(value ? `${value.trim()} ${result.transcript}` : result.transcript);
-      if (onSpoken) onSpoken();
     } else {
       talk.setMicMessage("Recording saved. Live text is not available in this browser yet, so type anything you need.");
     }
