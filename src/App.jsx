@@ -12,6 +12,7 @@ import { Console } from "./platform/Console.jsx";
 import { ClientPortal, portalAt } from "./platform/ClientPortal.jsx";
 import { gridBg } from "./AccessGate.jsx";
 import CaptureApp from "./app/CaptureApp.jsx";
+import VINadvocate from "./vinadvocate/VINadvocate.jsx";
 import { navigate } from "./router.jsx";
 import { matchSurface, normalizePath, pathForView } from "./surfaceRoutes.js";
 import { SurfaceSwitcher } from "./SurfaceSwitcher.jsx";
@@ -150,6 +151,7 @@ export default function App({ initialView } = {}) {
           {view === "platform-enterprise" && <EnterprisePortal onExit={() => go("home")} />}
           {view === "platform-provider" && <ProviderPortal onExit={() => go("home")} />}
           {view === "platform-internal" && <InternalRequests />}
+          {view === "platform-vinadvocate" && <VINadvocate />}
           {view === "search" && (
             <SearchPage onOpenVehicle={openVehicle} onOpenAbout={openAbout} />
           )}

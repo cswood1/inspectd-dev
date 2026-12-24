@@ -55,6 +55,7 @@ The top bar (**INSPECTD DEV+STAGING**) switches between sections. Apart from
 | Enterprise | `EnterprisePortal.jsx` | Business customer portal: dashboard, jobs, reports, and the multi-step Create Job wizard (vehicle → service → location → contact → review). |
 | Provider | `ProviderPortal.jsx` | Inspector workspace: job board (list + map + filters), job details, active claimed jobs, upload data, completed reports. |
 | Internal | `InternalRequests.jsx` | Ops console: incoming requests, provider research by area, notes/outcomes, duplicate detection, and **Dispatch**, which turns a job into a shareable provider link. |
+| VINadvocate | `vinadvocate/VINadvocate.jsx` | The standalone consumer shopping product, at `/vinadvocate`. See below. |
 
 ### Capture app: `/app`
 
@@ -78,6 +79,25 @@ The design notes behind it live in the Capture app flow spec doc.
 in a simple drawn stand-in for the shot (VIN plate, door sticker, odometer, keys, the car or wheel outline, a tread gauge, or a plain sample card), and Hold to talk types a sample note word by word. Demo-only behaviour is
 behind `VITE_CAPTURE_DEMO`, set only by `vite.demo.config.js`, so `/app` here is unchanged. Sample photos and
 notes are in `src/app/demo.js`.
+
+### VINadvocate: `/vinadvocate`
+
+`src/vinadvocate/` is the standalone shopping product (planned for inspectd.ai): a shopper brings in a car, sees it next
+to four others like it for free, and pays only to have one inspected. One sample search, a 2021 Honda CR-V EX in Dallas.
+
+| Address | Screen |
+| --- | --- |
+| `/vinadvocate` | Start: bring in a car |
+| `/vinadvocate/car` | The free first read |
+| `/vinadvocate/inspected` | The same car after its inspection |
+
+- The sample search is in `model.js`. Costs, the order of the five and the price counts are worked out from it, so change
+  the data there rather than the screens.
+- `halftone.js` draws the car live. A car nobody has inspected is coarse dots; an inspected one is fine. The car is an
+  original shape made by `tools/halftone-car`.
+- Not built yet: the composer and suggested questions, Sign in, the full report, writing the message to the dealer, and
+  ordering an inspection. Whatever is typed on the start screen opens the same sample car, and Inspect goes straight to
+  the result.
 
 ### External surfaces
 
@@ -159,6 +179,8 @@ src/
   OfferDevPanel.jsx     ?dev=1 operator panel
 
   OrderStore.jsx  RequestStore.jsx  OfferStore.jsx  SavedStore.jsx
+
+  vinadvocate/          the VINadvocate shopping product at /vinadvocate, self-contained
 
   platform/             Operations console + client portal clones, self-contained
     platform.css        the console design system, scoped to .ip

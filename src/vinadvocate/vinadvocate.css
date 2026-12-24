@@ -1,0 +1,145 @@
+/* VINadvocate: black and white, square corners, thin lines. Everything is scoped to .va. */
+.va { min-height: 100%; height: 100%; font-family: "Inter Tight Variable", "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.45; letter-spacing: -.005em; color: #000; background: #fff; --grey: #5c5c5c; --line: #d9d9d9; }
+.va h1, .va h2 { margin: 0; font-weight: 600; }
+.va p { margin: 0; }
+.va b { font-weight: 600; }
+.va button, .va input { border-radius: 0; letter-spacing: inherit; }
+.va button { cursor: pointer; }
+.va input { min-width: 0; border: 0; background: transparent; color: #000; }
+.va input::placeholder { color: var(--grey); opacity: 1; }
+.va :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.va input:focus-visible { outline-offset: -4px; }
+.va-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.va-scroll { overflow-x: auto; }
+.va-note, .va-sample { font-size: 14px; color: var(--grey); }
+.va-split { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 20px; }
+.va-split h2, .va-list h2 { font-size: 20px; line-height: 1.3; letter-spacing: -.015em; }
+.va-link { min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.va-plain { min-height: 44px; font-weight: 500; }
+
+/* buttons: solid, with a glint that crosses on hover */
+.va-black, .va-white { font-weight: 600; background-size: 300% 100%; background-position: 100% 0; transition: background-position .7s; }
+.va-black { color: #fff; background-image: linear-gradient(105deg, #000 42%, #8a8a8a 49%, #fff 50%, #8a8a8a 51%, #000 58%); }
+.va-white { color: #000; background-image: linear-gradient(105deg, #fff 42%, #bdbdbd 50%, #fff 58%); }
+.va-black:hover, .va-white:hover { background-position: 0 0; }
+@media (prefers-reduced-motion: reduce) { .va-black, .va-white { transition: none; } }
+
+.va-lockup { display: flex; align-items: center; gap: 14px; min-height: 44px; font-size: calc(var(--h) * .74); font-weight: 500; letter-spacing: -.01em; }
+.va-lockup span { display: flex; align-items: center; height: var(--h); padding-left: 14px; border-left: 1px solid; }
+.va-halftone { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: right bottom; }
+
+/* start */
+.va-start { position: relative; min-height: max(100%, 800px); overflow: hidden; display: flex; flex-direction: column; background: #000; color: #fff; }
+.va-start header { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 22px 40px; }
+.va-start main { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 36px; padding: 56px 40px; }
+.va-start h1 { font-size: 104px; line-height: .94; letter-spacing: -.045em; }
+.va-bring { width: 100%; max-width: 600px; background: #fff; color: #000; }
+.va-bring > input { display: block; width: 100%; height: 72px; padding: 0 22px; font-size: 19px; }
+.va-bring > div { display: flex; border-top: 1px solid #000; }
+.va-bring > div label { display: flex; align-items: center; padding-left: 22px; color: var(--grey); }
+.va-bring > div input { flex: 1; height: 58px; padding: 0 10px; font-weight: 500; }
+.va-bring button { min-width: 150px; margin: 6px; }
+.va-pitch { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 420px; }
+.va-pitch p { font-size: 17px; line-height: 1.5; color: #c9c9c9; }
+.va-pitch button { font-weight: 500; }
+
+/* workspace: the rail stays put, the thread scrolls and the composer waits at the foot of the screen */
+.va-workspace { min-height: 100%; display: flex; background: #fff; }
+.va-rail { flex: none; position: sticky; top: 0; width: 280px; height: 100vh; height: 100dvh; overflow-y: auto; padding: 20px 16px; border-right: 1px solid #000; display: flex; flex-direction: column; gap: 22px; }
+.va-rail .va-lockup { padding: 0 4px; }
+.va-new { flex: none; display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 16px; }
+.va-rail > div { display: flex; flex-direction: column; gap: 2px; }
+.va-rail > div > p { padding: 0 14px 10px; font-size: 15px; color: var(--grey); }
+.va-car { display: flex; align-items: center; gap: 14px; padding: 13px 14px; border: 1px solid transparent; text-align: left; line-height: 1.3; }
+.va-car:hover { border-color: var(--line); }
+.va-car[aria-current] { border-color: #000; }
+.va-car svg { flex: none; }
+.va-car b { display: block; font-weight: 500; }
+.va-car[aria-current] b { font-weight: 600; }
+.va-car small { display: block; margin-top: 2px; font-size: 14px; color: var(--grey); }
+.va-sample { margin-top: auto; padding: 0 14px; }
+
+.va-workspace main { flex: 1; min-width: 0; padding: 28px 28px 0; }
+.va-thread { container-type: inline-size; max-width: 980px; min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
+.va-ask { align-self: flex-end; max-width: 560px; padding: 13px 18px; border: 1px solid #000; font-size: 17px; }
+
+.va-answer { position: relative; overflow: hidden; min-height: 400px; padding: 34px 36px; display: flex; flex-direction: column; justify-content: space-between; gap: 28px; background: #000; color: #fff; }
+.va-answer > div:not(.va-callout) { position: relative; max-width: 370px; }
+.va-answer h1 { margin: 0 -50px 16px 0; font-size: 36px; line-height: 1.06; letter-spacing: -.035em; }
+.va-answer p { font-size: 17px; line-height: 1.5; color: #d6d6d6; }
+.va-answer .va-state { position: relative; font-size: 16px; font-weight: 500; color: #fff; }
+.va-callout { position: absolute; width: 160px; display: flex; flex-direction: column; align-items: center; font-weight: 600; }
+.va-callout i { width: 2px; background: #fff; }
+.va-callout i:first-child { width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; background: #000; }
+.va-callout span { padding: 5px 11px; background: #fff; color: #000; }
+
+.va-prices { display: flex; flex-direction: column; gap: 14px; }
+.va-prices svg { display: block; width: 100%; min-width: 620px; height: auto; fill: currentColor; font-size: 14px; }
+.va-axis { fill: var(--grey); }
+.va-axis-you { font-weight: 600; }
+
+.va-compare { display: flex; flex-direction: column; gap: 12px; }
+.va-compare table { width: 100%; min-width: 640px; table-layout: fixed; border-collapse: collapse; border-bottom: 1px solid #000; line-height: 1.4; }
+.va-compare th, .va-compare td { padding: 15px 16px; text-align: left; }
+.va-compare thead th { padding: 10px 16px; font-size: 14px; font-weight: 500; color: var(--grey); border-bottom: 1px solid #000; }
+.va-compare th:nth-child(1) { width: 40%; }
+.va-compare th:nth-child(2) { width: 16%; }
+.va-compare th:nth-child(3) { width: 20%; }
+.va-compare tr > :nth-child(2), .va-compare tr > :nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
+.va-compare tbody tr + tr { border-top: 1px solid var(--line); }
+.va-compare tbody th, .va-compare tbody td:nth-child(3) { font-weight: 600; }
+.va-compare small { display: block; font-size: 14px; font-weight: 400; color: var(--grey); }
+.va-compare .va-link { min-height: 0; padding: 11px 0; margin: -11px 0; }
+.va-compare .va-yours { background: #000; color: #fff; }
+.va-compare .va-yours small { color: #c9c9c9; }
+
+.va-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 28px 36px; }
+.va-list { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid #000; }
+.va-list ul { margin: 0; padding-left: 18px; list-style: disc; display: flex; flex-direction: column; gap: 8px; }
+
+.va-offer { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px 28px; padding: 30px 32px; background: #000; color: #fff; }
+.va-offer h2, .va-next h2 { font-size: 26px; line-height: 1.1; letter-spacing: -.025em; }
+.va-offer > div { position: relative; flex: 1 1 320px; max-width: 470px; display: flex; flex-direction: column; gap: 8px; }
+.va-offer p { line-height: 1.5; color: #d6d6d6; }
+.va-offer button { position: relative; min-height: 56px; padding: 0 28px; box-shadow: 0 0 0 10px #000; font-size: 17px; }
+.va-fade { position: absolute; top: 0; right: 0; width: 46%; height: 100%; }
+
+.va-found { display: flex; flex-direction: column; gap: 14px; }
+.va-found > div:last-child { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 20px; }
+.va-found figure { margin: 0; }
+.va-found figure > div { aspect-ratio: 16 / 10; display: grid; place-items: center; border: 1px solid #000; background: radial-gradient(#b8b8b8 1.1px, #fff 1.5px) 0 0 / 9px 9px; font-size: 15px; }
+.va-found figure span { padding: 5px 10px; background: #fff; }
+.va-found figcaption { margin-top: 12px; line-height: 1.4; color: var(--grey); }
+.va-found figcaption b { display: block; color: #000; }
+
+.va-next { gap: 20px; }
+.va-next section { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px 26px; border: 1px solid #000; }
+.va-next p { margin-bottom: 8px; line-height: 1.5; color: #3d3d3d; }
+.va-next button { min-height: 52px; margin-top: auto; padding: 0 24px; border: 1px solid #000; }
+
+.va-suggest { margin: auto 0 -24px; display: flex; flex-wrap: wrap; gap: 8px; }
+.va-suggest button { min-height: 44px; padding: 0 16px; border: 1px solid #000; background: #fff; font-size: 15px; font-weight: 500; }
+.va-suggest button:hover { background: #000; color: #fff; }
+.va-composer { position: sticky; bottom: 0; z-index: 2; display: flex; padding-bottom: 28px; background: #fff; }
+.va-composer input { flex: 1; height: 62px; padding: 0 20px; border: 1px solid #000; border-right: 0; font-size: 17px; }
+.va-composer button { flex: none; width: 60px; display: grid; place-items: center; }
+
+/* narrow answer column: the car moves under the words, and the wheel callouts give way to the findings list */
+@container (max-width: 819.98px) {
+  .va-answer { padding: 34px 24px calc(50cqw + 24px); }
+  .va-answer h1 { margin-right: 0; font-size: 30px; }
+  .va-callout { display: none; }
+}
+@container (max-width: 760px) {
+  .va-fade { display: none; }
+}
+@media (max-width: 819.98px) {
+  .va-start { padding-bottom: 72vw; }
+  .va-start header, .va-start main { padding-left: 20px; padding-right: 20px; }
+  .va-start h1 { font-size: 52px; }
+  .va-bring button { min-width: 112px; }
+  .va-workspace { flex-direction: column; }
+  .va-rail { position: static; width: auto; height: auto; border-right: 0; border-bottom: 1px solid #000; }
+  .va-workspace main { padding: 24px 20px 0; }
+  .va-composer { padding-bottom: 16px; }
+}

@@ -20,6 +20,7 @@ const PLATFORM_ITEMS = [
   { view: "platform-enterprise", label: "Enterprise" },
   { view: "platform-provider", label: "Provider" },
   { view: "platform-internal", label: "Internal" },
+  { view: "platform-vinadvocate", label: "VINadvocate" },
 ];
 
 const EMBEDDED_ITEMS = [
