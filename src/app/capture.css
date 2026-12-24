@@ -1711,3 +1711,16 @@
 .fn-shut svg { transform: rotate(90deg); }
 .fn-item > .naming + .drawer .fn-body { padding-top: 10px; }
 .fn-picks.wait { opacity: 0.45; }
+
+/* OBD scan: the photo comes before the note, as two full buttons, so it isn't missed. */
+.ph-strip.first { margin: 0 0 16px; }
+.ph-strip.first .lbl { flex: 1 0 100%; margin: 0; }
+.ph-strip.first .lbl em { margin-left: 6px; font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.cap-phone .ph-strip.first .ph-add { flex: 1 1 0; flex-direction: row; gap: 9px; height: 54px; border: 1.5px solid var(--cobalt); border-radius: 14px; background: #f0f5ff; color: var(--cobalt); font: 700 15px var(--head); white-space: nowrap; }
+.ph-strip.first .ph-add svg { width: 20px; height: 20px; }
+.cap-phone .ph-strip.first .ph-thumb { width: 54px; height: 54px; }
+.cap-phone .ph-strip.first .ph-thumb ~ .ph-add { padding: 0 4px; gap: 6px; font-size: 14px; }
+.ph-add i { font-style: normal; }
+/* Two or more photos: shorter labels, so everything stays on one line. */
+.cap-phone .ph-strip.first .ph-thumb ~ .ph-thumb ~ .ph-add { flex-basis: 78px; }
+.ph-strip.first .ph-thumb ~ .ph-thumb ~ .ph-add i { display: none; }
