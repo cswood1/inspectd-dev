@@ -363,22 +363,22 @@ export function demoPhotoBlob(shotKey) {
 }
 
 
-/* Sample notes for each function: [No issue, Issue]. */
+/* A sample issue for each function: the short line the report would carry. */
 const FUNCTION_NOTES = {
-  lights: ["Headlights, high beams, brake and reverse lights all work.", "Passenger low beam is out, the rest work. Minor."],
-  "turn signals": ["All four signals and the hazards flash normally.", "Rear passenger signal flashes fast, bulb likely out. Minor."],
-  horn: ["Horn works, loud and clear.", "Horn is weak and cuts out. Minor."],
-  wipers: ["Front and rear wipers work at every speed, washers spray.", "Front blades streak, due for replacement. Minor."],
-  windows: ["All four windows go up and down smoothly, auto up works.", "Rear driver window is slow going up. Minor."],
-  "heat and a/c": ["Heat gets hot, A/C blows cold, every fan speed and vent works.", "A/C blows cool but not cold. Moderate."],
-  "backup camera": ["Clear picture, guidelines show when in reverse.", "Picture is cloudy, the lens is hazy. Minor."],
-  "touchscreen and audio": ["Screen responds right away, radio and Bluetooth play through every speaker.", "Screen is slow to respond to touch. Minor."],
-  "power locks and key fob": ["Every door locks and unlocks from the fob and the switch.", "Fob lock button only works up close. Minor."],
-  "heated seats": ["Both front seats heat up on every setting.", "Driver seat heater does not warm up. Moderate."],
-  "power seats": ["Driver seat moves in every direction.", "Lumbar adjustment does not work. Minor."],
-  "power mirrors": ["Both mirrors adjust in every direction.", "Passenger mirror will not tilt down. Minor."],
-  sunroof: ["Opens, closes and tilts, no noise.", "Slow to close, with a grinding sound. Moderate."],
-  "remote start": ["Starts from the fob, runs and shuts off normally.", "Does not respond from the fob. Minor."],
+  lights: "Front left headlight out",
+  "turn signals": "Rear right turn signal out",
+  horn: "Horn weak, cuts out",
+  wipers: "Front wiper blades dry rotted",
+  windows: "Rear left window slow going up",
+  "heat and a/c": "A/C blows cool, not cold",
+  "backup camera": "Backup camera picture cloudy",
+  "touchscreen and audio": "Touchscreen slow to respond",
+  "power locks and key fob": "Fob lock button only works up close",
+  "heated seats": "Driver seat heater not working",
+  "power seats": "Driver lumbar adjustment not working",
+  "power mirrors": "Passenger mirror will not tilt down",
+  sunroof: "Sunroof slow to close, grinding noise",
+  "remote start": "Remote start does not respond",
 };
 
 /* Notes outside the demo that are typed out from a sample on a desktop click-through. */
@@ -409,11 +409,7 @@ export function demoScript(targetId = "", hint = "") {
       : status === "couldnt"
         ? "Seller would not allow a test drive."
         : "Tracks straight, brakes smooth, shifts clean. No noises at highway speed.";
-  if (targetId.startsWith("fn-")) {
-    const lines = FUNCTION_NOTES[section.trim().toLowerCase()];
-    if (lines) return status === "issue" ? lines[1] : lines[0];
-    return status === "issue" ? "Works, but not as it should. Minor." : "Works as it should.";
-  }
+  if (targetId.startsWith("fn-")) return FUNCTION_NOTES[section.trim().toLowerCase()] || "Not working right";
   if (targetId.startsWith("ot-"))
     return status === "issue"
       ? "Aftermarket tint on the front door windows, darker than the legal limit, film lifting at the rear edge. Minor."
