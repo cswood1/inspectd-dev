@@ -1150,15 +1150,9 @@ function Chips({ options, value, onPick }) {
   );
 }
 
-/* nextId is the first thing still to do, in order. It gets a faint glow as a guide; anything can be tapped. */
-function StandardCapture({ insp, update, photoUrls, handledCount, nextId, done, onContinue, onBack, onOverview, onOpen }) {
-  const total = SECTION1_SHOTS.length;
-  const cell = (item) => {
-    const src = shotImage(item.id, photoUrls);
-    const skipped = !src && insp.skipped[item.id];
-    return { src, skipped, cls: (src ? " d has-photo" : "") + (skipped ? " sk" : "") + (item.id === nextId ? " next" : "") };
-  };
-  // On a small phone the next step can be below the fold, such as the keys after the 360.
+/* The next step glows (.next). On a small phone it can be below the fold, such as the keys after the 360,
+   so its card is brought into view. */
+function useShowNext(nextId) {
   const pageRef = useRef(null);
   useEffect(() => {
     if (!nextId) return undefined;
@@ -1167,11 +1161,26 @@ function StandardCapture({ insp, update, photoUrls, handledCount, nextId, done, 
       const next = page?.querySelector(".next")?.closest(".card");
       if (!next) return;
       const zoom = page.getBoundingClientRect().height / page.offsetHeight || 1;
-      const below = (next.getBoundingClientRect().bottom - page.getBoundingClientRect().bottom) / zoom + 12;
-      if (below > 0) page.scrollBy({ top: below, behavior: "smooth" });
+      const a = next.getBoundingClientRect();
+      const b = page.getBoundingClientRect();
+      // Never past the card's own top, for a card taller than the screen.
+      const move = Math.min((a.bottom - b.bottom) / zoom + 12, (a.top - b.top) / zoom - 8);
+      if (move > 0) page.scrollBy({ top: move, behavior: "smooth" });
     }, 250);
     return () => window.clearTimeout(timer);
   }, [nextId]);
+  return pageRef;
+}
+
+/* nextId is the first thing still to do, in order. It gets a faint glow as a guide; anything can be tapped. */
+function StandardCapture({ insp, update, photoUrls, handledCount, nextId, done, onContinue, onBack, onOverview, onOpen }) {
+  const total = SECTION1_SHOTS.length;
+  const cell = (item) => {
+    const src = shotImage(item.id, photoUrls);
+    const skipped = !src && insp.skipped[item.id];
+    return { src, skipped, cls: (src ? " d has-photo" : "") + (skipped ? " sk" : "") + (item.id === nextId ? " next" : "") };
+  };
+  const pageRef = useShowNext(nextId);
   return (
     <section className="scr" data-screen="standard">
       <StatusBar />
@@ -1818,6 +1827,12 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
   const issues = photos.filter((photo) => photo.status === "issue").length;
   const wheelsDone = !!standard && standard.every((item) => shotImage(item.id, photoUrls) || skipped[item.id]);
   const guidedDone = wheelsDone && (tread || []).every((item) => (readings[item.id] || "").trim());
+  // Wheels, then tread readings: the first one still to do glows, as in Vehicle ID.
+  const nextId =
+    standard && library?.ready
+      ? standard.find((item) => !shotImage(item.id, photoUrls) && !skipped[item.id])?.id || (tread || []).find((item) => !(readings[item.id] || "").trim())?.id || ""
+      : "";
+  const pageRef = useShowNext(nextId);
   const slot = (item, extra, done) => {
     const src = shotImage(item.id, photoUrls);
     const isSkipped = !src && skipped[item.id];
@@ -1826,7 +1841,7 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
         key={item.id}
         type="button"
         data-shot={item.id}
-        className={"named" + (src ? " d has-photo" : done ? " d" : "") + (isSkipped ? " sk" : "")}
+        className={"named" + (src ? " d has-photo" : done ? " d" : "") + (isSkipped ? " sk" : "") + (item.id === nextId ? " next" : "")}
         onClick={() => onShot(item)}
       >
         {src ? <img className="thumb" src={src} alt="" /> : null}
@@ -1841,7 +1856,7 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
     <section className="scr" data-screen="loop">
       <StatusBar />
       <Bar small={`Section ${section.n}`} title={section.name} onBack={onBack} />
-      <div className="scroll">
+      <div className="scroll" ref={pageRef}>
         <SectionHint onOverview={onOverview}>About {section.target} photos recommended</SectionHint>
         {standard ? (
           <div className="card grp">
