@@ -107,13 +107,18 @@ export const CLOSED_SHOTS = ANGLES.map((angle, index) => ({
   hint: "Whole car in frame. Match the outline.",
 }));
 
-export const WHEEL_SHOTS = [
+/* The four tires, in the order an inspector walks round the car. Each one is a wheel photo, a tread
+   reading and any other photos worth taking there. */
+export const TIRES = [
   ["fl", "Driver front"],
-  ["fr", "Passenger front"],
   ["rl", "Driver rear"],
   ["rr", "Passenger rear"],
-].map(([key, label], index) => ({
+  ["fr", "Passenger front"],
+];
+
+export const WHEEL_SHOTS = TIRES.map(([key, label], index) => ({
   id: `w-${key}`,
+  tire: key,
   kind: "wheel",
   index,
   label,
@@ -121,14 +126,10 @@ export const WHEEL_SHOTS = [
   hint: "Center the wheel and tire in the outline.",
 }));
 
-/* Tread depth: a photo of the gauge in the tread at each corner, then the reading. */
-export const TREAD_SHOTS = [
-  ["fl", "Driver front"],
-  ["fr", "Passenger front"],
-  ["rl", "Driver rear"],
-  ["rr", "Passenger rear"],
-].map(([key, label], index) => ({
+/* Tread depth: a photo of the gauge in the tread, then the reading. */
+export const TREAD_SHOTS = TIRES.map(([key, label], index) => ({
   id: `t-${key}`,
+  tire: key,
   kind: "tread",
   index,
   label,
@@ -150,7 +151,7 @@ export const KEY_SHOTS = [
 ];
 export const KEY_COUNTS = ["1", "2", "3", "4+"];
 
-/* Vehicle ID: identity, the walk-around and the keys. The four wheel shots open Wheels, tires and brakes. */
+/* Vehicle ID: identity, the walk-around and the keys. The wheel shots are in Wheels, tires and brakes. */
 export const SECTION1_SHOTS = [...ID_SHOTS, ...CLOSED_SHOTS, ...KEY_SHOTS];
 
 export const SKIP_REASONS = [
@@ -201,33 +202,35 @@ export const SECTIONS = [
     how: "steps",
   },
   {
+    id: "tires",
+    guide: [
+      ["Go tire by tire", "Driver front, driver rear, passenger rear, passenger front. You can start with any of them."],
+      ["Wheel photo", "Line the wheel and tire up with the outline."],
+      ["Tread depth", "Photograph the gauge in the tread and record the reading, such as \"6/32, even wear\"."],
+      ["Anything else", "Brakes through the spokes, curb rash, sidewalls and anything else worth capturing. Shoot, then tap [[ok]] or [[issue]] and caption it."],
+    ],
+    n: 3,
+    name: "Wheels, tires and brakes",
+    purpose: "Measure the tires and look at the brakes.",
+    cover: ["Wheel photo of each tire", "Tread depth of each tire", "Brakes, curb rash and sidewalls"],
+    capture: ["Brakes through the spokes", "Curb rash", "Sidewalls", "Uneven wear"],
+    how: "loop",
+    target: 12,
+  },
+  {
     id: "exterior",
     guide: [
       ["Walk the car", "Go around panel by panel: paint, glass, lights, mirrors, trim and bumpers."],
       ["Shoot and tag", "Take a photo, then tap [[ok]] or [[issue]]"],
       ["Caption it", "No issue: name what it shows, such as windshield. Issue: the part, the problem and how bad, such as driver door, dent, moderate."],
     ],
-    n: 3,
+    n: 4,
     name: "Exterior",
     purpose: "Walk the car and capture its condition.",
     cover: ["Panels and paint", "Glass, lights and mirrors", "Trim, bumpers and any damage"],
     capture: ["Panels and paint", "Glass, lights and mirrors", "Trim and bumpers", "Fit and finish"],
     how: "loop",
     target: 30,
-  },
-  {
-    id: "tires",
-    guide: [
-      ["Wheel shots", "Take the four guided wheel and tire photos. Note any mismatch in brand, size or wear."],
-      ["Tread depth", "At each corner, photograph the gauge in the tread and record the reading, such as \"6/32, even wear\"."],
-      ["More photos", "Brakes through the spokes, curb rash, sidewalls and anything else worth capturing. Shoot, then tap [[ok]] or [[issue]] and caption it."],
-    ],
-    n: 4,
-    name: "Wheels, tires and brakes",
-    purpose: "Measure the tires and look at the brakes.",
-    cover: ["Wheel shots and tire match", "Tread depth at each corner", "Brakes, curb rash and sidewalls"],
-    how: "loop",
-    target: 12,
   },
   {
     id: "hood",

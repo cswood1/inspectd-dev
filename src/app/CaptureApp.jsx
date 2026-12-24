@@ -12,6 +12,7 @@ import {
   SEVERITY,
   SKIP_REASONS,
   WEATHER,
+  TIRES,
   TREAD_SHOTS,
   WHEEL_SHOTS,
   groupOf,
@@ -278,10 +279,17 @@ const SAMPLE_REPORT_URL = "https://www.inspectd.com/report/partner/coldstart/047
 const LOOP = ["exterior", "tires", "hood", "interior", "underbody"];
 const STEP_SECTION = { cold: "systems", obd: "systems", road: "road" };
 
+/* A tire is done with its wheel photo taken or skipped, and a tread reading. */
+const wheelTaken = (key, insp, photoUrls) => !!photoUrls[`w-${key}`] || !!insp.skipped[`w-${key}`];
+const treadRead = (key, insp) => !!((insp.tread || {})[`t-${key}`] || "").trim();
+const tireDone = (key, insp, photoUrls) => wheelTaken(key, insp, photoUrls) && treadRead(key, insp);
+const tireName = (key) => TIRES.find((item) => item[0] === key)?.[1] || "";
+
 /* Whether a section has anything in it, for the section list and for review. */
-function sectionDone(id, insp, section1Done) {
+function sectionDone(id, insp, section1Done, photoUrls) {
   if (id === "standard") return section1Done;
   if (id === "systems") return insp.section2Done;
+  if (id === "tires") return TIRES.every(([key]) => tireDone(key, insp, photoUrls));
   if (LOOP.includes(id)) return insp.photos.some((photo) => photo.section === id);
   if (id === "road") return !!insp.steps.road?.status;
   if (id === "narrative") return !!insp.narrative.trim();
@@ -308,7 +316,7 @@ export function findGaps(insp, photoUrls) {
   ["cold", "obd", "road"].forEach((id) => {
     if (!insp.steps[id]?.status) gaps.push({ key: `step-${id}`, kind: "need", label: `${STEP_INFO[id].title} has no answer`, section: STEP_SECTION[id] });
   });
-  SECTIONS.filter((section) => LOOP.includes(section.id)).forEach((section) => {
+  SECTIONS.filter((section) => LOOP.includes(section.id) && section.id !== "tires").forEach((section) => {
     const count = insp.photos.filter((photo) => photo.section === section.id).length;
     if (!count) gaps.push({ key: `empty-${section.id}`, kind: "need", label: `${section.name} has no photos`, section: section.id });
     else if (section.target && count < Math.round(section.target * 0.6)) gaps.push({ key: `under-${section.id}`, kind: "info", label: `${section.name}: ${count} photos, about ${section.target} recommended`, section: section.id });
@@ -346,6 +354,9 @@ export default function CaptureApp() {
   const [camReturn, setCamReturn] = useState("standard"); // where the guided camera goes back to
   const [target, setTarget] = useState(null); // { kind: "step" | "other", id }
   const [reading, setReading] = useState(null); // tread shot id whose reading sheet is open
+  const [readingEdit, setReadingEdit] = useState(false); // opened to change a reading, not on the way through a tire
+  const [extras, setExtras] = useState(null); // tire whose "anything else" step is open
+  const [tire, setTire] = useState(null); // tire the free camera is shooting, and whether it returns to that step
   const [sheet, setSheet] = useState(null);
   const [how, setHow] = useState(false); // the How this works sheet over the current section
   const [toast, setToast] = useState("");
@@ -438,6 +449,31 @@ export default function CaptureApp() {
   };
   const turnScale = Math.min(1, (window.innerWidth - 36) / (844 * scale), (window.innerHeight - 36) / (390 * scale));
 
+  /* Wheels, tires and brakes, one tire at a time: wheel photo, tread reading, anything else, next tire. */
+  const openShot = (item) => {
+    if (item.kind === "tread") setReadingEdit(treadRead(item.tire, insp));
+    setShot(item);
+    setCamReturn("loop");
+    setScreen("camera");
+  };
+  const wheelOf = (key) => WHEEL_SHOTS.find((item) => item.tire === key);
+  const treadOf = (key) => TREAD_SHOTS.find((item) => item.tire === key);
+  const nextTire = (after) => {
+    const index = TIRES.findIndex(([key]) => key === after);
+    return [...TIRES.slice(index + 1), ...TIRES.slice(0, index + 1)].find(([key]) => !tireDone(key, insp, library.photoUrls))?.[0] || null;
+  };
+  const openTire = (key) => openShot(wheelTaken(key, insp, library.photoUrls) ? treadOf(key) : wheelOf(key));
+  const openTireCamera = (key, fromStep) => {
+    setTire({ key, fromStep });
+    setExtras(null);
+    setScreen("loopcam");
+  };
+  const leaveLoopCamera = () => {
+    setScreen("loop");
+    if (sectionId === "tires" && tire?.fromStep) setExtras(tire.key);
+  };
+  const loopPhotos = () => insp.photos.filter((photo) => photo.section === sectionId);
+
   /* Section 1 camera: advance through the group, skipping shots already handled. */
   const advance = (from, nowHandled) => {
     const group = groupOf(from);
@@ -457,8 +493,20 @@ export default function CaptureApp() {
     }
   };
 
+  const afterWheel = (current, retake) => {
+    if (!retake && !treadRead(current.tire, insp)) {
+      setReadingEdit(false);
+      return setShot(treadOf(current.tire));
+    }
+    setShot(null);
+    setScreen(camReturn);
+    if (!retake) setExtras(current.tire);
+    return undefined;
+  };
+
   const acceptShot = async (blob) => {
     const current = shot;
+    const retake = captured(current.id);
     await library.putPhoto(current.id, blob);
     update((prev) => {
       const skipped = { ...prev.skipped };
@@ -473,6 +521,7 @@ export default function CaptureApp() {
       setReading(current.id);
       return;
     }
+    if (current.kind === "wheel") return afterWheel(current, retake);
     advance(current, (id) => id === current.id || handled(id));
   };
 
@@ -480,7 +529,8 @@ export default function CaptureApp() {
     const current = shot;
     update((prev) => ({ ...prev, skipped: { ...prev.skipped, [current.id]: reason } }));
     setSheet(null);
-    showToast(`${current.label} skipped`);
+    showToast(current.kind === "wheel" ? "Wheel photo skipped" : `${current.label} skipped`);
+    if (current.kind === "wheel") return afterWheel(current, false);
     advance(current, (id) => id === current.id || handled(id));
   };
 
@@ -541,7 +591,7 @@ export default function CaptureApp() {
     update((prev) => ({
       ...prev,
       // mock: which sample drawing this was, so a click-through's sample caption matches it
-      photos: [...prev.photos, { id, section: sectionId, status: status || "ok", severity: "", caption: "", mock: prev.photos.filter((item) => item.section === sectionId).length }],
+      photos: [...prev.photos, { id, section: sectionId, status: status || "ok", severity: "", caption: "", ...(sectionId === "tires" && tire ? { tire: tire.key } : {}), mock: prev.photos.filter((item) => item.section === sectionId).length }],
       stamps: { ...prev.stamps, [id]: stampNow() },
     }));
     setCaptionFor(id);
@@ -574,7 +624,7 @@ export default function CaptureApp() {
           {screen === "sections" && (
             <SectionList
               insp={insp}
-              doneOf={(id) => sectionDone(id, insp, section1Done)}
+              doneOf={(id) => sectionDone(id, insp, section1Done, library.photoUrls)}
               section1Done={section1Done}
               s1Handled={s1Handled}
               gateOf={gateOf}
@@ -612,26 +662,35 @@ export default function CaptureApp() {
               src={library.photoUrls[reading]}
               value={(insp.tread || {})[reading] || ""}
               library={library}
-              last={!TREAD_SHOTS.some((item) => item.id !== reading && !treadDone(item.id))}
               onChange={(text) => update((prev) => ({ ...prev, tread: { ...(prev.tread || {}), [reading]: text } }))}
               onClose={() => setReading(null)}
               onRetake={() => {
-                setShot(TREAD_SHOTS.find((item) => item.id === reading));
+                openShot(TREAD_SHOTS.find((item) => item.id === reading));
                 setReading(null);
-                setCamReturn("loop");
-                setScreen("camera");
               }}
               onSave={() => {
-                const index = TREAD_SHOTS.findIndex((item) => item.id === reading);
-                const order = [...TREAD_SHOTS.slice(index + 1), ...TREAD_SHOTS.slice(0, index)];
-                const next = order.find((item) => !treadDone(item.id));
+                const key = TREAD_SHOTS.find((item) => item.id === reading).tire;
                 setReading(null);
-                if (next) {
-                  setShot(next);
-                  setCamReturn("loop");
-                  setScreen("camera");
-                } else showToast("Tread depth complete");
+                if (!readingEdit) setExtras(key);
               }}
+            />
+          )}
+
+          {screen === "loop" && sectionId === "tires" && extras && (
+            <TireExtras
+              tire={extras}
+              list={SECTIONS.find((item) => item.id === "tires").capture}
+              photos={insp.photos.filter((photo) => photo.section === "tires" && photo.tire === extras)}
+              photoUrls={library.photoUrls}
+              next={nextTire(extras)}
+              onAdd={() => openTireCamera(extras, true)}
+              onNext={() => {
+                const next = nextTire(extras);
+                setExtras(null);
+                if (next) openTire(next);
+                else showToast("All four tires done");
+              }}
+              onClose={() => setExtras(null)}
             />
           )}
 
@@ -643,7 +702,7 @@ export default function CaptureApp() {
               onBack={() => leaveTurned(() => setScreen(camReturn))}
               onAccept={acceptShot}
               onSkip={() => {
-                // A tread corner can go without its photo: straight to the reading.
+                // Tread can go without its photo: straight to the reading.
                 if (shot.kind === "tread") {
                   const id = shot.id;
                   setShot(null);
@@ -738,30 +797,43 @@ export default function CaptureApp() {
             </section>
           )}
 
-          {screen === "loop" && section && (
+          {screen === "loop" && section?.id === "tires" && (
+            <WheelsSection
+              section={section}
+              insp={insp}
+              library={library}
+              onBack={() => {
+                setExtras(null);
+                setScreen("sections");
+              }}
+              onOverview={() => setHow(true)}
+              onWheel={(key) => openShot(wheelOf(key))}
+              onTread={(key) => {
+                const item = treadOf(key);
+                const read = treadRead(key, insp);
+                setReadingEdit(read);
+                if (read || captured(item.id)) setReading(item.id);
+                else openShot(item);
+              }}
+              onAdd={(key) => openTireCamera(key, false)}
+              onNext={openTire}
+              onTireMatch={(text) => update((prev) => ({ ...prev, tireMatch: text }))}
+              onContinue={() => continueFrom(section.id)}
+              onEdit={(id) => {
+                setEditId(id);
+                setScreen("photoedit");
+              }}
+            />
+          )}
+
+          {screen === "loop" && section && section.id !== "tires" && (
             <LoopSection
               section={section}
-              photos={insp.photos.filter((photo) => photo.section === section.id)}
+              photos={loopPhotos()}
               photoUrls={library.photoUrls}
               onBack={() => setScreen("sections")}
               onOverview={() => setHow(true)}
               onCamera={() => setScreen("loopcam")}
-              standard={section.id === "tires" ? WHEEL_SHOTS : null}
-              tread={section.id === "tires" ? TREAD_SHOTS : null}
-              readings={insp.tread || {}}
-              tireMatch={insp.tireMatch || ""}
-              onTireMatch={(text) => update((prev) => ({ ...prev, tireMatch: text }))}
-              library={library}
-              skipped={insp.skipped}
-              onShot={(item) => {
-                if (item.kind === "tread" && (captured(item.id) || (insp.tread || {})[item.id])) {
-                  setReading(item.id);
-                  return;
-                }
-                setShot(item);
-                setCamReturn("loop");
-                setScreen("camera");
-              }}
               onContinue={() => continueFrom(section.id)}
               onEdit={(id) => {
                 setEditId(id);
@@ -774,16 +846,16 @@ export default function CaptureApp() {
             <section className="scr dark cam" data-screen="loop-cam">
               <StatusBar dark />
               <div className="hd">
-                <button className="back" type="button" aria-label="Back" onClick={() => setScreen("loop")}>
+                <button className="back" type="button" aria-label="Back" onClick={leaveLoopCamera}>
                   <IconBack />
                 </button>
                 <div className="t">
-                  <small>Section {section.n}</small>
-                  <b>{section.name}</b>
+                  <small>{section.id === "tires" && tire ? section.name : `Section ${section.n}`}</small>
+                  <b>{section.id === "tires" && tire ? tireName(tire.key) : section.name}</b>
                 </div>
                 <span className="cnt">
                   {(() => {
-                    const count = insp.photos.filter((photo) => photo.section === section.id).length;
+                    const count = loopPhotos().filter((photo) => section.id !== "tires" || !tire || photo.tire === tire.key).length;
                     return `${count} ${count === 1 ? "photo" : "photos"}`;
                   })()}
                 </span>
@@ -810,7 +882,7 @@ export default function CaptureApp() {
                   </div>
                 )}
                 right={(
-                  <button className="log-btn skip-btn" type="button" onClick={() => setScreen("loop")}>
+                  <button className="log-btn skip-btn" type="button" onClick={leaveLoopCamera}>
                     <span className="mic">
                       <IconCheck />
                     </span>
@@ -900,7 +972,7 @@ export default function CaptureApp() {
 
           {sheet?.kind === "skip" && shot && (
             <ChoiceSheet
-              title={`Skip ${shot.label.toLowerCase()}`}
+              title={shot.kind === "wheel" ? `Skip the ${shot.label.toLowerCase()} wheel photo` : `Skip ${shot.label.toLowerCase()}`}
               sub="Why can this shot not be taken?"
               options={SKIP_REASONS.map((reason) => [reason, reason])}
               onPick={skipShot}
@@ -1283,7 +1355,7 @@ function Camera({ shot, handled, photoUrls, onBack, onAccept, onSkip }) {
   const last = [...group.slice(0, index)].reverse().find((item) => photoUrls[item.id]);
   const demo = photoUrl(shot.id);
   const drawn = DEMO || hasMockShot(shot.id);
-  const groupName = shot.kind === "car" ? "Exterior 360" : shot.kind === "wheel" ? "Wheels and tires" : shot.kind === "tread" ? "Tread depth" : shot.kind === "keys" ? "Keys" : "Identity";
+  const groupName = shot.kind === "car" ? "Exterior 360" : shot.kind === "wheel" ? "Wheel and tire" : shot.kind === "tread" ? "Tread depth" : shot.kind === "keys" ? "Keys" : "Identity";
   const lastThumb = (
     <div className="last" aria-hidden="true">
       {last ? <MiniShot shot={last} src={shotImage(last.id, photoUrls)} /> : null}
@@ -1823,116 +1895,22 @@ function ChoiceSheet({ title, sub, options, tone, onPick, onClose }) {
 
 /* ---------- sections 3 to 7: the photo loop ---------- */
 
-function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera, onEdit, onContinue, standard, tread, readings = {}, tireMatch = "", onTireMatch, library, skipped = {}, onShot }) {
+function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera, onEdit, onContinue }) {
   const issues = photos.filter((photo) => photo.status === "issue").length;
-  const wheelsDone = !!standard && standard.every((item) => shotImage(item.id, photoUrls) || skipped[item.id]);
-  const guidedDone = wheelsDone && (tread || []).every((item) => (readings[item.id] || "").trim());
-  // Wheels, then tread readings: the first one still to do glows, as in Vehicle ID.
-  const nextId =
-    standard && library?.ready
-      ? standard.find((item) => !shotImage(item.id, photoUrls) && !skipped[item.id])?.id || (tread || []).find((item) => !(readings[item.id] || "").trim())?.id || ""
-      : "";
-  const pageRef = useShowNext(nextId);
-  const slot = (item, extra, done) => {
-    const src = shotImage(item.id, photoUrls);
-    const isSkipped = !src && skipped[item.id];
-    return (
-      <button
-        key={item.id}
-        type="button"
-        data-shot={item.id}
-        className={"named" + (src ? " d has-photo" : done ? " d" : "") + (isSkipped ? " sk" : "") + (item.id === nextId ? " next" : "")}
-        onClick={() => onShot(item)}
-      >
-        {src ? <img className="thumb" src={src} alt="" /> : null}
-        <span className="nm-label">
-          {item.label}
-          {isSkipped ? <small>Skipped</small> : extra}
-        </span>
-      </button>
-    );
-  };
   return (
     <section className="scr" data-screen="loop">
       <StatusBar />
       <Bar small={`Section ${section.n}`} title={section.name} onBack={onBack} />
-      <div className="scroll" ref={pageRef}>
+      <div className="scroll">
         <SectionHint onOverview={onOverview}>About {section.target} photos recommended</SectionHint>
-        {standard ? (
-          <div className="card grp">
-            <div className="gh">
-              <b>Wheels and tires</b>
-            </div>
-            <div className="named-grid w4">{standard.map((item) => slot(item, null))}</div>
-            <div className="tire-match">
-              <b>Tire match</b>
-              <span>Optional</span>
-              <div className="tm-field">
-                <NoteField
-                  value={tireMatch}
-                  onChange={onTireMatch}
-                  placeholder="Any mismatch in brand, size or wear?"
-                  targetId="tire-match"
-                  targetLabel="Tire match"
-                  library={library}
-                />
-              </div>
-            </div>
+        <div className="card grp start-card">
+          <div className="gh">
+            <b>What to capture</b>
           </div>
-        ) : null}
-        {tread ? (
-          <div className="card grp">
-            <div className="gh">
-              <b>Tread depth</b>
-            </div>
-            <div className="named-grid w4">
-              {tread.map((item) =>
-                slot(item, readings[item.id] ? <small className="rd">{readings[item.id]}</small> : shotImage(item.id, photoUrls) ? <small>No reading</small> : null, !!readings[item.id]),
-              )}
-            </div>
-          </div>
-        ) : null}
-        {tread ? (
-          <div className="card grp more-photos">
-            <div className="gh">
-              <b>More photos</b>
-              <span>
-                {photos.length ? photos.length : ""}
-                {issues ? ` · ${issues} ${issues === 1 ? "issue" : "issues"}` : ""}
-              </span>
-            </div>
-            <p className="mp-hint">Brakes, curb rash, sidewalls and anything else worth capturing.</p>
-            <div className="loop-grid">
-              {photos.map((photo) => (
-                <button key={photo.id} type="button" className={"lp" + (photo.status === "issue" ? " is" : "")} onClick={() => onEdit(photo.id)}>
-                  {photoUrls[photo.id] ? <img src={photoUrls[photo.id]} alt="" /> : <span className="lp-ph" />}
-                  <span className="lp-cap">
-                    {photo.status === "issue" ? <i>{photo.severity ? photo.severity : "Issue"}</i> : null}
-                    {photo.caption || "No caption yet"}
-                  </span>
-                </button>
-              ))}
-              <button type="button" className="lp lp-add" onClick={onCamera}>
-                <IconCam />
-                <em>Add photos</em>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="card grp start-card">
-              <div className="gh">
-                <b>What to capture</b>
-              </div>
-              <ul className="start-list">
-                {(section.capture || section.cover).map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-              <p className="start-more">Plus anything else worth capturing.</p>
-              {photos.length ? null : <p className="start-foot">Shoot in any order, then tag each photo {guideText("[[ok]] or [[issue]]")}</p>}
-            </div>
-            {photos.length ? (
+          <CaptureList items={section.capture || section.cover} />
+          {photos.length ? null : <p className="start-foot">Shoot in any order, then tag each photo {guideText("[[ok]] or [[issue]]")}</p>}
+        </div>
+        {photos.length ? (
           <div className="card grp">
             <div className="gh">
               <b>Photos</b>
@@ -1953,15 +1931,13 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
               ))}
             </div>
           </div>
-            ) : null}
-          </>
-        )}
+        ) : null}
       </div>
       <div className="foot">
         <button className="btn" type="button" onClick={onCamera}>
           <IconCam /> {photos.length ? "Keep shooting" : "Open camera"}
         </button>
-        {photos.length || guidedDone ? (
+        {photos.length ? (
           <button className="next-link" type="button" onClick={onContinue}>
             {continueLabel(section.id)} <IconChevron />
           </button>
@@ -1972,8 +1948,178 @@ function LoopSection({ section, photos, photoUrls, onBack, onOverview, onCamera,
   );
 }
 
-/* After each gauge photo: the reading for that corner. */
-function ReadingSheet({ shot, src, value, library, last, onChange, onClose, onRetake, onSave }) {
+function CaptureList({ items }) {
+  return (
+    <>
+      <ul className="start-list">
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+      <p className="start-more">Plus anything else worth capturing.</p>
+    </>
+  );
+}
+
+function PhotoThumbs({ photos, photoUrls, onOpen }) {
+  if (!photos.length) return null;
+  return (
+    <div className="tw-thumbs">
+      {photos.map((photo) => (
+        <button key={photo.id} type="button" className={photo.status === "issue" ? "is" : ""} aria-label={photo.caption || "Photo"} disabled={!onOpen} onClick={() => onOpen(photo.id)}>
+          {photoUrls[photo.id] ? <img src={photoUrls[photo.id]} alt="" /> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* Wheels, tires and brakes: one card per tire, in walking order. The next thing still to do glows and the
+   bottom button opens it; any tile can be tapped at any time. */
+function WheelsSection({ section, insp, library, onBack, onOverview, onWheel, onTread, onAdd, onNext, onTireMatch, onContinue, onEdit }) {
+  const { photoUrls, ready } = library;
+  const photos = insp.photos.filter((photo) => photo.section === section.id);
+  const next = ready ? TIRES.find(([key]) => !tireDone(key, insp, photoUrls)) : null;
+  const nextId = next ? (wheelTaken(next[0], insp, photoUrls) ? `t-${next[0]}` : `w-${next[0]}`) : "";
+  const begun = TIRES.some(([key]) => wheelTaken(key, insp, photoUrls) || treadRead(key, insp));
+  const pageRef = useShowNext(nextId);
+  const [match, setMatch] = useState(false);
+  const note = (insp.tireMatch || "").trim();
+  const loose = photos.filter((photo) => !photo.tire);
+  return (
+    <section className="scr" data-screen="wheels">
+      <StatusBar />
+      <Bar small={`Section ${section.n}`} title={section.name} onBack={onBack} />
+      <div className="scroll" ref={pageRef}>
+        <SectionHint onOverview={onOverview}>About {section.target} photos recommended</SectionHint>
+        {TIRES.map(([key, name]) => {
+          const wheel = shotImage(`w-${key}`, photoUrls);
+          const skipped = !wheel && insp.skipped[`w-${key}`];
+          const gauge = shotImage(`t-${key}`, photoUrls);
+          const reading = (insp.tread || {})[`t-${key}`];
+          const extra = photos.filter((photo) => photo.tire === key);
+          return (
+            <div className="card grp tw" key={key} data-tire={key}>
+              <div className="gh">
+                <b>{name}</b>
+                {tireDone(key, insp, photoUrls) ? (
+                  <span className="tw-ok" role="img" aria-label="Done">
+                    <IconCheck />
+                  </span>
+                ) : null}
+              </div>
+              <div className="named-grid w3">
+                <button type="button" data-shot={`w-${key}`} className={"named" + (wheel ? " d has-photo" : "") + (skipped ? " sk" : "") + (nextId === `w-${key}` ? " next" : "")} onClick={() => onWheel(key)}>
+                  {wheel ? <img className="thumb" src={wheel} alt="" /> : null}
+                  <span className="nm-label">
+                    Wheel photo
+                    {skipped ? <small>Skipped</small> : null}
+                  </span>
+                </button>
+                <button type="button" data-shot={`t-${key}`} className={"named" + (gauge ? " d has-photo" : reading ? " d" : "") + (nextId === `t-${key}` ? " next" : "")} onClick={() => onTread(key)}>
+                  {gauge ? <img className="thumb" src={gauge} alt="" /> : null}
+                  <span className="nm-label">
+                    Tread depth
+                    {reading ? <small className="rd">{reading}</small> : gauge ? <small>No reading</small> : null}
+                  </span>
+                </button>
+                <button type="button" className="named tw-add" onClick={() => onAdd(key)}>
+                  <IconCam />
+                  <span>Add photos</span>
+                </button>
+              </div>
+              <PhotoThumbs photos={extra} photoUrls={photoUrls} onOpen={onEdit} />
+            </div>
+          );
+        })}
+        {loose.length ? (
+          <div className="card grp tw">
+            <div className="gh">
+              <b>Other photos</b>
+            </div>
+            <PhotoThumbs photos={loose} photoUrls={photoUrls} onOpen={onEdit} />
+          </div>
+        ) : null}
+        <div className={"card grp fn-item tw-match" + (match ? " open" : "")}>
+          <button type="button" className="ck" aria-expanded={match} onClick={() => setMatch(!match)}>
+            <span>
+              <b>Tire match</b>
+              <span className="s">{note || "Optional. Any mismatch in brand, size or wear."}</span>
+            </span>
+            <IconChevron />
+          </button>
+          <Drawer open={match}>
+            <div className="fn-body">
+              <NoteField
+                value={insp.tireMatch || ""}
+                onChange={onTireMatch}
+                placeholder="Any mismatch in brand, size or wear?"
+                targetId="tire-match"
+                targetLabel="Tire match"
+                library={library}
+                minHeight={64}
+                onSubmit={() => setMatch(false)}
+              />
+              <button type="button" className="fn-done" onClick={() => setMatch(false)}>
+                <IconCheck /> Done
+              </button>
+            </div>
+          </Drawer>
+        </div>
+      </div>
+      {/* As in the functions check, the bottom button steps aside while the note is open. */}
+      <div className={"foot" + (match ? " away" : "")} inert={match ? "" : undefined}>
+        {next ? (
+          <button className="btn" type="button" onClick={() => onNext(next[0])}>
+            <IconCam /> {begun ? "Next" : "Start"}: {next[1].toLowerCase()}{nextId.startsWith("t-") ? " tread" : ""}
+          </button>
+        ) : (
+          <button className="btn" type="button" onClick={onContinue}>
+            {continueLabel(section.id)} <IconChevron />
+          </button>
+        )}
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+/* After a tire's reading: any other photos there, or on to the next tire. */
+function TireExtras({ tire, list, photos, photoUrls, next, onAdd, onNext, onClose }) {
+  return (
+    <>
+      <div className="sheet-bg" aria-hidden="true" onClick={onClose} />
+      <div className="sheet tire-extras" role="dialog" aria-label={`${tireName(tire)}, more photos`}>
+        <div className="grab" />
+        <small className="te-tire">{tireName(tire)}</small>
+        <h3>Anything else worth capturing?</h3>
+        <ul className="start-list">
+          {list.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+        <PhotoThumbs photos={photos} photoUrls={photoUrls} />
+        <button type="button" className="te-add" onClick={onAdd}>
+          <IconCam /> {photos.length ? "Add another photo" : "Add photos"}
+        </button>
+        <button className="btn" type="button" onClick={onNext}>
+          {next ? (
+            <>
+              Next: {tireName(next).toLowerCase()} <IconChevron />
+            </>
+          ) : (
+            <>
+              <IconCheck /> Done
+            </>
+          )}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/* After each gauge photo: the reading. */
+function ReadingSheet({ shot, src, value, library, onChange, onClose, onRetake, onSave }) {
   const ready = !!(value || "").trim();
   return (
     <>
@@ -2001,7 +2147,7 @@ function ReadingSheet({ shot, src, value, library, last, onChange, onClose, onRe
             {src ? "Retake" : "Take photo"}
           </button>
           <button className="btn" type="button" disabled={!ready} onClick={onSave}>
-            <IconCheck /> {last ? "Save" : "Save, next tire"}
+            <IconCheck /> Save
           </button>
         </div>
       </div>
@@ -2043,7 +2189,15 @@ function CaptionFields({ photo, library, onChange, onSubmit }) {
           }
           onChange(patch);
         }}
-        placeholder={issue ? "Part, problem and how bad. For example, driver door, dent, moderate." : "What is this? For example, windshield."}
+        placeholder={
+          photo.section === "tires"
+            ? issue
+              ? "Part, problem and how bad. For example, wheel, curb rash, moderate."
+              : "What is this? For example, brake rotor."
+            : issue
+              ? "Part, problem and how bad. For example, driver door, dent, moderate."
+              : "What is this? For example, windshield."
+        }
         targetId={photo.id}
         targetLabel={issue ? "Issue" : "Caption"}
         library={library}
@@ -2118,7 +2272,7 @@ function PhotoEdit({ photo, src, library, onChange, onBack, onDelete }) {
   return (
     <section className="scr" data-screen="photo-edit">
       <StatusBar />
-      <Bar small="Photo" title={photo.caption || "No caption yet"} onBack={onBack} />
+      <Bar small={photo.tire ? tireName(photo.tire) : "Photo"} title={photo.caption || "No caption yet"} onBack={onBack} />
       <div className="scroll">
         {src ? <img className="edit-img" src={src} alt="" /> : null}
         <div className="seg2">
@@ -2224,7 +2378,7 @@ function allIssues(insp) {
   insp.photos.forEach((photo) => {
     if (photo.status === "issue") {
       const sec = SECTIONS.find((item) => item.id === photo.section);
-      lines.push({ key: photo.id, where: sec ? sec.name : "", text: photo.caption, severity: photo.severity });
+      lines.push({ key: photo.id, where: photo.tire ? tireName(photo.tire) : sec ? sec.name : "", text: photo.caption, severity: photo.severity });
     }
   });
   return lines;

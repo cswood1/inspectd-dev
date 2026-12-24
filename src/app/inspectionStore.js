@@ -14,7 +14,7 @@ export function freshInspection() {
     steps: {}, // "cold" | "obd" -> { status, severity, note, photos: [] }
     functions: STARTER_FUNCTIONS.map((name, index) => ({ id: `fn-${index}`, name, starter: true })),
     section2Done: false,
-    photos: [], // free captures in sections 3 to 7: { id, section, status, severity, caption }
+    photos: [], // free captures in sections 3 to 7: { id, section, status, severity, caption }, plus tire on a wheel photo
     tread: {}, // tread shot id -> reading, such as 6/32
     tireMatch: "", // optional note on mismatched tires
     narrative: "",
