@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import CaptureApp from "./CaptureApp.jsx";
-import { SENDS } from "./field.js";
+import { FIELD, LIVE, SENDS } from "./field.js";
 import { JOB, setJob } from "./model.js";
 import { keepJob, keptJob, openLink, tidy } from "./sync.js";
 import "./demo.css";
@@ -98,7 +98,7 @@ function Field() {
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <div className="capture-demo" style={{ height: "100dvh", overflow: "auto" }}>
-      <Field />
+      {LIVE && !FIELD ? <Notice>Open the inspection link Inspectd sent you.</Notice> : <Field />}
     </div>
   </React.StrictMode>,
 );

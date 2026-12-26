@@ -7,5 +7,8 @@ export const TOKEN = match ? match[1] : "";
 /* Each inspection keeps its own photos, notes and answers on the phone. */
 export const storeKey = (base) => (TOKEN ? `${base}:${TOKEN}` : base);
 
+/* The build inspectors use (inspectd-app) has no sample inspection anywhere. */
+export const LIVE = import.meta.env.VITE_LIVE === "1";
+
 /* Sample links stay on the phone. Every other link is a real inspection and sends to Inspectd. */
-export const SENDS = FIELD && !TOKEN.startsWith("sample");
+export const SENDS = FIELD && (LIVE || !TOKEN.startsWith("sample"));
