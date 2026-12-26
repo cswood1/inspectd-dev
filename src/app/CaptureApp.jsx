@@ -20,10 +20,11 @@ import {
   sectionGate,
   overlayFor,
 } from "./model.js";
-import { shotImage, useCaptureLibrary } from "./captureStore.js";
-import { stampNow, useInspection } from "./inspectionStore.js";
+import { shotImage, useCaptureLibrary, checkRoom } from "./captureStore.js";
+import { stampNow, useInspection, noted } from "./inspectionStore.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteField } from "./NoteField.jsx";
+import { FIELD, TOKEN } from "./field.js";
 import { DEMO, demoPhotoBlob, demoSceneUrl, fillsFrame, hasMockShot } from "./demo.js";
 import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconLook, IconTrash, IconUpload, SignalIcon } from "./icons.jsx";
 
@@ -281,7 +282,7 @@ const STEP_SECTION = { cold: "systems", obd: "systems", road: "road" };
 
 /* A tire is done with its wheel photo taken or skipped, and a tread reading. */
 const wheelTaken = (key, insp, photoUrls) => !!photoUrls[`w-${key}`] || !!insp.skipped[`w-${key}`];
-const treadRead = (key, insp) => !!((insp.tread || {})[`t-${key}`] || "").trim();
+const treadRead = (key, insp) => noted(insp, `t-${key}`, (insp.tread || {})[`t-${key}`]);
 const tireDone = (key, insp, photoUrls) => wheelTaken(key, insp, photoUrls) && treadRead(key, insp);
 const tireName = (key) => TIRES.find((item) => item[0] === key)?.[1] || "";
 
@@ -292,7 +293,7 @@ function sectionDone(id, insp, section1Done, photoUrls) {
   if (id === "tires") return TIRES.every(([key]) => tireDone(key, insp, photoUrls));
   if (LOOP.includes(id)) return insp.photos.some((photo) => photo.section === id);
   if (id === "road") return !!insp.steps.road?.status;
-  if (id === "narrative") return !!insp.narrative.trim();
+  if (id === "narrative") return noted(insp, "narrative", insp.narrative);
   if (id === "review") return !!insp.submittedAt;
   return false;
 }
@@ -310,7 +311,7 @@ export function findGaps(insp, photoUrls) {
   });
   // Tread: the reading is required; the gauge photo is best practice.
   TREAD_SHOTS.forEach((item) => {
-    if (!(insp.tread?.[item.id] || "").trim()) gaps.push({ key: `read-${item.id}`, kind: "need", label: `${item.caption} has no reading`, section: "tires" });
+    if (!noted(insp, item.id, insp.tread?.[item.id])) gaps.push({ key: `read-${item.id}`, kind: "need", label: `${item.caption} has no reading`, section: "tires" });
   });
   if (!insp.keyCount) gaps.push({ key: "key-count", kind: "need", label: "Number of keys not recorded", section: "standard" });
   ["cold", "obd", "road"].forEach((id) => {
@@ -321,7 +322,7 @@ export function findGaps(insp, photoUrls) {
     if (!count) gaps.push({ key: `empty-${section.id}`, kind: "need", label: `${section.name} has no photos`, section: section.id });
     else if (section.target && count < Math.round(section.target * 0.6)) gaps.push({ key: `under-${section.id}`, kind: "info", label: `${section.name}: ${count} photos, about ${section.target} recommended`, section: section.id });
   });
-  if (!insp.narrative.trim()) gaps.push({ key: "narrative", kind: "need", label: "No inspector overview", section: "narrative" });
+  if (!noted(insp, "narrative", insp.narrative)) gaps.push({ key: "narrative", kind: "need", label: "No inspector overview", section: "narrative" });
   return gaps;
 }
 
@@ -342,12 +343,60 @@ function StatusDot({ record }) {
   );
 }
 
+/* The tile's small copy shows at once, then the full photo from the phone's storage. */
+function FullPhoto({ id, library, className }) {
+  const [full, setFull] = useState("");
+  const { fullPhoto } = library;
+  useEffect(() => {
+    let url = "";
+    let gone = false;
+    fullPhoto(id).then((made) => {
+      if (gone) URL.revokeObjectURL(made);
+      else setFull((url = made));
+    });
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+      setFull("");
+    };
+  }, [id, fullPhoto]);
+  return <img className={className} src={full || library.photoUrls[id]} alt="" />;
+}
+
+function useOnline() {
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  useEffect(() => {
+    const change = () => setOnline(navigator.onLine !== false);
+    window.addEventListener("online", change);
+    window.addEventListener("offline", change);
+    return () => {
+      window.removeEventListener("online", change);
+      window.removeEventListener("offline", change);
+    };
+  }, []);
+  return online;
+}
+
 /* ---------- the app ---------- */
 
 export default function CaptureApp() {
   const { narrow, scale } = usePhoneFrame();
-  const library = useCaptureLibrary();
-  const [insp, update, resetInspection] = useInspection();
+  const store = useCaptureLibrary();
+  const [insp, update, resetInspection, unsaved] = useInspection();
+  // A recording without text still counts as the note, so no signal never blocks an inspector.
+  const library = {
+    ...store,
+    putNote: async (note) => {
+      const kept = await store.putNote(note);
+      if (kept && note.audio && !note.transcript) update((prev) => ({ ...prev, recorded: { ...prev.recorded, [note.targetId]: true } }));
+      return kept;
+    },
+  };
+  const online = useOnline();
+  const [tight, setTight] = useState(false); // the phone is short of space before starting
+  useEffect(() => {
+    if (FIELD) checkRoom().then((room) => setTight(!room));
+  }, []);
   const [screen, setScreen] = useState("details");
   const [sectionId, setSectionId] = useState(null);
   const [shot, setShot] = useState(null);
@@ -372,7 +421,6 @@ export default function CaptureApp() {
   useEffect(() => setHow(false), [screen]);
 
   const captured = (id) => !!library.photoUrls[id];
-  const treadDone = (id) => !!((insp.tread || {})[id] || "").trim();
   const handled = (id) => captured(id) || !!insp.skipped[id];
   const s1Handled = SECTION1_SHOTS.filter((item) => handled(item.id)).length;
   const section1Done = library.ready && s1Handled === SECTION1_SHOTS.length && !!insp.keyCount;
@@ -507,7 +555,7 @@ export default function CaptureApp() {
   const acceptShot = async (blob) => {
     const current = shot;
     const retake = captured(current.id);
-    await library.putPhoto(current.id, blob);
+    if (!(await library.putPhoto(current.id, blob))) return false;
     update((prev) => {
       const skipped = { ...prev.skipped };
       delete skipped[current.id];
@@ -538,7 +586,7 @@ export default function CaptureApp() {
     const record = getRecord(target) || {};
     const photos = record.photos || [];
     const id = `${target.id}-p${Date.now().toString(36)}`;
-    await library.putPhoto(id, blob);
+    if (!(await library.putPhoto(id, blob))) return false;
     patchRecord(target, { photos: [...photos, id] });
     update((prev) => ({ ...prev, stamps: { ...prev.stamps, [id]: stampNow() } }));
     setScreen("record");
@@ -550,7 +598,7 @@ export default function CaptureApp() {
     if (target.kind === "other" && !(record.name || "").trim()) return showToast("Name the item first");
     if (!record.status) return showToast("Choose an answer first");
     if (record.status === "issue" && !record.severity) return showToast("Choose how bad it is");
-    if (record.status !== "ok" && !(record.note || "").trim()) return showToast(record.status === "issue" ? "Say or type what was off" : "Say or type why");
+    if (record.status !== "ok" && !noted(insp, target.id, record.note)) return showToast(record.status === "issue" ? "Say or type what was off" : "Say or type why");
     if (target.id === "road") continueFrom("road");
     else setScreen(target.kind === "other" ? "narrative" : "systems");
   };
@@ -587,7 +635,7 @@ export default function CaptureApp() {
     update((prev) => ({ ...prev, photos: prev.photos.map((photo) => (photo.id === id ? { ...photo, ...patch } : photo)) }));
   const acceptLoopPhoto = async (blob, status) => {
     const id = `${sectionId}-${Date.now().toString(36)}`;
-    await library.putPhoto(id, blob);
+    if (!(await library.putPhoto(id, blob))) return false;
     update((prev) => ({
       ...prev,
       // mock: which sample drawing this was, so a click-through's sample caption matches it
@@ -618,11 +666,12 @@ export default function CaptureApp() {
       >
         <div className="cap-phone" style={narrow ? undefined : { transform: `scale(${scale})` }}>
           {screen === "details" && (
-            <Details started={started} onStart={() => (section1Done ? setScreen("sections") : enterSection("standard"))} onReset={startOver} />
+            <Details started={started} online={online} tight={tight} onStart={() => (section1Done ? setScreen("sections") : enterSection("standard"))} onReset={startOver} />
           )}
 
           {screen === "sections" && (
             <SectionList
+              online={online}
               insp={insp}
               doneOf={(id) => sectionDone(id, insp, section1Done, library.photoUrls)}
               section1Done={section1Done}
@@ -660,6 +709,7 @@ export default function CaptureApp() {
             <ReadingSheet
               shot={TREAD_SHOTS.find((item) => item.id === reading)}
               src={library.photoUrls[reading]}
+              recorded={!!insp.recorded?.[reading]}
               value={(insp.tread || {})[reading] || ""}
               library={library}
               onChange={(text) => update((prev) => ({ ...prev, tread: { ...(prev.tread || {}), [reading]: text } }))}
@@ -898,6 +948,7 @@ export default function CaptureApp() {
             <CaptionSheet
               photo={captionPhoto}
               src={library.photoUrls[captionPhoto.id]}
+              recorded={!!insp.recorded?.[captionPhoto.id]}
               library={library}
               onChange={(patch) => patchPhoto(captionPhoto.id, patch)}
               onSave={() => {
@@ -929,6 +980,7 @@ export default function CaptureApp() {
           {screen === "narrative" && (
             <Narrative
               value={insp.narrative}
+              recorded={!!insp.recorded?.narrative}
               others={insp.others || []}
               conditions={insp.conditions}
               onCondition={(key, choice) =>
@@ -981,6 +1033,12 @@ export default function CaptureApp() {
           )}
 
 
+          {FIELD && (store.problem || unsaved) ? (
+            <button type="button" className="save-warn" role="alert" onClick={store.clearProblem}>
+              <b>Not saved</b>
+              {store.problem === "space" ? "This phone is out of space. Free some up, then try that again." : "This phone did not save that. Keep this page open and try again."}
+            </button>
+          ) : null}
           {toast && <div className="toast">{toast}</div>}
         </div>
       </div>
@@ -990,6 +1048,11 @@ export default function CaptureApp() {
 
 /* ---------- screens ---------- */
 
+function NoSignal({ online }) {
+  if (!FIELD || online) return null;
+  return <p className="room quiet">No signal. Keep going, everything is saved on this phone.</p>;
+}
+
 /* An address opens the phone's own maps app: Apple Maps on an iPhone or iPad, Google Maps elsewhere. */
 function mapsLink(address) {
   const query = encodeURIComponent(address);
@@ -997,7 +1060,7 @@ function mapsLink(address) {
   return apple ? `https://maps.apple.com/?q=${query}` : `https://www.google.com/maps/search/?api=1&query=${query}`;
 }
 
-function Details({ started, onStart, onReset }) {
+function Details({ started, online, tight, onStart, onReset }) {
   const [viewing, setViewing] = useState(null);
   return (
     <section className="scr" data-screen="details">
@@ -1011,6 +1074,8 @@ function Details({ started, onStart, onReset }) {
       <h2>Inspection details</h2>
       <div className="sub mono">{JOB.id}</div>
       <div className="scroll">
+        {tight ? <p className="room">This phone is low on space. Free up about 300 MB before you start.</p> : null}
+        <NoSignal online={online} />
         <div className="card veh">
           <div className="b">
             <h3>{JOB.name}</h3>
@@ -1091,9 +1156,11 @@ function Details({ started, onStart, onReset }) {
             </ul>
           </div>
         </div>
-        <button className="clear-cap" type="button" onClick={onReset}>
-          Reset sample inspection
-        </button>
+        {!FIELD || TOKEN.startsWith("sample") ? (
+          <button className="clear-cap" type="button" onClick={onReset}>
+            Reset sample inspection
+          </button>
+        ) : null}
       </div>
       <div className="foot">
         <button className="btn" type="button" onClick={onStart}>
@@ -1112,7 +1179,7 @@ function Details({ started, onStart, onReset }) {
   );
 }
 
-function SectionList({ insp, doneOf, section1Done, s1Handled, gateOf, onBack, onOpen }) {
+function SectionList({ online, insp, doneOf, section1Done, s1Handled, gateOf, onBack, onOpen }) {
   const total = SECTION1_SHOTS.length;
   const progress = Math.round((SECTIONS.filter((section) => doneOf(section.id)).length / SECTIONS.length) * 100);
   return (
@@ -1125,6 +1192,7 @@ function SectionList({ insp, doneOf, section1Done, s1Handled, gateOf, onBack, on
         </div>
       </div>
       <div className="scroll">
+        <NoSignal online={online} />
         <div className="sl">
           {SECTIONS.map((section) => {
             const gate = gateOf(section);
@@ -1843,7 +1911,7 @@ function RecordScreen({ target, record, library, onChange, onBack, onPhoto, onUp
       </div>
       {viewing && library.photoUrls[viewing] ? (
         <div className="viewer photo-viewer" role="dialog" aria-label="Photo">
-          <img src={library.photoUrls[viewing]} alt="" />
+          <FullPhoto id={viewing} library={library} />
           <div className="pv-actions">
             <button type="button" className="pv-btn" onClick={() => setViewing(null)}>
               Close
@@ -2020,7 +2088,7 @@ function WheelsSection({ section, insp, library, onBack, onOverview, onWheel, on
                   {gauge ? <img className="thumb" src={gauge} alt="" /> : null}
                   <span className="nm-label">
                     Tread depth
-                    {reading ? <small className="rd">{reading}</small> : gauge ? <small>No reading</small> : null}
+                    {reading ? <small className="rd">{reading}</small> : insp.recorded?.[`t-${key}`] ? <small className="rd">Recorded</small> : gauge ? <small>No reading</small> : null}
                   </span>
                 </button>
                 <button type="button" className="named tw-add" onClick={() => onAdd(key)}>
@@ -2119,8 +2187,8 @@ function TireExtras({ tire, list, photos, photoUrls, next, onAdd, onNext, onClos
 }
 
 /* After each gauge photo: the reading. */
-function ReadingSheet({ shot, src, value, library, onChange, onClose, onRetake, onSave }) {
-  const ready = !!(value || "").trim();
+function ReadingSheet({ shot, src, value, library, recorded, onChange, onClose, onRetake, onSave }) {
+  const ready = !!(value || "").trim() || recorded;
   return (
     <>
       <div className="sheet-bg" aria-hidden="true" onClick={onClose} />
@@ -2231,9 +2299,9 @@ function guideText(text) {
   );
 }
 
-function CaptionSheet({ photo, src, library, onChange, onSave, onDiscard }) {
+function CaptionSheet({ photo, src, library, recorded, onChange, onSave, onDiscard }) {
   const issue = photo.status === "issue";
-  const ready = (photo.caption || "").trim() && (!issue || photo.severity);
+  const ready = ((photo.caption || "").trim() || recorded) && (!issue || photo.severity);
   return (
     <>
       <div className="sheet-bg" aria-hidden="true" />
@@ -2274,7 +2342,7 @@ function PhotoEdit({ photo, src, library, onChange, onBack, onDelete }) {
       <StatusBar />
       <Bar small={photo.tire ? tireName(photo.tire) : "Photo"} title={photo.caption || "No caption yet"} onBack={onBack} />
       <div className="scroll">
-        {src ? <img className="edit-img" src={src} alt="" /> : null}
+        {src ? <FullPhoto id={photo.id} library={library} className="edit-img" /> : null}
         <div className="seg2">
           <button type="button" className={photo.status !== "issue" ? "on" : ""} onClick={() => onChange({ status: "ok", severity: "" })}>
             <IconCheck /> No issue
@@ -2300,7 +2368,7 @@ function PhotoEdit({ photo, src, library, onChange, onBack, onDelete }) {
 
 /* ---------- 9, 10 and after ---------- */
 
-function Narrative({ value, others = [], conditions, onCondition, library, onChange, onOverview, onBack, onContinue, onAdd, onOpen }) {
+function Narrative({ value, recorded, others = [], conditions, onCondition, library, onChange, onOverview, onBack, onContinue, onAdd, onOpen }) {
   return (
     <section className="scr" data-screen="narrative">
       <StatusBar />
@@ -2354,7 +2422,7 @@ function Narrative({ value, others = [], conditions, onCondition, library, onCha
         </div>
       </div>
       <div className="foot">
-        <button className="btn" type="button" onClick={onContinue} disabled={!value.trim()}>
+        <button className="btn" type="button" onClick={onContinue} disabled={!value.trim() && !recorded}>
           Continue <IconChevron />
         </button>
       </div>
@@ -2422,7 +2490,7 @@ function sectionReview(section, insp, photoUrls, gaps) {
     short = insp.steps.road?.status === "couldnt";
   } else if (id === "narrative") {
     const others = (insp.others || []).length;
-    summary = `${insp.narrative.trim() ? "Overview written" : "No overview"}${others ? ` · ${others} other ${others === 1 ? "item" : "items"}` : ""}`;
+    summary = `${noted(insp, "narrative", insp.narrative) ? "Overview written" : "No overview"}${others ? ` · ${others} other ${others === 1 ? "item" : "items"}` : ""}`;
   }
   const level = needs.length || tooFew ? "red" : skips.length || short ? "yellow" : "green";
   return { level, summary, lines, skips };

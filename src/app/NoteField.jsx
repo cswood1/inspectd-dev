@@ -40,7 +40,7 @@ export function NoteField({ value, onChange, placeholder, targetId, targetLabel,
       talk.setMicMessage("Hold the mic while you talk.");
       return;
     }
-    await library.putNote({
+    const kept = await library.putNote({
       id: newNoteId(),
       targetId,
       label: targetLabel,
@@ -48,10 +48,11 @@ export function NoteField({ value, onChange, placeholder, targetId, targetLabel,
       createdAt: Date.now(),
       audio: result.audio,
     });
+    if (!kept) talk.setMicMessage("That recording did not save. Try again, or type it.");
     if (result.transcript) {
       onChange(value ? `${value.trim()} ${result.transcript}` : result.transcript);
-    } else {
-      talk.setMicMessage("Recording saved. Live text is not available in this browser yet, so type anything you need.");
+    } else if (kept) {
+      talk.setMicMessage("Recording saved without text. Carry on, or type it.");
     }
   };
 

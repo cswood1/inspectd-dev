@@ -2,6 +2,7 @@
    for the camera or the microphone. The shutter drops in a simple drawn stand-in for the shot (the VIN
    plate, door sticker, odometer, keys, the guided outline of the car or wheel, a tread gauge, or a plain
    sample card), and Hold to talk types a sample note word by word, as live transcription would. */
+import { FIELD } from "./field.js";
 import { ID_SHOTS, JOB, KEY_SHOTS, TREAD_SHOTS, overlayFor } from "./model.js";
 import { roadPhoto, sectionMock, tintPhoto, treadShot, wheelShot } from "./mockPhotos.js";
 
@@ -343,7 +344,7 @@ function drawingFor(shotKey = "") {
 /* Guided shots and free photos use drawn stand-ins outside the demo too, so a desktop click-through
    shows the right subject in each guide. */
 export const hasMockShot = (shotKey = "") =>
-  /^(id-(vin|jamb|odo)|keys|c-\d+|w-\w+|t-\w+|(obd|road)-cam(-issue)?|ot-\w+-cam(-issue)?|(exterior|tires|hood|interior|underbody)-loop(-\d+)?)$/.test(shotKey);
+  !FIELD && /^(id-(vin|jamb|odo)|keys|c-\d+|w-\w+|t-\w+|(obd|road)-cam(-issue)?|ot-\w+-cam(-issue)?|(exterior|tires|hood|interior|underbody)-loop(-\d+)?)$/.test(shotKey);
 export const fillsFrame = (shotKey = "") => /^(id-|keys$|t-)/.test(shotKey);
 
 /* What the viewfinder shows before the shutter, as an image address: for the walk-around, the car a
@@ -382,7 +383,7 @@ const FUNCTION_NOTES = {
 };
 
 /* Notes outside the demo that are typed out from a sample on a desktop click-through. */
-export const hasScript = (targetId = "") => /^(cold|obd|road|narrative|ot-|reason-|fn-|t-|tire-match|(exterior|tires|hood|interior|underbody)-)/.test(targetId);
+export const hasScript = (targetId = "") => !FIELD && /^(cold|obd|road|narrative|ot-|reason-|fn-|t-|tire-match|(exterior|tires|hood|interior|underbody)-)/.test(targetId);
 
 export function demoScript(targetId = "", hint = "") {
   const [section, status] = hint.split(":");
