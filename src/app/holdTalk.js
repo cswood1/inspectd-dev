@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DEMO } from "./demo.js";
+import { SENDS } from "./field.js";
+import { listenLive } from "./liveVoice.js";
 
 const MIN_HOLD_MS = 350;
 
@@ -13,6 +15,7 @@ export function useHoldTalk() {
   const [listening, setListening] = useState(false);
   const [liveText, setLiveText] = useState("");
   const [micMessage, setMicMessage] = useState("");
+  const [settling, setSettling] = useState(false); // let go, and waiting for the last words
   const session = useRef(0);
   const holding = useRef(false);
   const started = useRef(0);
@@ -20,6 +23,7 @@ export function useHoldTalk() {
   const transcript = useRef("");
   const recorderRef = useRef(null);
   const speechRef = useRef(null);
+  const liveRef = useRef(null); // real inspections: live text from liveVoice.js
   const streamRef = useRef(null);
   const pending = useRef(null);
 
@@ -32,6 +36,7 @@ export function useHoldTalk() {
     session.current += 1;
     try { recorderRef.current?.stop(); } catch { /* already stopped */ }
     try { speechRef.current?.stop(); } catch { /* already stopped */ }
+    liveRef.current?.cancel();
     stopStream();
   }, []);
 
@@ -43,7 +48,7 @@ export function useHoldTalk() {
     if (event.button != null && event.button !== 0) return;
     event.preventDefault();
     try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* pointer capture is optional */ }
-    if (holding.current) return;
+    if (holding.current || pending.current) return;
     holding.current = true;
     started.current = Date.now();
     const token = session.current + 1;
@@ -108,6 +113,12 @@ export function useHoldTalk() {
         return;
       }
       setListening(true);
+      if (SENDS) {
+        liveRef.current = listenLive(stream, (text) => {
+          if (session.current === token) setLiveText(text);
+        });
+        return;
+      }
       const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!Speech) return;
       try {
@@ -151,7 +162,12 @@ export function useHoldTalk() {
     const speech = speechRef.current;
     recorderRef.current = null;
     speechRef.current = null;
+    const live = liveRef.current;
+    liveRef.current = null;
     try { speech?.stop(); } catch { /* already stopped */ }
+    // Asked for at once, while the microphone is still open, so the last word is not cut off.
+    const words = live && elapsed >= MIN_HOLD_MS ? live.finish() : null;
+    if (live && !words) live.cancel();
 
     pending.current = new Promise((resolve) => {
       const done = (value) => {
@@ -177,6 +193,16 @@ export function useHoldTalk() {
           done(null);
           return;
         }
+        if (words) {
+          // The button is let go straight away; the words follow in a moment.
+          setListening(false);
+          setSettling(true);
+          words.then((text) => {
+            setSettling(false);
+            done({ tooShort: false, audio: blob, transcript: (text || "").trim(), missed: text === null });
+          });
+          return;
+        }
         done({ tooShort: false, audio: blob, transcript: transcript.current.trim() });
       };
       try {
@@ -189,5 +215,5 @@ export function useHoldTalk() {
     return pending.current;
   };
 
-  return { listening, liveText, micMessage, setMicMessage, begin, finish };
+  return { listening, settling, liveText, micMessage, setMicMessage, begin, finish };
 }

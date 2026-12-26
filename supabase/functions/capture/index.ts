@@ -2,6 +2,7 @@
    Inspectors are known by their inspection's private link token, and that is all this serves. Links are made,
    and results seen, in the Inspectd portal. The tables and the photo bucket are closed to everything else. */
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
+import { listenQuery, tidyWords } from "./words.js";
 
 const BUCKET = "capture-media";
 const MAX_STATE = 2_000_000; // characters of answers
@@ -110,11 +111,52 @@ const metaOf = (meta: Any) => {
   return clean;
 };
 
+/* ---------- voice ---------- */
+
+/* Finishes work after the reply has gone. */
+const later = (work: Promise<unknown>) => { const quiet = work.catch(() => {}); (globalThis as Any).EdgeRuntime?.waitUntil?.(quiet); };
+
+const PASS_SECONDS = 300;
+const MAX_PASSES = 400; // per inspection; one lasts five minutes
+const deepgram = (path: string, body: unknown, wait: number) => fetch(`https://api.deepgram.com${path}`, {
+  method: "POST", signal: AbortSignal.timeout(wait), body: JSON.stringify(body),
+  headers: { Authorization: `Token ${Deno.env.get("DEEPGRAM_API_KEY") || ""}`, "Content-Type": "application/json" },
+});
+
+/* A short pass to turn speech into text, for a phone doing an open inspection. The key itself never leaves here. */
+async function voice(body: Any) {
+  const row = await byToken(body);
+  stillOpen(row);
+  if ((row.voice_passes || 0) >= MAX_PASSES) throw new Refused(429, "voice");
+  const res = await deepgram("/v1/auth/grant", { ttl_seconds: PASS_SECONDS }, 6000);
+  if (!res.ok) {
+    console.error("capture voice", res.status, (await res.text()).slice(0, 200));
+    throw new Refused(502, "voice");
+  }
+  const made = await res.json();
+  must(await db.from("capture_inspections").update({ voice_passes: (row.voice_passes || 0) + 1 }).eq("id", row.id));
+  return { pass: made.access_token, seconds: Number(made.expires_in) || PASS_SECONDS };
+}
+
+/* The words in a recording made without them. null when it could not be done just now. */
+async function wordsIn(path: string, target: string): Promise<string | null> {
+  try {
+    const { signedUrl } = must(await media.createSignedUrl(path, 300));
+    const res = await deepgram(`/v1/listen?${listenQuery()}`, { url: signedUrl }, 25000);
+    if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
+    const heard = await res.json();
+    return tidyWords(heard?.results?.channels?.[0]?.alternatives?.[0]?.transcript || "", target);
+  } catch (error) {
+    console.error("capture words", (error as Any)?.message || "error");
+    return null;
+  }
+}
+
 /* The phone says a file is up. Storage is asked, and only what is really there is recorded. */
 async function done(body: Any) {
   const row = await byToken(body);
   stillOpen(row);
-  const kept: { key: string; rev: number }[] = [];
+  const kept: { key: string; rev: number; text?: string }[] = [];
   await Promise.all(readFiles(body).map(async (file: Any) => {
     if (!EXT[file.type]) return;
     const path = pathOf(row, body.device, file);
@@ -122,12 +164,14 @@ async function done(body: Any) {
     if (!info || !(Number(info.size) > 0) || (file.bytes && Number(info.size) !== file.bytes)) return;
     const before = must(await mine("capture_files", row, body.device).eq("file_key", file.key).maybeSingle());
     if (before && Number(before.rev) > file.rev) { kept.push({ key: file.key, rev: file.rev }); return; }
+    const meta = metaOf(file.meta);
+    const text = file.key.startsWith("note:") && !meta.transcript ? await wordsIn(path, String(meta.targetId || "")) : null;
     must(await db.from("capture_files").upsert({
       inspection_id: row.id, device_id: body.device, file_key: file.key, path, rev: file.rev, bytes: Number(info.size),
-      mime: file.type, meta: metaOf(file.meta), uploaded_at: now(), removed_at: null,
+      mime: file.type, meta: text === null ? meta : { ...meta, transcript: text, heard: true }, uploaded_at: now(), removed_at: null,
     }, { onConflict: "inspection_id,device_id,file_key" }));
     if (before && before.path !== path) await media.remove([before.path]);
-    kept.push({ key: file.key, rev: file.rev });
+    kept.push({ key: file.key, rev: file.rev, ...(text ? { text } : {}) });
   }));
   return { kept };
 }
@@ -159,6 +203,14 @@ async function submit(body: Any, agent: string) {
   if (back.length) must(await db.from("capture_files").update({ removed_at: null }).eq("inspection_id", row.id).eq("device_id", body.device).in("file_key", back));
   const submittedAt = now();
   must(await db.from("capture_inspections").update({ status: "submitted", submitted_at: submittedAt, submitted_device: body.device, last_seen_at: submittedAt }).eq("id", row.id).eq("status", "open"));
+  // A recording that could not be turned into words when it arrived gets one more try, after the inspector is told all is well.
+  const silent = files.filter((file: Any) => listed.has(file.file_key) && file.file_key.startsWith("note:") && !file.meta?.transcript && !file.meta?.heard);
+  if (silent.length) later((async () => {
+    for (const file of silent) {
+      const text = await wordsIn(file.path, String(file.meta?.targetId || ""));
+      if (text !== null) await db.from("capture_files").update({ meta: { ...file.meta, transcript: text, heard: true } }).eq("inspection_id", row.id).eq("device_id", body.device).eq("file_key", file.file_key);
+    }
+  })());
   return { ok: true, submittedAt };
 }
 
@@ -181,6 +233,7 @@ Deno.serve(async (req: Request) => {
     if (action === "sign") return reply(200, await sign(body));
     if (action === "done") return reply(200, await done(body));
     if (action === "remove") return reply(200, await remove(body));
+    if (action === "voice") return reply(200, await voice(body));
     if (action === "submit") return reply(200, await submit(body, agent));
     throw new Refused(400, "action");
   } catch (error) {

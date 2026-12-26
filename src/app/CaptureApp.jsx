@@ -21,11 +21,11 @@ import {
   overlayFor,
 } from "./model.js";
 import { shotImage, useCaptureLibrary, checkRoom } from "./captureStore.js";
-import { stampNow, useInspection, noted } from "./inspectionStore.js";
+import { fillWords, stampNow, useInspection, noted } from "./inspectionStore.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteField } from "./NoteField.jsx";
 import { FIELD, SENDS, TOKEN } from "./field.js";
-import { reopenedSeen, useAwake, useSync } from "./sync.js";
+import { reopenedSeen, useAwake, useLateWords, useSync } from "./sync.js";
 import { DEMO, demoPhotoBlob, demoSceneUrl, fillsFrame, hasMockShot } from "./demo.js";
 import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconLook, IconTrash, IconUpload, SignalIcon } from "./icons.jsx";
 
@@ -395,6 +395,7 @@ export default function CaptureApp() {
   };
   const online = useOnline();
   const sync = useSync(insp);
+  useLateWords(({ target: id, text }) => update((prev) => fillWords(prev, id, text)));
   const [tight, setTight] = useState(false); // the phone is short of space before starting
   useEffect(() => {
     if (FIELD) checkRoom().then((room) => setTight(!room));
@@ -2556,7 +2557,8 @@ function Review({ insp, photoUrls, update, library, onBack, onGo, onSubmit }) {
   const submitted = !!insp.submittedAt;
   const rows = SECTIONS.filter((section) => section.id !== "review").map((section) => ({ section, ...sectionReview(section, insp, photoUrls, gaps) }));
   const reasonKey = (id) => `sec-${id}`;
-  const reasonOf = (id) => (insp.gapReasons[reasonKey(id)] || "").trim();
+  const recordedReason = (key) => !!insp.recorded?.[`reason-${key}`];
+  const reasonOf = (id) => (insp.gapReasons[reasonKey(id)] || "").trim() || (recordedReason(reasonKey(id)) ? "Recording" : "");
   const open = rows.filter((row) => row.level === "red" && !reasonOf(row.section.id));
   const [reasonFor, setReasonFor] = useState(null);
   const [draft, setDraft] = useState("");
@@ -2671,13 +2673,13 @@ function Review({ insp, photoUrls, update, library, onBack, onGo, onSubmit }) {
               targetId={`reason-${reasonFor.key}`}
               targetLabel={reasonFor.label}
               library={library}
-              onSubmit={() => (draft.trim() ? saveReason() : null)}
+              onSubmit={() => (draft.trim() || recordedReason(reasonFor.key) ? saveReason() : null)}
             />
             <div className="cap-actions">
               <button className="side-btn light" type="button" onClick={() => setReasonFor(null)}>
                 Cancel
               </button>
-              <button className="btn" type="button" disabled={!draft.trim()} onClick={saveReason}>
+              <button className="btn" type="button" disabled={!draft.trim() && !recordedReason(reasonFor.key)} onClick={saveReason}>
                 <IconCheck /> Save reason
               </button>
             </div>

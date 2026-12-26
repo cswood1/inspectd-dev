@@ -79,5 +79,23 @@ export function stampNow() {
   return lastFix ? { at, ...lastFix } : { at };
 }
 
+/* Words that arrived late go where the recording was made, unless the inspector has written there since. */
+export function fillWords(insp, target, text) {
+  const blank = (value) => !(value || "").trim();
+  const inList = (name, field) => {
+    if (!(insp[name] || []).some((item) => item.id === target && blank(item[field]))) return null;
+    return { ...insp, [name]: insp[name].map((item) => (item.id === target ? { ...item, [field]: text } : item)) };
+  };
+  if (insp.steps[target]) return blank(insp.steps[target].note) ? { ...insp, steps: { ...insp.steps, [target]: { ...insp.steps[target], note: text } } } : insp;
+  if (/^t-/.test(target)) return blank(insp.tread?.[target]) ? { ...insp, tread: { ...insp.tread, [target]: text } } : insp;
+  if (target === "narrative") return blank(insp.narrative) ? { ...insp, narrative: text } : insp;
+  if (target === "tire-match") return blank(insp.tireMatch) ? { ...insp, tireMatch: text } : insp;
+  if (/^reason-/.test(target)) {
+    const key = target.slice(7);
+    return blank(insp.gapReasons[key]) ? { ...insp, gapReasons: { ...insp.gapReasons, [key]: text } } : insp;
+  }
+  return inList("functions", "note") || inList("others", "note") || inList("photos", "caption") || insp;
+}
+
 /* A note counts once it has words, or a recording whose text is still to come. */
 export const noted = (insp, id, text) => !!(text || "").trim() || !!insp.recorded?.[id];
