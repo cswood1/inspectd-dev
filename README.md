@@ -61,7 +61,7 @@ The top bar (**INSPECTD DEV+STAGING**) switches between sections. Apart from
 
 `src/app/` is the inspector's guided capture flow on a sample job (2018 Crosstrek, Lockport, IL). It uses the
 real camera and microphone and keeps everything on the phone: inspection state in `localStorage`
-(`inspectd_capture_v1`), photos and voice notes in IndexedDB (`inspectd-capture`). Nothing is uploaded yet.
+(`inspectd_capture_v1`), photos and voice notes in IndexedDB (`inspectd-capture`). The `/app` click-through and the demo send nothing; only real links (`/i/<token>`) do.
 
 - 1, Vehicle ID: weather and lighting, the VIN plate, door sticker and odometer, the 12-shot
   walk-around (landscape), and a photo of the keys with the key count. Skip with a reason, automatic
