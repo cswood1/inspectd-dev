@@ -24,7 +24,8 @@ import { shotImage, useCaptureLibrary, checkRoom } from "./captureStore.js";
 import { stampNow, useInspection, noted } from "./inspectionStore.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteField } from "./NoteField.jsx";
-import { FIELD, TOKEN } from "./field.js";
+import { FIELD, SENDS, TOKEN } from "./field.js";
+import { reopenedSeen, useAwake, useSync } from "./sync.js";
 import { DEMO, demoPhotoBlob, demoSceneUrl, fillsFrame, hasMockShot } from "./demo.js";
 import { BatteryIcon, IconBack, IconCam, IconCheck, IconChevron, IconLook, IconTrash, IconUpload, SignalIcon } from "./icons.jsx";
 
@@ -393,11 +394,20 @@ export default function CaptureApp() {
     },
   };
   const online = useOnline();
+  const sync = useSync(insp);
   const [tight, setTight] = useState(false); // the phone is short of space before starting
   useEffect(() => {
     if (FIELD) checkRoom().then((room) => setTight(!room));
   }, []);
-  const [screen, setScreen] = useState("details");
+  const [screen, setScreen] = useState(SENDS && (insp.submittedAt || sync.received) ? "done" : "details");
+  // Inspectd opened a submitted inspection again: back to work, to be confirmed and submitted once more.
+  const takeBack = () => update((prev) => ({ ...prev, submittedAt: "", attested: false }));
+  useEffect(() => {
+    if (!sync.reopened) return;
+    takeBack();
+    setScreen("sections");
+    reopenedSeen();
+  }, [sync.reopened]);
   const [sectionId, setSectionId] = useState(null);
   const [shot, setShot] = useState(null);
   const [camReturn, setCamReturn] = useState("standard"); // where the guided camera goes back to
@@ -672,6 +682,7 @@ export default function CaptureApp() {
           {screen === "sections" && (
             <SectionList
               online={online}
+              sync={sync}
               insp={insp}
               doneOf={(id) => sectionDone(id, insp, section1Done, library.photoUrls)}
               section1Done={section1Done}
@@ -1020,7 +1031,17 @@ export default function CaptureApp() {
             />
           )}
 
-          {screen === "done" && <Done insp={insp} onBack={() => setScreen("sections")} />}
+          {screen === "done" && !SENDS && <Done insp={insp} onBack={() => setScreen("sections")} />}
+          {screen === "done" && SENDS && (
+            <Sending
+              sync={sync}
+              online={online}
+              onBack={() => {
+                takeBack();
+                setScreen("review");
+              }}
+            />
+          )}
 
           {sheet?.kind === "skip" && shot && (
             <ChoiceSheet
@@ -1053,6 +1074,16 @@ function NoSignal({ online }) {
   return <p className="room quiet">No signal. Keep going, everything is saved on this phone.</p>;
 }
 
+/* One quiet line on the section list: what has reached Inspectd so far. */
+function Sent({ online, sync }) {
+  if (!SENDS) return null;
+  if (sync.problem === "link") return <p className="room">This link was closed. Contact Inspectd before you go on.</p>;
+  if (sync.problem === "other") return <p className="room">This inspection was already submitted from another phone. Contact Inspectd.</p>;
+  if (!online || !sync.total) return null;
+  const sent = sync.total - sync.left;
+  return <p className="sent-line">{sync.left ? `${sent} of ${sync.total} sent` : "Everything so far is sent"}</p>;
+}
+
 /* An address opens the phone's own maps app: Apple Maps on an iPhone or iPad, Google Maps elsewhere. */
 function mapsLink(address) {
   const query = encodeURIComponent(address);
@@ -1069,7 +1100,7 @@ function Details({ started, online, tight, onStart, onReset }) {
         <span className="logo">
           Inspectd<i />
         </span>
-        <span className="sample">Sample</span>
+        {!SENDS ? <span className="sample">Sample</span> : JOB.test ? <span className="sample">Test</span> : null}
       </div>
       <h2>Inspection details</h2>
       <div className="sub mono">{JOB.id}</div>
@@ -1081,8 +1112,12 @@ function Details({ started, online, tight, onStart, onReset }) {
             <h3>{JOB.name}</h3>
             {JOB.trim ? <div className="m">{JOB.trim}</div> : null}
             <dl className="kv">
-              <dt>VIN</dt>
-              <dd className="mono">{JOB.vin}</dd>
+              {JOB.vin ? (
+                <>
+                  <dt>VIN</dt>
+                  <dd className="mono">{JOB.vin}</dd>
+                </>
+              ) : null}
               {JOB.miles ? (
                 <>
                   <dt>Mileage</dt>
@@ -1105,24 +1140,37 @@ function Details({ started, online, tight, onStart, onReset }) {
                   <dd>{JOB.when}</dd>
                 </>
               ) : null}
-              <dt>Where</dt>
-              <dd>
-                <a className="dd-link" href={mapsLink(JOB.where)} target="_blank" rel="noreferrer">
-                  {JOB.where}
-                </a>
-              </dd>
-              <dt>Contact</dt>
-              <dd>
-                {JOB.contact} ·{" "}
-                <a className="dd-link" href={`tel:${JOB.phone.replace(/[^0-9+]/g, "")}`}>
-                  {JOB.phone}
-                </a>
-              </dd>
+              {JOB.where ? (
+                <>
+                  <dt>Where</dt>
+                  <dd>
+                    <a className="dd-link" href={mapsLink(JOB.where)} target="_blank" rel="noreferrer">
+                      {JOB.where}
+                    </a>
+                  </dd>
+                </>
+              ) : null}
+              {JOB.contact || JOB.phone ? (
+                <>
+                  <dt>Contact</dt>
+                  <dd>
+                    {JOB.contact}
+                    {JOB.contact && JOB.phone ? " · " : null}
+                    {JOB.phone ? (
+                      <a className="dd-link" href={`tel:${JOB.phone.replace(/[^0-9+]/g, "")}`}>
+                        {JOB.phone}
+                      </a>
+                    ) : null}
+                  </dd>
+                </>
+              ) : null}
             </dl>
           </div>
         </div>
+        {JOB.request.length || JOB.attachments.length || JOB.watch.length ? (
         <div className="card brief">
           <h4>Inspector brief</h4>
+          {JOB.request.length || JOB.attachments.length ? (
           <div className="fg">
             <div className="gl">
               <i />
@@ -1144,6 +1192,8 @@ function Details({ started, online, tight, onStart, onReset }) {
               </div>
             ) : null}
           </div>
+          ) : null}
+          {JOB.watch.length ? (
           <div className="fg">
             <div className="gl w">
               <i />
@@ -1155,7 +1205,9 @@ function Details({ started, online, tight, onStart, onReset }) {
               ))}
             </ul>
           </div>
+          ) : null}
         </div>
+        ) : null}
         {!FIELD || TOKEN.startsWith("sample") ? (
           <button className="clear-cap" type="button" onClick={onReset}>
             Reset sample inspection
@@ -1179,7 +1231,7 @@ function Details({ started, online, tight, onStart, onReset }) {
   );
 }
 
-function SectionList({ online, insp, doneOf, section1Done, s1Handled, gateOf, onBack, onOpen }) {
+function SectionList({ online, sync, insp, doneOf, section1Done, s1Handled, gateOf, onBack, onOpen }) {
   const total = SECTION1_SHOTS.length;
   const progress = Math.round((SECTIONS.filter((section) => doneOf(section.id)).length / SECTIONS.length) * 100);
   return (
@@ -1193,6 +1245,7 @@ function SectionList({ online, insp, doneOf, section1Done, s1Handled, gateOf, on
       </div>
       <div className="scroll">
         <NoSignal online={online} />
+        <Sent online={online} sync={sync} />
         <div className="sl">
           {SECTIONS.map((section) => {
             const gate = gateOf(section);
@@ -2656,6 +2709,46 @@ function Done({ insp, onBack }) {
         <button className="clear-cap plain" type="button" onClick={onBack}>
           Back to the inspection
         </button>
+      </div>
+      <HomeInd />
+    </section>
+  );
+}
+
+/* After Submit on a real inspection. It says received only once Inspectd has every photo, recording and answer. */
+function Sending({ sync, online, onBack }) {
+  const waiting = !sync.received;
+  useAwake(waiting);
+  const sent = sync.total - sync.left;
+  const stopped = sync.problem === "link" || sync.problem === "other";
+  let title = "Inspection received";
+  let text = `${JOB.name} · ${JOB.id}. Inspectd has everything. You can close this page.`;
+  if (waiting && sync.problem === "link") [title, text] = ["This link was closed", "Your photos and notes are still on this phone. Contact Inspectd."];
+  else if (waiting && sync.problem === "other") [title, text] = ["Already submitted", "This inspection was submitted from another phone. Your photos and notes are still on this one. Contact Inspectd."];
+  else if (waiting && (!online || sync.problem === "signal")) [title, text] = ["Waiting for signal", "Everything is saved on this phone. Open this page again when you have signal and it will finish sending."];
+  else if (waiting) [title, text] = ["Sending your inspection", "Keep this page open until it finishes."];
+  return (
+    <section className="scr done-scr" data-screen="done">
+      <StatusBar />
+      <div className="done-body">
+        <div className={"done-mark" + (waiting ? " wait" : "")}>{waiting ? <IconUpload /> : <IconCheck />}</div>
+        <h2>{title}</h2>
+        <p>{text}</p>
+        {waiting && !stopped && sync.left ? (
+          <div className="send-prog">
+            <div className="prog" aria-hidden="true">
+              <i style={{ width: `${Math.round((sent / sync.total) * 100)}%` }} />
+            </div>
+            <span>
+              {sent} of {sync.total} photos and recordings sent
+            </span>
+          </div>
+        ) : null}
+        {waiting && !stopped ? (
+          <button className="clear-cap plain" type="button" onClick={onBack}>
+            Back to the inspection
+          </button>
+        ) : null}
       </div>
       <HomeInd />
     </section>

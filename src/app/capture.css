@@ -1775,3 +1775,9 @@
 .room { margin: 0 0 10px; padding: 10px 14px; border-radius: 12px; background: #fff8eb; border: 1px solid #f5d29a; color: #7c3d06; font-size: 13.5px; line-height: 1.4; }
 .room.quiet { background: var(--soft); border-color: var(--line); color: #334155; }
 .cap-phone .save-warn { display: block; width: auto; text-align: left; }
+
+/* Sending to Inspectd */
+.sent-line { margin: 0 2px 10px; font-size: 13px; color: var(--muted); }
+.done-mark.wait { background: #e8f0fe; color: var(--cobalt); }
+.send-prog { margin-top: 20px; }
+.send-prog span { display: block; margin-top: 8px; font-size: 13.5px; color: var(--muted); }

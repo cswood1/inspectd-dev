@@ -5,6 +5,10 @@
       "destination": "/field.html"
     },
     {
+      "source": "/inspections",
+      "destination": "/staff.html"
+    },
+    {
       "source": "/job/(.*)",
       "destination": "/index.html"
     },

@@ -6,3 +6,6 @@ export const TOKEN = match ? match[1] : "";
 
 /* Each inspection keeps its own photos, notes and answers on the phone. */
 export const storeKey = (base) => (TOKEN ? `${base}:${TOKEN}` : base);
+
+/* Sample links stay on the phone. Every other link is a real inspection and sends to Inspectd. */
+export const SENDS = FIELD && !TOKEN.startsWith("sample");
