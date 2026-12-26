@@ -222,4 +222,4 @@ This repo is also where the production `widget.js` embed loader will start out.
 - **Two phones.** Answers and files are kept per phone, so a second phone never overwrites the first.
 - **Server.** `supabase/functions/capture` in the Inspectd-DB project, with the `capture_*` tables and the private `capture-media` bucket from `supabase/migrations`. The tables are closed to the public keys; only the function reaches them. It is deployed with JWT checks off because it checks the link token itself.
 
-Links are made and results seen in the Inspectd portal, behind its own login. This repo has no page for either.
+Links are made and results seen in the Inspectd portal (`apps/requests/inspection_app.py` in `inspectd-portal`), behind its own login. The portal makes a link when an inspector gets the inspection, and its migration `20261226_inspection_app.sql` adds the columns and functions it uses to these tables. This repo has no page for either.

@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { call, upload } from "./api.js";
 import { QUEUED, clearOutbox, queueAgain, readOutbox, savedFile, savedKeys } from "./captureStore.js";
 import { SENDS, TOKEN, storeKey } from "./field.js";
+import { freshInspection } from "./inspectionStore.js";
 
 /* Sends the inspection while it is being done: the answers first, then photos and recordings one at a time.
    Everything is already saved on the phone; this only empties the list of what is left to send. It stops
@@ -75,9 +76,11 @@ async function count() {
   return list;
 }
 
+/* Opening the link is not starting the inspection: nothing goes until the inspector has done something. */
+const untouched = JSON.stringify(freshInspection());
 async function sendAnswers() {
   const text = JSON.stringify(answers);
-  if (!answers || text === sentAnswers) return;
+  if (!answers || text === sentAnswers || (!sentAnswers && text === untouched)) return;
   await call("save", { ...me(), state: answers });
   sentAnswers = text;
 }

@@ -49,7 +49,8 @@ const mine = (table: string, row: Any, device: string) => db.from(table).select(
 async function open(body: Any) {
   const row = await byToken(body);
   must(await db.from("capture_inspections").update({ opened_at: row.opened_at || now(), last_seen_at: now() }).eq("id", row.id));
-  const devices = must(await db.from("capture_answers").select("device_id").eq("inspection_id", row.id));
+  // Only since this inspector got the inspection: what an earlier one did is not theirs to pick up.
+  const devices = must(await db.from("capture_answers").select("device_id").eq("inspection_id", row.id).gte("started_at", row.held_since));
   return {
     ref: row.ref, details: row.details, test: row.is_test, status: row.status, submittedAt: row.submitted_at,
     mine: row.submitted_device === body.device,
