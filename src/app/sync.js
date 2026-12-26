@@ -1,6 +1,6 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { call, upload } from "./api.js";
-import { QUEUED, clearOutbox, queueAgain, readOutbox, savedFile, savedKeys } from "./captureStore.js";
+import { QUEUED, clearOutbox, keepWords, queueAgain, readOutbox, savedFile, savedKeys } from "./captureStore.js";
 import { SENDS, TOKEN, storeKey } from "./field.js";
 import { freshInspection } from "./inspectionStore.js";
 
@@ -12,6 +12,7 @@ import { freshInspection } from "./inspectionStore.js";
    the page is opened, shown, back in signal, or has something new. */
 
 const BATCH = 6;
+const WORDS = "capture:words";
 const WAITS = [2000, 5000, 15000, 30000, 60000];
 const RECEIVED = storeKey("inspectd_received_v1");
 
@@ -108,9 +109,15 @@ async function sendFiles(items) {
     if (!to || to.refused) throw new Error("not accepted");
     // Read into memory first: Safari can lose a stored file halfway through sending it.
     await upload(bucket, to, await file.blob.arrayBuffer(), typeOf(item.key, file.blob));
-    const { kept } = await call("done", { ...me(), files: [about(entry)] });
+    const { kept } = await call("done", { ...me(), files: [about(entry)] }, 40000);
     if (!kept.length) throw new Error("not kept");
     await clearOutbox([item]);
+    if (kept[0].text) {
+      // Said without signal: the words come back now, and fill in the note they were for.
+      await keepWords(item.key.slice(5), kept[0].text).catch(() => {});
+      window.dispatchEvent(new CustomEvent(WORDS, { detail: { target: file.meta.targetId, text: kept[0].text } }));
+      await new Promise((resolve) => setTimeout(resolve, 60)); // so the answers sent next include them
+    }
     misses = 0;
     await count();
   }
@@ -204,6 +211,17 @@ export function useSync(insp) {
     return () => clearTimeout(wait);
   }, [insp]);
   return state;
+}
+
+/* Calls back with { target, text } when the words for a recording arrive. */
+export function useLateWords(onWords) {
+  const latest = useRef(onWords);
+  latest.current = onWords;
+  useEffect(() => {
+    const hear = (event) => latest.current(event.detail);
+    window.addEventListener(WORDS, hear);
+    return () => window.removeEventListener(WORDS, hear);
+  }, []);
 }
 
 /* Keeps the screen on while the last photos go, where the phone allows it. */

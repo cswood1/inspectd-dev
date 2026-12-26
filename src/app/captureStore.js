@@ -184,6 +184,14 @@ export const queueAgain = (keys) =>
     keys.forEach((key) => queue(tx, { key, op: "send" }));
   });
 
+/* Words that came back for a recording made without them. */
+export const keepWords = (id, transcript) =>
+  withStore(["notes"], "readwrite", async (tx) => {
+    const store = tx.objectStore("notes");
+    const note = await requestToPromise(store.get(id));
+    if (note && !note.transcript) store.put({ ...note, transcript });
+  });
+
 /* The file for one item on the list: { blob, meta }, or null when it is no longer on the phone. */
 export async function savedFile(key) {
   const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
