@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { IconCheck, IconLook, IconTarget } from "./icons.jsx";
 import { DEMO, demoPhotoBlob, hasMockShot } from "./demo.js";
+import { FIELD } from "./field.js";
+import { MAX_SIDE } from "./photoPrep.js";
 
 async function openEnvironmentCamera() {
   if (DEMO || !navigator.mediaDevices?.getUserMedia) {
@@ -33,7 +35,7 @@ async function openEnvironmentCamera() {
 const SAMPLE_REPORT = "/portal/reports/20261028-120952-5a7c31";
 let samples = null;
 let sampleIndex = 0;
-const isDesktop = () => DEMO || (typeof window !== "undefined" && window.matchMedia && !window.matchMedia("(pointer: coarse)").matches);
+const isDesktop = () => DEMO || (!FIELD && typeof window !== "undefined" && window.matchMedia && !window.matchMedia("(pointer: coarse)").matches);
 
 async function nextSample(shotKey) {
   if (DEMO || hasMockShot(shotKey)) return demoPhotoBlob(shotKey);
@@ -57,17 +59,23 @@ function grabFrame(video, turnWanted = false) {
   const w = video.videoWidth;
   const h = video.videoHeight;
   const turn = turnWanted && h > w; // only an upright frame needs turning
-  canvas.width = turn ? h : w;
-  canvas.height = turn ? w : h;
+  const scale = Math.min(1, MAX_SIDE / Math.max(w, h));
+  canvas.width = Math.round((turn ? h : w) * scale);
+  canvas.height = Math.round((turn ? w : h) * scale);
   const ctx = canvas.getContext("2d");
   if (!ctx) return Promise.resolve(null);
+  ctx.scale(scale, scale);
   if (turn) {
     ctx.translate(0, w);
     ctx.rotate(-Math.PI / 2);
   }
   ctx.drawImage(video, 0, 0, w, h);
   return new Promise((resolve) => {
-    canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.9);
+    canvas.toBlob((blob) => {
+      canvas.width = 0; // hand the memory back at once; Safari is slow to
+      canvas.height = 0;
+      resolve(blob);
+    }, "image/jpeg", 0.84);
   });
 }
 
@@ -137,7 +145,7 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
       video.onloadedmetadata = markReady;
       video.onloadeddata = markReady;
     }
-    openEnvironmentCamera().then((stream) => {
+    const start = () => openEnvironmentCamera().then((stream) => {
       if (gone) {
         stream.getTracks().forEach((track) => track.stop());
         return;
@@ -158,8 +166,23 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
     }).catch(() => {
       if (!gone) setPhase("fallback");
     });
+    start();
+    // A phone call or a locked screen ends the camera. Open it again when the page is back.
+    const back = () => {
+      if (gone || document.visibilityState !== "visible" || !streamRef.current) return;
+      const track = streamRef.current.getVideoTracks()[0];
+      if (track && track.readyState === "live" && !track.muted) {
+        videoRef.current?.play().catch(() => {});
+        return;
+      }
+      streamRef.current.getTracks().forEach((item) => item.stop());
+      setLiveReady(false);
+      start();
+    };
+    document.addEventListener("visibilitychange", back);
     return () => {
       gone = true;
+      document.removeEventListener("visibilitychange", back);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
@@ -194,8 +217,8 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
     if (!blob || busy) return;
     setBusy(true);
     try {
-      await onAccept(blob, meta);
-      retake();
+      // Not saved: the shot stays up, so nothing is lost and it can be tried again.
+      if ((await onAccept(blob, meta)) !== false) retake();
     } finally {
       setBusy(false);
     }

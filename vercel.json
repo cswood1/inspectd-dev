@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/i/:token",
+      "destination": "/field.html"
+    },
+    {
       "source": "/job/(.*)",
       "destination": "/index.html"
     },
@@ -19,6 +23,12 @@
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/i/sw.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
     }
   ],
   "functions": {

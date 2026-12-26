@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { photoUrl } from "./model.js";
+import { FIELD, storeKey } from "./field.js";
+import { preparePhoto } from "./photoPrep.js";
 
-const DB_NAME = "inspectd-capture";
-const DB_VERSION = 1;
+const DB_NAME = storeKey("inspectd-capture");
+const DB_VERSION = 2; // 2: small copies of the photos, for the tiles
 
 function requestToPromise(request) {
   return new Promise((resolve, reject) => {
@@ -26,25 +28,40 @@ function openDb() {
       return;
     }
     const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
+      // Version 1 made the notes store without a key, so no recording could ever be written to it.
+      if (event.oldVersion === 1) db.deleteObjectStore("notes");
       if (!db.objectStoreNames.contains("photos")) db.createObjectStore("photos");
-      if (!db.objectStoreNames.contains("notes")) db.createObjectStore("notes");
+      if (!db.objectStoreNames.contains("notes")) db.createObjectStore("notes", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("thumbs")) db.createObjectStore("thumbs");
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-async function withStore(names, mode, run) {
+async function runStore(names, mode, run) {
   const db = await openDb();
   try {
     const tx = db.transaction(names, mode);
+    const done = transactionDone(tx);
+    done.catch(() => {}); // reported below, after run
     const result = await run(tx);
-    await transactionDone(tx);
+    await done;
     return result;
   } finally {
     db.close();
+  }
+}
+
+/* Safari can drop its database connection after the phone sleeps; a second try opens a new one. */
+async function withStore(names, mode, run) {
+  try {
+    return await runStore(names, mode, run);
+  } catch (error) {
+    if (error?.name === "QuotaExceededError") throw error;
+    return runStore(names, mode, run);
   }
 }
 
@@ -63,29 +80,46 @@ export function shotImage(id, photoUrls) {
   return photoUrl(id) || "";
 }
 
+/* Only the small copies are opened at the start. Full photos stay on disk until one is looked at. */
 async function readCapture() {
-  return withStore(["photos", "notes"], "readonly", async (tx) => {
+  return withStore(["photos", "thumbs", "notes"], "readonly", async (tx) => {
     const photoStore = tx.objectStore("photos");
-    const keys = await requestToPromise(photoStore.getAllKeys());
-    const values = await requestToPromise(photoStore.getAll());
-    const notes = await requestToPromise(tx.objectStore("notes").getAll());
+    const thumbStore = tx.objectStore("thumbs");
+    const [keys, thumbKeys, thumbs, notes] = await Promise.all([
+      requestToPromise(photoStore.getAllKeys()),
+      requestToPromise(thumbStore.getAllKeys()),
+      requestToPromise(thumbStore.getAll()),
+      requestToPromise(tx.objectStore("notes").getAll()),
+    ]);
     const photos = {};
-    keys.forEach((key, index) => {
-      photos[key] = values[index];
+    thumbKeys.forEach((key, index) => {
+      if (keys.includes(key)) photos[key] = thumbs[index];
+    });
+    const rest = keys.filter((key) => !photos[key]);
+    const whole = await Promise.all(rest.map((key) => requestToPromise(photoStore.get(key))));
+    rest.forEach((key, index) => {
+      photos[key] = whole[index];
     });
     return { photos, notes: notes || [] };
   });
 }
 
-async function writePhoto(id, blob) {
-  await withStore(["photos"], "readwrite", (tx) => {
-    tx.objectStore("photos").put(blob, id);
+async function readPhoto(id) {
+  return withStore(["photos"], "readonly", (tx) => requestToPromise(tx.objectStore("photos").get(id)));
+}
+
+async function writePhoto(id, photo, thumb) {
+  await withStore(["photos", "thumbs"], "readwrite", (tx) => {
+    tx.objectStore("photos").put(photo, id);
+    if (thumb) tx.objectStore("thumbs").put(thumb, id);
+    else tx.objectStore("thumbs").delete(id);
   });
 }
 
 async function removePhoto(id) {
-  await withStore(["photos"], "readwrite", (tx) => {
+  await withStore(["photos", "thumbs"], "readwrite", (tx) => {
     tx.objectStore("photos").delete(id);
+    tx.objectStore("thumbs").delete(id);
   });
 }
 
@@ -102,8 +136,9 @@ async function removeNote(id) {
 }
 
 async function clearCaptureDb() {
-  await withStore(["photos", "notes"], "readwrite", (tx) => {
+  await withStore(["photos", "thumbs", "notes"], "readwrite", (tx) => {
     tx.objectStore("photos").clear();
+    tx.objectStore("thumbs").clear();
     tx.objectStore("notes").clear();
   });
 }
@@ -116,6 +151,7 @@ export function useCaptureLibrary() {
   const [photoUrls, setPhotoUrls] = useState({});
   const [notes, setNotes] = useState([]);
   const [ready, setReady] = useState(false);
+  const [problem, setProblem] = useState(""); // "" | "space" | "storage": the last save that failed
   const urls = useRef({});
 
   useEffect(() => {
@@ -160,6 +196,7 @@ export function useCaptureLibrary() {
         setNotes(nextNotes.sort((a, b) => b.createdAt - a.createdAt));
       } catch {
         made.forEach((url) => URL.revokeObjectURL(url));
+        if (!cancel && FIELD) setProblem("storage");
       } finally {
         if (!cancel) setReady(true);
       }
@@ -171,16 +208,35 @@ export function useCaptureLibrary() {
     };
   }, []);
 
+  const clearProblem = useCallback(() => setProblem(""), []);
+  const failed = (error) => setProblem(error?.name === "QuotaExceededError" ? "space" : "storage");
+
+  /* Saved to the phone first, shown second. False means it was not saved, and the camera keeps the shot up
+     to try again. The demo and dev click-through carry on in memory instead. */
   const putPhoto = useCallback(async (id, blob) => {
+    let photo = blob;
+    let thumb = null;
+    try {
+      ({ photo, thumb } = await preparePhoto(blob));
+      await writePhoto(id, photo, thumb);
+      setProblem("");
+    } catch (error) {
+      if (FIELD) {
+        failed(error);
+        return false;
+      }
+    }
     if (urls.current[id]) URL.revokeObjectURL(urls.current[id]);
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(thumb || photo);
     urls.current[id] = url;
     setPhotoUrls((prev) => ({ ...prev, [id]: url }));
-    try {
-      await writePhoto(id, blob);
-    } catch {
-      /* The object URL still shows the shot for this visit. */
-    }
+    return true;
+  }, []);
+
+  /* The full photo, for looking at one closely. The caller revokes the address when done. */
+  const fullPhoto = useCallback(async (id) => {
+    const blob = await readPhoto(id).catch(() => null);
+    return blob ? URL.createObjectURL(blob) : "";
   }, []);
 
   const deletePhoto = useCallback(async (id) => {
@@ -201,29 +257,28 @@ export function useCaptureLibrary() {
   }, []);
 
   const putNote = useCallback(async (note) => {
-    const audioUrl = note.audio instanceof Blob ? URL.createObjectURL(note.audio) : "";
-    if (audioUrl) urls.current[`note:${note.id}`] = audioUrl;
-    const visible = {
+    const record = {
       id: note.id,
       targetId: note.targetId,
       label: note.label || "Note",
       transcript: note.transcript || "",
       createdAt: note.createdAt || Date.now(),
-      audioUrl,
+      audio: note.audio,
     };
-    setNotes((prev) => [visible, ...prev.filter((item) => item.id !== note.id)]);
     try {
-      await writeNote({
-        id: note.id,
-        targetId: note.targetId,
-        label: visible.label,
-        transcript: visible.transcript,
-        createdAt: visible.createdAt,
-        audio: note.audio,
-      });
-    } catch {
-      /* Kept in memory for this visit. */
+      await writeNote(record);
+      setProblem("");
+    } catch (error) {
+      if (FIELD) {
+        failed(error);
+        return false;
+      }
     }
+    const { audio, ...visible } = record;
+    visible.audioUrl = audio instanceof Blob ? URL.createObjectURL(audio) : "";
+    if (visible.audioUrl) urls.current[`note:${note.id}`] = visible.audioUrl;
+    setNotes((prev) => [visible, ...prev.filter((item) => item.id !== note.id)]);
+    return true;
   }, []);
 
   const deleteNote = useCallback(async (id) => {
@@ -252,5 +307,17 @@ export function useCaptureLibrary() {
     }
   }, []);
 
-  return { photoUrls, notes, ready, putPhoto, deletePhoto, putNote, deleteNote, clearAll };
+  return { photoUrls, notes, ready, problem, clearProblem, fullPhoto, putPhoto, deletePhoto, putNote, deleteNote, clearAll };
+}
+
+/* Asks the phone to keep this page's data, and reports whether there is room for an inspection. */
+const ROOM_NEEDED = 300e6;
+export async function checkRoom() {
+  try {
+    await navigator.storage?.persist?.();
+    const { quota = 0, usage = 0 } = (await navigator.storage?.estimate?.()) || {};
+    return !quota || quota - usage > ROOM_NEEDED;
+  } catch {
+    return true;
+  }
 }
