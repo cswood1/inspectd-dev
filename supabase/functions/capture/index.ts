@@ -1,6 +1,6 @@
 /* The capture app's server. One address, one JSON body: { action, ... }.
-   Inspectors are known by their inspection's private link token. Inspectd staff are known by the staff code
-   (the CAPTURE_STAFF_CODE secret). The tables and the photo bucket are closed to everything else. */
+   Inspectors are known by their inspection's private link token, and that is all this serves. Links are made,
+   and results seen, in the Inspectd portal. The tables and the photo bucket are closed to everything else. */
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 
 const BUCKET = "capture-media";
@@ -9,7 +9,6 @@ const MAX_FILES = 600; // per phone, per inspection
 const BATCH = 12;
 const KEY = /^(photo|note):[A-Za-z0-9_-]{1,80}$/;
 const DEVICE = /^[A-Za-z0-9-]{8,64}$/;
-const REF = /^(INS-[0-9]{4}-[EC][0-9A-Z]{3}|OS-[0-9]{4}-[0-9A-Z]{4})$/;
 const EXT: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif",
   "audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/aac": "aac", "audio/wav": "wav",
@@ -162,97 +161,6 @@ async function submit(body: Any, agent: string) {
   return { ok: true, submittedAt };
 }
 
-/* ---------- Inspectd staff ---------- */
-
-const sha = async (text: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-const hex = (bytes: Uint8Array) => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-
-async function staffOnly(body: Any, req: Request) {
-  const code = Deno.env.get("CAPTURE_STAFF_CODE") || "";
-  if (code.length < 12) throw new Refused(503, "no-code");
-  const who = hex(await sha(`capture:${(req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim()}`)).slice(0, 32);
-  const since = new Date(Date.now() - 15 * 60_000).toISOString();
-  const { count, error } = await db.from("capture_code_misses").select("id", { count: "exact", head: true }).eq("who", who).gte("at", since);
-  if (error) throw error;
-  if ((count || 0) >= 10) throw new Refused(429, "wait");
-  const [a, b] = await Promise.all([sha(String(body.code || "")), sha(code)]);
-  let different = 0;
-  for (let i = 0; i < a.length; i += 1) different |= a[i] ^ b[i];
-  if (different) {
-    must(await db.from("capture_code_misses").insert({ who }));
-    throw new Refused(401, "code");
-  }
-}
-
-async function list() {
-  const rows = must(await db.from("capture_inspections").select("*").order("created_at", { ascending: false }).limit(200));
-  const ids = rows.map((row: Any) => row.id);
-  const answers = ids.length ? must(await db.from("capture_answers").select("inspection_id,device_id,saved_at").in("inspection_id", ids)) : [];
-  const counts = await Promise.all(rows.map(async (row: Any) => {
-    const devices = answers.filter((item: Any) => item.inspection_id === row.id).sort((x: Any, y: Any) => (x.saved_at < y.saved_at ? 1 : -1));
-    const device = row.submitted_device || devices[0]?.device_id;
-    if (!device) return 0;
-    const { count } = await db.from("capture_files").select("file_key", { count: "exact", head: true }).eq("inspection_id", row.id).eq("device_id", device).is("removed_at", null).like("file_key", "photo:%");
-    return count || 0;
-  }));
-  return { inspections: rows.map((row: Any, index: number) => ({ ...row, started: answers.some((item: Any) => item.inspection_id === row.id), photos: counts[index] })) };
-}
-
-const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const pick = (n: number, from: string) => [...crypto.getRandomValues(new Uint8Array(n))].map((byte) => from[byte % from.length]).join("");
-const line = (value: unknown, max = 300) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-const lines = (value: unknown) => (Array.isArray(value) ? value : []).map((item) => line(item, 600)).filter(Boolean).slice(0, 20);
-
-async function create(body: Any) {
-  const from = body.details || {};
-  const details = {
-    name: line(from.name, 120), trim: line(from.trim, 120), vin: line(from.vin, 17).toUpperCase(), color: line(from.color, 60), miles: line(from.miles, 40),
-    body: ["suv", "sedan", "truck"].includes(from.body) ? from.body : "suv",
-    where: line(from.where), when: line(from.when, 120), contact: line(from.contact, 120), phone: line(from.phone, 40), client: line(from.client, 120),
-    request: lines(from.request), watch: lines(from.watch),
-  };
-  if (!details.name) throw new Refused(400, "name");
-  const asked = line(body.ref, 20).toUpperCase();
-  if (asked && !REF.test(asked)) throw new Refused(400, "ref");
-  const month = new Date().toISOString().slice(2, 7).replace("-", "");
-  for (let tries = 0; tries < 6; tries += 1) {
-    const ref = asked || `INS-${month}-${body.enterprise ? "E" : "C"}${pick(3, CODE)}`;
-    const token = pick(28, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_");
-    const { data, error } = await db.from("capture_inspections").insert({ ref, token, details, is_test: !!body.test }).select("*").single();
-    if (!error) return { inspection: data };
-    if (error.code !== "23505") throw error;
-    if (asked) throw new Refused(409, "ref-taken");
-  }
-  throw new Error("no free ref");
-}
-
-async function byId(body: Any) {
-  if (!/^[0-9a-f-]{36}$/.test(String(body.id || ""))) throw new Refused(404, "missing");
-  const row = must(await db.from("capture_inspections").select("*").eq("id", body.id).maybeSingle());
-  if (!row) throw new Refused(404, "missing");
-  return row;
-}
-
-async function get(body: Any) {
-  const row = await byId(body);
-  const answers = must(await db.from("capture_answers").select("*").eq("inspection_id", row.id).order("saved_at", { ascending: false }));
-  const files = must(await db.from("capture_files").select("*").eq("inspection_id", row.id).is("removed_at", null).order("uploaded_at").limit(1000));
-  const addresses: Record<string, string> = {};
-  for (let i = 0; i < files.length; i += 200) {
-    const made = must(await media.createSignedUrls(files.slice(i, i + 200).map((file: Any) => file.path), 6 * 3600));
-    made.forEach((item: Any) => { if (item.path && item.signedUrl) addresses[item.path] = item.signedUrl; });
-  }
-  return { inspection: row, answers, files: files.map((file: Any) => ({ ...file, url: addresses[file.path] || "" })) };
-}
-
-/* Reopen a submitted inspection for more photos, or close a link so it stops working. */
-async function setStatus(body: Any) {
-  const row = await byId(body);
-  if (!["open", "closed"].includes(body.status)) throw new Refused(400, "status");
-  const change = body.status === "open" ? { status: "open", submitted_at: null, submitted_device: null } : { status: "closed" };
-  return { inspection: must(await db.from("capture_inspections").update(change).eq("id", row.id).select("*").single()) };
-}
-
 /* ---------- */
 
 Deno.serve(async (req: Request) => {
@@ -273,13 +181,6 @@ Deno.serve(async (req: Request) => {
     if (action === "done") return reply(200, await done(body));
     if (action === "remove") return reply(200, await remove(body));
     if (action === "submit") return reply(200, await submit(body, agent));
-    if (["list", "create", "get", "status"].includes(action)) {
-      await staffOnly(body, req);
-      if (action === "list") return reply(200, await list());
-      if (action === "create") return reply(200, await create(body));
-      if (action === "get") return reply(200, await get(body));
-      return reply(200, await setStatus(body));
-    }
     throw new Refused(400, "action");
   } catch (error) {
     if (error instanceof Refused) return reply(error.status, { error: error.code });

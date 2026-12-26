@@ -58,7 +58,6 @@ function fieldWorker() {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), fieldWorker(), askDev(loadEnv(mode, process.cwd(), ""))],
-  // index.html is dev+staging; field.html is the real inspector app, served at /i/<token>; staff.html is
-  // /inspections, where Inspectd makes those links and sees what came in (vercel.json).
-  build: { rollupOptions: { input: { main: resolve("index.html"), field: resolve("field.html"), staff: resolve("staff.html") } } },
+  // index.html is dev+staging; field.html is the real inspector app, served at /i/<token> (vercel.json).
+  build: { rollupOptions: { input: { main: resolve("index.html"), field: resolve("field.html") } } },
 }));
