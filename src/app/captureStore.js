@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { photoUrl } from "./model.js";
-import { FIELD, storeKey } from "./field.js";
+import { FIELD, SENDS, storeKey } from "./field.js";
 import { preparePhoto } from "./photoPrep.js";
 
 const DB_NAME = storeKey("inspectd-capture");
-const DB_VERSION = 2; // 2: small copies of the photos, for the tiles
+const DB_VERSION = 3; // 2: small copies of the photos, for the tiles. 3: the list of what is still to send
+export const QUEUED = "capture:queued"; // tells sync.js there is something new to send
 
 function requestToPromise(request) {
   return new Promise((resolve, reject) => {
@@ -35,6 +36,7 @@ function openDb() {
       if (!db.objectStoreNames.contains("photos")) db.createObjectStore("photos");
       if (!db.objectStoreNames.contains("notes")) db.createObjectStore("notes", { keyPath: "id" });
       if (!db.objectStoreNames.contains("thumbs")) db.createObjectStore("thumbs");
+      if (!db.objectStoreNames.contains("outbox")) db.createObjectStore("outbox", { keyPath: "key" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -108,35 +110,95 @@ async function readPhoto(id) {
   return withStore(["photos"], "readonly", (tx) => requestToPromise(tx.objectStore("photos").get(id)));
 }
 
+/* What is still to send is written together with the photo or recording itself, so neither can exist without
+   the other. rev tells a retake from the photo it replaces. */
+let lastRev = 0;
+const nextRev = () => (lastRev = Math.max(Date.now(), lastRev + 1));
+const stores = (...names) => (SENDS ? [...names, "outbox"] : names);
+const queue = (tx, item) => {
+  if (SENDS) tx.objectStore("outbox").put({ rev: nextRev(), ...item });
+};
+const queued = () => {
+  if (SENDS) window.dispatchEvent(new Event(QUEUED));
+};
+
 async function writePhoto(id, photo, thumb) {
-  await withStore(["photos", "thumbs"], "readwrite", (tx) => {
+  await withStore(stores("photos", "thumbs"), "readwrite", (tx) => {
     tx.objectStore("photos").put(photo, id);
     if (thumb) tx.objectStore("thumbs").put(thumb, id);
     else tx.objectStore("thumbs").delete(id);
+    queue(tx, { key: `photo:${id}`, op: "send" });
   });
+  queued();
 }
 
 async function removePhoto(id) {
-  await withStore(["photos", "thumbs"], "readwrite", (tx) => {
+  await withStore(stores("photos", "thumbs"), "readwrite", (tx) => {
     tx.objectStore("photos").delete(id);
     tx.objectStore("thumbs").delete(id);
+    queue(tx, { key: `photo:${id}`, op: "remove" });
   });
+  queued();
 }
 
 async function writeNote(note) {
-  await withStore(["notes"], "readwrite", (tx) => {
+  await withStore(stores("notes"), "readwrite", (tx) => {
     tx.objectStore("notes").put(note);
+    // A sample note has words and no recording; the words are already in the answers.
+    if (note.audio instanceof Blob) queue(tx, { key: `note:${note.id}`, op: "send" });
   });
+  queued();
 }
 
 async function removeNote(id) {
-  await withStore(["notes"], "readwrite", (tx) => {
+  await withStore(stores("notes"), "readwrite", (tx) => {
     tx.objectStore("notes").delete(id);
+    queue(tx, { key: `note:${id}`, op: "remove" });
   });
+  queued();
+}
+
+/* ---------- for sync.js ---------- */
+
+export const readOutbox = () => withStore(["outbox"], "readonly", (tx) => requestToPromise(tx.objectStore("outbox").getAll()));
+
+/* Takes items off the list, unless a retake put a newer one there meanwhile. */
+export const clearOutbox = (items) =>
+  withStore(["outbox"], "readwrite", async (tx) => {
+    const store = tx.objectStore("outbox");
+    for (const item of items) {
+      const now = await requestToPromise(store.get(item.key));
+      if (now && now.rev === item.rev) store.delete(item.key);
+    }
+  });
+
+/* Every photo and recording on the phone, by the name the server knows it by. */
+export const savedKeys = () =>
+  withStore(["photos", "notes"], "readonly", async (tx) => {
+    const [photos, notes] = await Promise.all([requestToPromise(tx.objectStore("photos").getAllKeys()), requestToPromise(tx.objectStore("notes").getAll())]);
+    return [...photos.map((id) => `photo:${id}`), ...notes.filter((note) => note.audio instanceof Blob).map((note) => `note:${note.id}`)];
+  });
+
+export const queueAgain = (keys) =>
+  withStore(["outbox"], "readwrite", (tx) => {
+    keys.forEach((key) => queue(tx, { key, op: "send" }));
+  });
+
+/* The file for one item on the list: { blob, meta }, or null when it is no longer on the phone. */
+export async function savedFile(key) {
+  const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+  if (kind === "photo") {
+    const blob = await readPhoto(id);
+    return blob ? { blob, meta: {} } : null;
+  }
+  const note = await withStore(["notes"], "readonly", (tx) => requestToPromise(tx.objectStore("notes").get(id)));
+  if (!(note?.audio instanceof Blob)) return null;
+  return { blob: note.audio, meta: { targetId: note.targetId, label: note.label, transcript: note.transcript, createdAt: note.createdAt } };
 }
 
 async function clearCaptureDb() {
-  await withStore(["photos", "thumbs", "notes"], "readwrite", (tx) => {
+  await withStore(["photos", "thumbs", "notes", "outbox"], "readwrite", (tx) => {
+    tx.objectStore("outbox").clear();
     tx.objectStore("photos").clear();
     tx.objectStore("thumbs").clear();
     tx.objectStore("notes").clear();

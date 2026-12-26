@@ -57,6 +57,12 @@ export const JOB = {
   ],
 };
 
+/* A real inspection's details come from its link and take the sample's place before the app starts. */
+export function setJob(details) {
+  const blank = { trim: "", color: "", miles: "", vin: "", when: "", where: "", contact: "", phone: "", client: "", request: [], attachments: [], watch: [], body: "suv" };
+  Object.assign(JOB, blank, details);
+}
+
 export const ID_SHOTS = [
   {
     id: "id-vin",
