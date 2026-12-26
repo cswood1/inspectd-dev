@@ -220,6 +220,6 @@ This repo is also where the production `widget.js` embed loader will start out.
 - **Sending** (`src/app/sync.js`). Whatever still has to be sent is listed in the phone's `outbox`, written together with the photo or recording. Answers go first, then files one at a time, while the inspection is under way. It pauses without signal and picks up again when the page is open and back in signal; browsers cannot send while the page is closed.
 - **Submit.** The page says received only after the server has checked that every photo and recording on the phone's list arrived.
 - **Two phones.** Answers and files are kept per phone, so a second phone never overwrites the first.
-- **Server.** `supabase/functions/capture` in the Inspectd-DB project, with the `capture_*` tables and the private `capture-media` bucket from `supabase/migrations`. The tables are closed to the public keys; only the function reaches them. It is deployed with JWT checks off because it checks the link token or the staff code itself.
+- **Server.** `supabase/functions/capture` in the Inspectd-DB project, with the `capture_*` tables and the private `capture-media` bucket from `supabase/migrations`. The tables are closed to the public keys; only the function reaches them. It is deployed with JWT checks off because it checks the link token itself.
 
-`/inspections` (`staff.html`, `src/app/Staff.jsx`) is Inspectd's page to make inspector links and see what came in. It asks for the staff code, which is the `CAPTURE_STAFF_CODE` secret in Supabase (12 characters or more).
+Links are made and results seen in the Inspectd portal, behind its own login. This repo has no page for either.
