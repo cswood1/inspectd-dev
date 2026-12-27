@@ -27,7 +27,7 @@ function copyDemoImages() {
 }
 
 export default defineConfig({
-  // Relative by default; DEMO_BASE=/app/demo/ for hosting at inspectd.com/app/demo.
+  // Relative by default, to try it here. The hosted demo, app.inspectd.com/demo, is built in inspectd-app.
   base: process.env.DEMO_BASE || "./",
   define: { "import.meta.env.VITE_CAPTURE_DEMO": JSON.stringify("1") },
   plugins: [react(), copyDemoImages()],
