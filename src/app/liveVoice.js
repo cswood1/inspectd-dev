@@ -1,6 +1,6 @@
 import { call } from "./api.js";
 import { SENDS, TOKEN } from "./field.js";
-import { deviceId } from "./sync.js";
+import { deviceId, tellFirst } from "./sync.js";
 import { listenQuery } from "../../supabase/functions/capture/words.js";
 
 /* Live text while the inspector talks. The phone gets a short pass from the server, then streams its microphone
@@ -17,7 +17,7 @@ const good = () => pass && pass.until > Date.now() + 20000;
 /* Asked for when a note field opens, so it is ready before the button is held. */
 export function readyVoice() {
   if (!SENDS || navigator.onLine === false || good()) return asking;
-  asking = asking || call("voice", { token: TOKEN, device: deviceId() }, 8000)
+  asking = asking || tellFirst().then(() => call("voice", { token: TOKEN, device: deviceId() }, 8000))
     .then((data) => {
       pass = { key: data.pass, until: Date.now() + data.seconds * 1000 };
     })

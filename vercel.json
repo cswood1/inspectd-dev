@@ -5,6 +5,10 @@
       "destination": "/field.html"
     },
     {
+      "source": "/new",
+      "destination": "/field.html"
+    },
+    {
       "source": "/job/(.*)",
       "destination": "/index.html"
     },
@@ -28,7 +32,16 @@
   "headers": [
     {
       "source": "/i/sw.js",
-      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        }
+      ]
     }
   ],
   "functions": {

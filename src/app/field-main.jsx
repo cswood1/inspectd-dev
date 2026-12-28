@@ -1,15 +1,18 @@
-/* Entry for the real inspector app at /i/<token>. It opens without signal once it has been opened with signal
+/* Entry for the real inspector app: a link at /i/<token>, or /new to start one without a link. It opens without signal once it has been opened with signal
    (public worker made by the fieldWorker plugin in vite.config.js). */
 import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import CaptureApp from "./CaptureApp.jsx";
-import { FIELD, LIVE, SENDS } from "./field.js";
+import { FIELD, LIVE, NEW, SENDS } from "./field.js";
 import { JOB, setJob } from "./model.js";
+import { NewInspection, Vehicle } from "./NewInspection.jsx";
+import { needsVehicle } from "./open.js";
 import { keepJob, keptJob, openLink, tidy } from "./sync.js";
 import "./demo.css";
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/i/sw.js", { scope: "/i/" }).catch(() => {});
+  // Both, from either page: /new opened once is enough to start and do a whole inspection without signal.
+  ["/i/", "/new"].forEach((scope) => navigator.serviceWorker.register("/i/sw.js", { scope }).catch(() => {}));
 }
 
 function Notice({ title, children }) {
@@ -26,15 +29,17 @@ const button = { display: "block", width: "100%", maxWidth: 320, margin: "20px a
 function Field() {
   const [stage, setStage] = useState(() => {
     if (!SENDS) return "ready";
+    if (needsVehicle()) return "vehicle";
     const kept = keptJob();
     if (!kept) return "opening";
     setJob(kept);
     return "ready";
   });
   const [tries, setTries] = useState(0);
+  const [begin, setBegin] = useState(false);
 
   useEffect(() => {
-    if (!SENDS) return undefined;
+    if (!SENDS || needsVehicle()) return undefined;
     let gone = false;
     const first = stage !== "ready";
     openLink(first ? 20000 : 12000)
@@ -57,7 +62,22 @@ function Field() {
   }, [tries]);
   useEffect(tidy, []);
 
-  if (stage === "ready") return <CaptureApp />;
+  if (stage === "vehicle")
+    return (
+      <Vehicle
+        kept={keptJob()}
+        onBack={() => (keptJob() ? setStage("ready") : window.location.assign("/new"))}
+        onDone={(details) => {
+          const before = keptJob();
+          const job = { id: "", test: !LIVE, ...before, ...details }; // the ID comes from Inspectd, once it hears of it
+          setJob(job);
+          keepJob(job);
+          setBegin(!before);
+          setStage("ready");
+        }}
+      />
+    );
+  if (stage === "ready") return <CaptureApp begin={begin} onEditVehicle={() => setStage("vehicle")} />;
   if (stage === "inactive") return <Notice>This link is not active. Contact Inspectd for a new one.</Notice>;
   if (stage === "submitted") return <Notice title="Already submitted">This inspection was submitted from another phone. Contact Inspectd if something needs to change.</Notice>;
   if (stage === "elsewhere")
@@ -98,7 +118,7 @@ function Field() {
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <div className="capture-demo" style={{ height: "100dvh", overflow: "auto" }}>
-      {LIVE && !FIELD ? <Notice>Open the inspection link Inspectd sent you.</Notice> : <Field />}
+      {NEW ? <NewInspection /> : LIVE && !FIELD ? <Notice>Open the inspection link Inspectd sent you.</Notice> : <Field />}
     </div>
   </React.StrictMode>,
 );
