@@ -84,11 +84,13 @@ export async function decodeVin(vin) {
     if (!car.Make || !car.Model) return null;
     const shape = car.BodyClass || "";
     const size = Number(car.DisplacementL);
+    // "Premium+BSD" is Premium. A list means the VIN does not say which, so nothing is claimed.
+    const trim = /[,/;]/.test(car.Trim || "") ? "" : (car.Trim || "").split("+")[0].trim();
     return {
       year: car.ModelYear || "",
       make: title(car.Make),
       model: car.Model,
-      trim: [car.Trim, size ? `${size.toFixed(1)}L` : "", (car.DriveType || "").split("/")[0]].filter(Boolean).join(" · "),
+      trim: [trim, size ? `${size.toFixed(1)}L` : "", (car.DriveType || "").split("/")[0]].filter(Boolean).join(" · "),
       body: /pickup|truck/i.test(shape) ? "truck" : /sedan|coupe|convertible/i.test(shape) ? "sedan" : "suv",
     };
   } finally {
