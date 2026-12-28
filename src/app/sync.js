@@ -1,8 +1,10 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { call, upload } from "./api.js";
 import { QUEUED, clearOutbox, keepWords, queueAgain, readOutbox, savedFile, savedKeys } from "./captureStore.js";
-import { SENDS, TOKEN, storeKey } from "./field.js";
+import { LIVE, SENDS, TOKEN, storeKey } from "./field.js";
 import { freshInspection } from "./inspectionStore.js";
+import { JOB } from "./model.js";
+import { needsVehicle, told, toTell } from "./open.js";
 
 /* Sends the inspection while it is being done: the answers first, then photos and recordings one at a time.
    Everything is already saved on the phone; this only empties the list of what is left to send. It stops
@@ -44,7 +46,7 @@ const me = () => ({ token: TOKEN, device: deviceId() });
 
 /* ---------- what the screens show ---------- */
 
-let view = { left: 0, total: 0, received: SENDS ? recall(RECEIVED) : "", problem: "", reopened: false }; // problem: "" | "link" | "signal" | "other"
+let view = { id: "", left: 0, total: 0, received: SENDS ? recall(RECEIVED) : "", problem: "", reopened: false }; // problem: "" | "link" | "signal" | "other"
 const watchers = new Set();
 const show = (patch) => {
   if (Object.keys(patch).every((key) => view[key] === patch[key])) return;
@@ -77,12 +79,35 @@ async function count() {
   return list;
 }
 
+/* An open inspection is new to Inspectd, so it hears of it, or of a change to its vehicle, ahead of anything else.
+   Nothing is said until there is something to send. */
+let telling = null;
+export function tellFirst() {
+  const start = toTell();
+  if (!start?.details) return Promise.resolve();
+  telling = telling || call("start", { ...me(), ...start, test: !LIVE })
+    .then((made) => {
+      if (JSON.stringify(toTell()) === JSON.stringify(start)) told(); // unless it changed meanwhile
+      Object.assign(JOB, { id: made.ref, test: made.test });
+      keepJob({ ...keptJob(), id: made.ref, test: made.test });
+      show({ id: made.ref });
+    })
+    .finally(() => {
+      telling = null;
+    });
+  return telling;
+}
+const send = async (action, body, wait) => {
+  await tellFirst();
+  return call(action, body, wait);
+};
+
 /* Opening the link is not starting the inspection: nothing goes until the inspector has done something. */
 const untouched = JSON.stringify(freshInspection());
 async function sendAnswers() {
   const text = JSON.stringify(answers);
   if (!answers || text === sentAnswers || (!sentAnswers && text === untouched)) return;
-  await call("save", { ...me(), state: answers });
+  await send("save", { ...me(), state: answers });
   sentAnswers = text;
 }
 
@@ -102,14 +127,14 @@ async function sendFiles(items) {
   }
   if (!files.length) return;
   const about = ({ item, file }) => ({ key: item.key, rev: item.rev, type: typeOf(item.key, file.blob), bytes: file.blob.size, meta: file.meta });
-  const { bucket, uploads } = await call("sign", { ...me(), files: files.map(about) });
+  const { bucket, uploads } = await send("sign", { ...me(), files: files.map(about) });
   for (const entry of files) {
     const { item, file } = entry;
     const to = uploads.find((up) => up.key === item.key && up.rev === item.rev);
     if (!to || to.refused) throw new Error("not accepted");
     // Read into memory first: Safari can lose a stored file halfway through sending it.
     await upload(bucket, to, await file.blob.arrayBuffer(), typeOf(item.key, file.blob));
-    const { kept } = await call("done", { ...me(), files: [about(entry)] }, 40000);
+    const { kept } = await send("done", { ...me(), files: [about(entry)] }, 40000);
     if (!kept.length) throw new Error("not kept");
     await clearOutbox([item]);
     if (kept[0].text) {
@@ -129,7 +154,7 @@ async function pass() {
     const list = await count();
     const gone = list.filter((item) => item.op === "remove").slice(0, 50);
     if (gone.length) {
-      await call("remove", { ...me(), keys: gone.map((item) => item.key) });
+      await send("remove", { ...me(), keys: gone.map((item) => item.key) });
       await clearOutbox(gone);
       continue;
     }
@@ -140,7 +165,7 @@ async function pass() {
   }
   if (answers?.submittedAt) {
     const sending = answers;
-    const result = await call("submit", { ...me(), state: sending, keys: await savedKeys() });
+    const result = await send("submit", { ...me(), state: sending, keys: await savedKeys() });
     if (result.ok) setReceived(result.submittedAt);
     else {
       await queueAgain(result.missing);
@@ -152,7 +177,7 @@ async function pass() {
 /* The server already has a submitted inspection: from this phone (its answer got lost on the way back), or another. */
 async function alreadyIn() {
   try {
-    const data = await call("open", me());
+    const data = await send("open", me());
     if (data.status === "submitted" && data.mine) setReceived(data.submittedAt);
     else if (data.status === "submitted") show({ problem: "other" });
   } catch {
@@ -161,7 +186,7 @@ async function alreadyIn() {
 }
 
 export async function flush() {
-  if (!SENDS || view.received) return;
+  if (!SENDS || view.received || needsVehicle()) return;
   if (running) {
     again = true;
     return;
@@ -260,6 +285,7 @@ export function keptJob() {
 export const keepJob = (job) => remember(JOB_KEY, JSON.stringify(job));
 /* { job, elsewhere, status, mine } from the server. Throws ServerError 404 for a link that is not active. */
 export async function openLink(wait) {
+  if (toTell()) return { job: keptJob(), elsewhere: false, status: "open", mine: false }; // Inspectd has not heard of it yet
   const data = await call("open", me(), wait);
   const job = { ...data.details, id: data.ref, test: data.test };
   if (data.status === "submitted" && data.mine) setReceived(data.submittedAt);
@@ -280,7 +306,7 @@ export function tidy() {
       if (Date.now() - Date.parse(window.localStorage.getItem(key)) < 7 * 86400000) continue;
       const token = key.slice(prefix.length);
       indexedDB.deleteDatabase(`inspectd-capture:${token}`);
-      ["inspectd_capture_v1", "inspectd_job_v1", "inspectd_received_v1"].forEach((base) => window.localStorage.removeItem(`${base}:${token}`));
+      ["inspectd_capture_v1", "inspectd_job_v1", "inspectd_received_v1", "inspectd_start_v1"].forEach((base) => window.localStorage.removeItem(`${base}:${token}`));
     }
   } catch {
     /* nothing to tidy */

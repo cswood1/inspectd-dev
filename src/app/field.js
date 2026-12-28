@@ -1,6 +1,8 @@
 /* The real inspector app is its own page at /i/<token>: a real camera and microphone, no sample photos or
    notes, and it opens without signal. The dev click-through at /app and the shareable demo are separate. */
 const match = typeof window !== "undefined" ? /^\/i\/([A-Za-z0-9_-]{1,64})\/?$/.exec(window.location.pathname) : null;
+/* /new starts an inspection that no order is waiting for (open.js), then carries on at its own /i/<token>. */
+export const NEW = typeof window !== "undefined" && /^\/new\/?$/.test(window.location.pathname);
 export const FIELD = !!match;
 export const TOKEN = match ? match[1] : "";
 

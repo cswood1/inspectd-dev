@@ -40,7 +40,7 @@ function measureFrame() {
   return { narrow: false, scale };
 }
 
-function usePhoneFrame() {
+export function usePhoneFrame() {
   const [frame, setFrame] = useState(measureFrame);
   useEffect(() => {
     const measure = () => setFrame(measureFrame());
@@ -51,7 +51,7 @@ function usePhoneFrame() {
   return frame;
 }
 
-function StatusBar({ dark = false }) {
+export function StatusBar({ dark = false }) {
   return (
     <div className={"sb" + (dark ? " dark" : "")}>
       <span>9:41</span>
@@ -63,9 +63,9 @@ function StatusBar({ dark = false }) {
   );
 }
 
-const HomeInd = () => <div className="home-ind" />;
+export const HomeInd = () => <div className="home-ind" />;
 
-function Bar({ small, title, onBack }) {
+export function Bar({ small, title, onBack }) {
   return (
     <div className="bar">
       <button className="back" type="button" aria-label="Back" onClick={onBack}>
@@ -140,7 +140,7 @@ const WHEEL_OVERLAY = (() => {
   return { tire: circle(118), detail: parts.join(" ") };
 })();
 
-function Overlay({ shot, landscape }) {
+export function Overlay({ shot, landscape }) {
   if (!shot) return null; // free capture: the camera's corner brackets are the only guide
   if (shot.kind === "car") {
     const { body, detail } = overlayFor(shot.angle, JOB.body);
@@ -364,7 +364,7 @@ function FullPhoto({ id, library, className }) {
   return <img className={className} src={full || library.photoUrls[id]} alt="" />;
 }
 
-function useOnline() {
+export function useOnline() {
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
   useEffect(() => {
     const change = () => setOnline(navigator.onLine !== false);
@@ -380,7 +380,8 @@ function useOnline() {
 
 /* ---------- the app ---------- */
 
-export default function CaptureApp() {
+/* begin: straight into Vehicle ID, for an open inspection whose details were just entered. */
+export default function CaptureApp({ begin = false, onEditVehicle }) {
   const { narrow, scale } = usePhoneFrame();
   const store = useCaptureLibrary();
   const [insp, update, resetInspection, unsaved] = useInspection();
@@ -400,7 +401,10 @@ export default function CaptureApp() {
   useEffect(() => {
     if (FIELD) checkRoom().then((room) => setTight(!room));
   }, []);
-  const [screen, setScreen] = useState(SENDS && (insp.submittedAt || sync.received) ? "done" : "details");
+  const [screen, setScreen] = useState(SENDS && (insp.submittedAt || sync.received) ? "done" : begin ? "standard" : "details");
+  useEffect(() => {
+    if (begin) stampNow(); // asks for location once, ahead of the first photo
+  }, []);
   // Inspectd opened a submitted inspection again: back to work, to be confirmed and submitted once more.
   const takeBack = () => update((prev) => ({ ...prev, submittedAt: "", attested: false }));
   useEffect(() => {
@@ -409,7 +413,7 @@ export default function CaptureApp() {
     setScreen("sections");
     reopenedSeen();
   }, [sync.reopened]);
-  const [sectionId, setSectionId] = useState(null);
+  const [sectionId, setSectionId] = useState(begin ? "standard" : null);
   const [shot, setShot] = useState(null);
   const [camReturn, setCamReturn] = useState("standard"); // where the guided camera goes back to
   const [target, setTarget] = useState(null); // { kind: "step" | "other", id }
@@ -677,7 +681,7 @@ export default function CaptureApp() {
       >
         <div className="cap-phone" style={narrow ? undefined : { transform: `scale(${scale})` }}>
           {screen === "details" && (
-            <Details started={started} online={online} tight={tight} onStart={() => (section1Done ? setScreen("sections") : enterSection("standard"))} onReset={startOver} />
+            <Details onEdit={JOB.open ? onEditVehicle : null} started={started} online={online} tight={tight} onStart={() => (section1Done ? setScreen("sections") : enterSection("standard"))} onReset={startOver} />
           )}
 
           {screen === "sections" && (
@@ -1070,7 +1074,7 @@ export default function CaptureApp() {
 
 /* ---------- screens ---------- */
 
-function NoSignal({ online }) {
+export function NoSignal({ online }) {
   if (!FIELD || online) return null;
   return <p className="room quiet">No signal. Keep going, everything is saved on this phone.</p>;
 }
@@ -1092,7 +1096,7 @@ function mapsLink(address) {
   return apple ? `https://maps.apple.com/?q=${query}` : `https://www.google.com/maps/search/?api=1&query=${query}`;
 }
 
-function Details({ started, online, tight, onStart, onReset }) {
+function Details({ onEdit, started, online, tight, onStart, onReset }) {
   const [viewing, setViewing] = useState(null);
   return (
     <section className="scr" data-screen="details">
@@ -1110,6 +1114,11 @@ function Details({ started, online, tight, onStart, onReset }) {
         <NoSignal online={online} />
         <div className="card veh">
           <div className="b">
+            {onEdit ? (
+              <button type="button" className="cond-skip edit-car" onClick={onEdit}>
+                Edit
+              </button>
+            ) : null}
             <h3>{JOB.name}</h3>
             {JOB.trim ? <div className="m">{JOB.trim}</div> : null}
             <dl className="kv">
@@ -1238,7 +1247,7 @@ function SectionList({ online, sync, insp, doneOf, section1Done, s1Handled, gate
   return (
     <section className="scr" data-screen="sections">
       <StatusBar />
-      <Bar small={`${JOB.name} · ${JOB.id}`} title="Inspection" onBack={onBack} />
+      <Bar small={[JOB.name, JOB.id].filter(Boolean).join(" · ")} title="Inspection" onBack={onBack} />
       <div className="prog-wrap">
         <div className="prog" aria-hidden="true">
           <i style={{ width: `${progress}%` }} />
@@ -2724,7 +2733,7 @@ function Sending({ sync, online, onBack }) {
   const sent = sync.total - sync.left;
   const stopped = sync.problem === "link" || sync.problem === "other";
   let title = "Inspection received";
-  let text = `${JOB.name} · ${JOB.id}. Inspectd has everything. You can close this page.`;
+  let text = `${[JOB.name, JOB.id].filter(Boolean).join(" · ")}. Inspectd has everything. You can close this page.`;
   if (waiting && sync.problem === "link") [title, text] = ["This link was closed", "Your photos and notes are still on this phone. Contact Inspectd."];
   else if (waiting && sync.problem === "other") [title, text] = ["Already submitted", "This inspection was submitted from another phone. Your photos and notes are still on this one. Contact Inspectd."];
   else if (waiting && (!online || sync.problem === "signal")) [title, text] = ["Waiting for signal", "Everything is saved on this phone. Open this page again when you have signal and it will finish sending."];
@@ -2750,6 +2759,11 @@ function Sending({ sync, online, onBack }) {
           <button className="clear-cap plain" type="button" onClick={onBack}>
             Back to the inspection
           </button>
+        ) : null}
+        {!waiting && JOB.open ? (
+          <a className="new-again" href="/new">
+            Start another inspection
+          </a>
         ) : null}
       </div>
       <HomeInd />
