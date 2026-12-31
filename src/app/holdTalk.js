@@ -4,6 +4,10 @@ import { SENDS } from "./field.js";
 import { listenLive } from "./liveVoice.js";
 
 const MIN_HOLD_MS = 350;
+const ASKED_MS = 1500; // the microphone took this long: the phone was asking for permission
+const KEEP_MS = 15000; // how long the microphone stays ready after that
+export const HOLD = "Hold the button down while you talk.";
+const READY = "Microphone is on. Hold the button and talk.";
 
 function audioMime() {
   if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "";
@@ -13,11 +17,11 @@ function audioMime() {
 
 export function useHoldTalk() {
   const [listening, setListening] = useState(false);
+  const [starting, setStarting] = useState(false); // held, and the microphone is not on yet
   const [liveText, setLiveText] = useState("");
   const [micMessage, setMicMessage] = useState("");
   const [settling, setSettling] = useState(false); // let go, and waiting for the last words
-  const session = useRef(0);
-  const holding = useRef(false);
+  const press = useRef(null); // the latest press: { released, over }, over once it has ended without a recording
   const started = useRef(0);
   const chunks = useRef([]);
   const transcript = useRef("");
@@ -26,6 +30,25 @@ export function useHoldTalk() {
   const liveRef = useRef(null); // real inspections: live text from liveVoice.js
   const streamRef = useRef(null);
   const pending = useRef(null);
+  const ready = useRef(null); // a microphone just allowed, kept for the next hold: { stream, timer }
+
+  const dropReady = () => {
+    if (!ready.current) return;
+    window.clearTimeout(ready.current.timer);
+    ready.current.stream.getTracks().forEach((track) => track.stop());
+    ready.current = null;
+  };
+  const takeReady = () => {
+    const kept = ready.current;
+    if (!kept) return null;
+    if (!kept.stream.getAudioTracks().some((track) => track.readyState === "live" && !track.muted)) {
+      dropReady();
+      return null;
+    }
+    window.clearTimeout(kept.timer);
+    ready.current = null;
+    return kept.stream;
+  };
 
   const stopStream = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -33,26 +56,30 @@ export function useHoldTalk() {
   };
 
   useEffect(() => () => {
-    session.current += 1;
+    press.current = null;
     try { recorderRef.current?.stop(); } catch { /* already stopped */ }
     try { speechRef.current?.stop(); } catch { /* already stopped */ }
     liveRef.current?.cancel();
     stopStream();
+    dropReady();
   }, []);
 
   const demoTimer = useRef(null);
   const demoText = useRef("");
 
   const scriptedRef = useRef(false);
+  /* Returns true when this press is the one to finish. */
   const begin = (event, script = "", scripted = DEMO) => {
-    if (event.button != null && event.button !== 0) return;
+    if (event.button != null && event.button !== 0) return false;
     event.preventDefault();
     try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* pointer capture is optional */ }
-    if (holding.current || pending.current) return;
-    holding.current = true;
+    // Still recording from a press whose release never arrived: letting go now ends it.
+    if (recorderRef.current) return true;
+    if (pending.current) return false;
+    const mine = { released: false };
+    press.current = mine;
     started.current = Date.now();
-    const token = session.current + 1;
-    session.current = token;
+    const asking = Date.now();
     chunks.current = [];
     transcript.current = "";
     setMicMessage("");
@@ -72,20 +99,34 @@ export function useHoldTalk() {
         setLiveText(transcript.current);
         if (count >= words.length) window.clearInterval(demoTimer.current);
       }, 140);
-      return;
+      return true;
     }
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      holding.current = false;
       setMicMessage("Recording is not available in this browser.");
-      return;
+      return false;
     }
 
-    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-      if (!holding.current || session.current !== token) {
+    setStarting(true);
+    const kept = takeReady();
+    (kept ? Promise.resolve(kept) : navigator.mediaDevices.getUserMedia({ audio: true })).then((stream) => {
+      // The phone asked for permission, so the finger left the button to answer, whether or not the page was told.
+      const asked = Date.now() - asking > ASKED_MS;
+      if (press.current !== mine) { // closed, or pressed again since
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
+      if (asked || mine.released) {
+        setStarting(false);
+        mine.over = true;
+        if (asked) {
+          dropReady();
+          ready.current = { stream, timer: window.setTimeout(dropReady, KEEP_MS) };
+          setMicMessage(READY);
+        } else stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      setStarting(false);
       streamRef.current = stream;
       let recorder;
       try {
@@ -94,7 +135,6 @@ export function useHoldTalk() {
       } catch {
         stream.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
-        holding.current = false;
         setMicMessage("Recording is not available in this browser.");
         return;
       }
@@ -108,14 +148,14 @@ export function useHoldTalk() {
         stream.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
         recorderRef.current = null;
-        holding.current = false;
         setMicMessage("Recording is not available in this browser.");
         return;
       }
+      started.current = Date.now(); // from when it could hear, not from the press
       setListening(true);
       if (SENDS) {
         liveRef.current = listenLive(stream, (text) => {
-          if (session.current === token) setLiveText(text);
+          if (!mine.released) setLiveText(text);
         });
         return;
       }
@@ -138,18 +178,19 @@ export function useHoldTalk() {
         /* A transcript is optional. The audio note still saves. */
       }
     }).catch(() => {
-      if (session.current !== token) return;
-      holding.current = false;
+      if (press.current !== mine) return;
+      mine.over = true;
+      setStarting(false);
       setListening(false);
-      setMicMessage("Microphone is off. Allow it to record a note.");
+      setMicMessage("Microphone is off. Allow it for this site in your phone settings, or type.");
     });
+    return true;
   };
 
   const finish = () => {
     if (pending.current) return pending.current;
     const elapsed = Date.now() - started.current;
-    holding.current = false;
-    session.current += 1;
+    if (press.current) press.current.released = true;
     if (scriptedRef.current) {
       // Letting go early still keeps the whole sample note.
       window.clearInterval(demoTimer.current);
@@ -158,7 +199,13 @@ export function useHoldTalk() {
       if (elapsed < MIN_HOLD_MS) return Promise.resolve({ tooShort: true });
       return Promise.resolve({ tooShort: false, audio: null, transcript: demoText.current });
     }
+    setStarting(false);
     const recorder = recorderRef.current;
+    if (!recorder && press.current?.over) return Promise.resolve(null); // already said why
+    if (!recorder) {
+      // Let go before the microphone was on. Nothing to wait for, and the button must work again next time.
+      return Promise.resolve({ tooShort: true });
+    }
     const speech = speechRef.current;
     recorderRef.current = null;
     speechRef.current = null;
@@ -169,16 +216,19 @@ export function useHoldTalk() {
     const words = live && elapsed >= MIN_HOLD_MS ? live.finish() : null;
     if (live && !words) live.cancel();
 
-    pending.current = new Promise((resolve) => {
+    let ended = false;
+    const ending = new Promise((resolve) => {
       const done = (value) => {
+        ended = true;
         stopStream();
         setListening(false);
         setLiveText("");
         pending.current = null;
         resolve(value);
       };
-      if (!recorder || recorder.state === "inactive") {
-        done(elapsed < MIN_HOLD_MS ? { tooShort: true } : null);
+      if (recorder.state === "inactive") {
+        setMicMessage("The microphone stopped. Try again, or type it.");
+        done(null);
         return;
       }
       recorder.onstop = () => {
@@ -212,8 +262,10 @@ export function useHoldTalk() {
         done(null);
       }
     });
-    return pending.current;
+    // Only while it is still going: anything already ended above has cleared itself.
+    if (!ended) pending.current = ending;
+    return ending;
   };
 
-  return { listening, settling, liveText, micMessage, setMicMessage, begin, finish };
+  return { listening, starting, settling, liveText, micMessage, setMicMessage, begin, finish };
 }
