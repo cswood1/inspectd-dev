@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { DEMO } from "./demo.js";
 import { SENDS } from "./field.js";
 import { listenLive } from "./liveVoice.js";
+import { microphone } from "./media.js";
 
 const MIN_HOLD_MS = 350;
 const ASKED_MS = 1500; // the microphone took this long: the phone was asking for permission
-const KEEP_MS = 15000; // how long the microphone stays ready after that
 export const HOLD = "Hold the button down while you talk.";
 const READY = "Microphone is on. Hold the button and talk.";
 
@@ -28,31 +28,12 @@ export function useHoldTalk() {
   const recorderRef = useRef(null);
   const speechRef = useRef(null);
   const liveRef = useRef(null); // real inspections: live text from liveVoice.js
-  const streamRef = useRef(null);
+  const micRef = useRef(null); // this field's turn with the microphone
   const pending = useRef(null);
-  const ready = useRef(null); // a microphone just allowed, kept for the next hold: { stream, timer }
-
-  const dropReady = () => {
-    if (!ready.current) return;
-    window.clearTimeout(ready.current.timer);
-    ready.current.stream.getTracks().forEach((track) => track.stop());
-    ready.current = null;
-  };
-  const takeReady = () => {
-    const kept = ready.current;
-    if (!kept) return null;
-    if (!kept.stream.getAudioTracks().some((track) => track.readyState === "live" && !track.muted)) {
-      dropReady();
-      return null;
-    }
-    window.clearTimeout(kept.timer);
-    ready.current = null;
-    return kept.stream;
-  };
 
   const stopStream = () => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
+    micRef.current?.release();
+    micRef.current = null;
   };
 
   useEffect(() => () => {
@@ -61,7 +42,6 @@ export function useHoldTalk() {
     try { speechRef.current?.stop(); } catch { /* already stopped */ }
     liveRef.current?.cancel();
     stopStream();
-    dropReady();
   }, []);
 
   const demoTimer = useRef(null);
@@ -108,33 +88,29 @@ export function useHoldTalk() {
     }
 
     setStarting(true);
-    const kept = takeReady();
-    (kept ? Promise.resolve(kept) : navigator.mediaDevices.getUserMedia({ audio: true })).then((stream) => {
+    const mic = microphone.take();
+    micRef.current = mic;
+    mic.ready.then((stream) => {
       // The phone asked for permission, so the finger left the button to answer, whether or not the page was told.
       const asked = Date.now() - asking > ASKED_MS;
       if (press.current !== mine) { // closed, or pressed again since
-        stream.getTracks().forEach((track) => track.stop());
+        mic.release();
         return;
       }
       if (asked || mine.released) {
         setStarting(false);
         mine.over = true;
-        if (asked) {
-          dropReady();
-          ready.current = { stream, timer: window.setTimeout(dropReady, KEEP_MS) };
-          setMicMessage(READY);
-        } else stream.getTracks().forEach((track) => track.stop());
+        mic.release();
+        if (asked) setMicMessage(READY);
         return;
       }
       setStarting(false);
-      streamRef.current = stream;
       let recorder;
       try {
         const mime = audioMime();
         recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
       } catch {
-        stream.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
+        stopStream();
         setMicMessage("Recording is not available in this browser.");
         return;
       }
@@ -145,8 +121,7 @@ export function useHoldTalk() {
       try {
         recorder.start(200);
       } catch {
-        stream.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
+        stopStream();
         recorderRef.current = null;
         setMicMessage("Recording is not available in this browser.");
         return;
@@ -178,6 +153,7 @@ export function useHoldTalk() {
         /* A transcript is optional. The audio note still saves. */
       }
     }).catch(() => {
+      mic.release();
       if (press.current !== mine) return;
       mine.over = true;
       setStarting(false);
