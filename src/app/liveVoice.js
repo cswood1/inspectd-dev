@@ -135,7 +135,7 @@ export function listenLive(stream, onText) {
       const late = new Promise((resolve) => setTimeout(() => resolve(null), 3500));
       const text = await Promise.race([done, late]);
       stop();
-      return text;
+      return text || null; // nothing heard live: the recording gets its own turn once it is sent
     },
     cancel: stop,
   };
