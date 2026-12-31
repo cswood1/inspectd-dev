@@ -22,6 +22,7 @@ import {
 } from "./model.js";
 import { shotImage, useCaptureLibrary, checkRoom } from "./captureStore.js";
 import { fillWords, stampNow, useInspection, noted } from "./inspectionStore.js";
+import { camera, microphone } from "./media.js";
 import { ShotCamera } from "./ShotCamera.jsx";
 import { NoteField } from "./NoteField.jsx";
 import { FIELD, SENDS, TOKEN } from "./field.js";
@@ -665,6 +666,8 @@ export default function CaptureApp({ begin = false, onEditVehicle }) {
   };
   const submit = () => {
     update((prev) => ({ ...prev, submittedAt: new Date().toISOString() }));
+    camera.off();
+    microphone.off();
     setScreen("done");
   };
 

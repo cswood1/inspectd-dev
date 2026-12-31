@@ -2,32 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { IconCheck, IconLook, IconTarget } from "./icons.jsx";
 import { DEMO, demoPhotoBlob, hasMockShot } from "./demo.js";
 import { FIELD } from "./field.js";
+import { camera } from "./media.js";
 import { MAX_SIDE } from "./photoPrep.js";
 
-async function openEnvironmentCamera() {
-  if (DEMO || !navigator.mediaDevices?.getUserMedia) {
-    const error = new Error("no getUserMedia");
-    error.name = "NotSupportedError";
-    throw error;
-  }
-  const attempts = [
-    // Ask for full resolution. Without a size most phones hand back 640x480, too low for a report or for CV.
-    { video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false },
-    { video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
-    { video: { facingMode: { ideal: "environment" } }, audio: false },
-    { video: true, audio: false },
-  ];
-  let lastError;
-  for (const constraints of attempts) {
-    try {
-      return await navigator.mediaDevices.getUserMedia(constraints);
-    } catch (error) {
-      lastError = error;
-      const name = error?.name || "";
-      if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") throw error;
-    }
-  }
-  throw lastError || new Error("camera");
+const noCamera = () => DEMO || !navigator.mediaDevices?.getUserMedia;
+
+/* A camera that was paused can show a dark frame or two before the real picture. */
+function firstFrames(video, then) {
+  if (!video.requestVideoFrameCallback) return void window.setTimeout(then, 300);
+  video.requestVideoFrameCallback(() => video.requestVideoFrameCallback(then));
 }
 
 /* On a desktop with no camera, the shutter drops in a real inspection photo so the flow can be walked through.
@@ -136,38 +119,35 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
   }, [shotKey]);
 
   useEffect(() => {
-    let gone = false;
-    const video = videoRef.current;
-    const markReady = () => {
-      if (!gone && videoRef.current?.videoWidth) setLiveReady(true);
-    };
-    if (video) {
-      video.onloadedmetadata = markReady;
-      video.onloadeddata = markReady;
+    if (noCamera()) {
+      setPhase("fallback");
+      return undefined;
     }
-    const start = () => openEnvironmentCamera().then((stream) => {
-      if (gone) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      streamRef.current = stream;
-      const node = videoRef.current;
-      if (node) {
-        node.muted = true;
-        node.setAttribute("playsinline", "true");
-        node.setAttribute("webkit-playsinline", "true");
-        node.srcObject = stream;
-        node.onloadedmetadata = markReady;
-        node.onloadeddata = markReady;
-        node.play().catch(() => {});
-      }
-      setPhase((current) => (current === "preview" ? current : "live"));
-      markReady();
-    }).catch(() => {
-      if (!gone) setPhase("fallback");
-    });
+    let gone = false;
+    let use = null;
+    const start = () => {
+      use = camera.take();
+      use.ready.then((stream) => {
+        if (gone) return;
+        streamRef.current = stream;
+        const node = videoRef.current;
+        if (node) {
+          node.muted = true;
+          node.setAttribute("playsinline", "true");
+          node.setAttribute("webkit-playsinline", "true");
+          node.srcObject = stream;
+          node.play().catch(() => {});
+          firstFrames(node, () => {
+            if (!gone && node.videoWidth) setLiveReady(true);
+          });
+        }
+        setPhase((current) => (current === "preview" ? current : "live"));
+      }).catch(() => {
+        if (!gone) setPhase("fallback");
+      });
+    };
     start();
-    // A phone call or a locked screen ends the camera. Open it again when the page is back.
+    // A phone call or a locked screen ends the camera. Wake it, or open it again, when the page is back.
     const back = () => {
       if (gone || document.visibilityState !== "visible" || !streamRef.current) return;
       const track = streamRef.current.getVideoTracks()[0];
@@ -175,7 +155,6 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
         videoRef.current?.play().catch(() => {});
         return;
       }
-      streamRef.current.getTracks().forEach((item) => item.stop());
       setLiveReady(false);
       start();
     };
@@ -183,7 +162,7 @@ export function ShotCamera({ shotKey, hint, caption, overlay, placeholder, onAcc
     return () => {
       gone = true;
       document.removeEventListener("visibilitychange", back);
-      streamRef.current?.getTracks().forEach((track) => track.stop());
+      use?.release();
       streamRef.current = null;
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
       previewRef.current = "";
